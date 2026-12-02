@@ -352,6 +352,18 @@ describe("every way to attack with a weapon", () => {
     expect(twf["Off hand"].damage).toBe("1d4+3 piercing");
   });
 
+  it("the sheet's line gets 2024 Dueling's +2 for a one-handed melee weapon held alone, a shield allowed", () => {
+    const dueling = ["ID_WOTC_PHB24_FEAT_DUELING", ...proficient];
+    const line = (...items: InventoryEntry[]) => attacks(inv(...items), catalog, facts({ STR: 18, DEX: 10 }, {}, dueling));
+    const withShield = inv(entry("s", "longsword", { equipped: "Main Hand", attack: 1 }), entry("sh", "shield", { equipped: "Off Hand" }));
+    expect(sheetAttacks(withShield, catalog, facts({ STR: 18, DEX: 10 }, {}, dueling))[0].damage).toBe("1d8+6 slashing");
+    expect(line(entry("s", "longsword", { equipped: "Two-Handed" }))[0].damage).toBe("1d10+4 slashing");
+    const twoWeapons = line(entry("s", "longsword", { equipped: "Main Hand" }), entry("d", "dagger", { equipped: "Off Hand" }));
+    expect(twoWeapons.map((a) => a.damage)).toEqual(["1d8+4 slashing", "1d4+4 piercing"]);
+    expect(line(entry("s", "longsword"))[0].damage).toBe("1d8+4 slashing");
+    expect(line(entry("b", "longbow", { equipped: "Two-Handed" }))[0].damage).toBe("1d8+0 piercing");
+  });
+
   it("2014 Dueling, whose +2 the server already put in melee:damage, is not counted twice and leaves two hands", () => {
     const has = ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_DUELING", ...proficient];
     const m = modes(attackModes(inv(entry("s", "longsword", { equipped: "Main Hand" })), catalog, facts({ STR: 16 }, { "melee:damage": 2 }, has)), "Longsword");
