@@ -504,12 +504,17 @@ const STYLES = {
   // 2014 Dueling has a rule (melee:damage +2 while one weapon is held), which the server applies to the grip in use
   dueling2014: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_DUELING"],
   dueling: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_DUELING", "ID_WOTC_PHB24_FEAT_DUELING"],
+  // 2024 Dueling is a feat with no rule of its own: its +2 is added here
+  dueling2024: ["ID_WOTC_PHB24_FEAT_DUELING"],
   greatWeapon2014: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_GREAT_WEAPON_FIGHTING"],
   greatWeapon2024: ["ID_WOTC_PHB24_FEAT_GREAT_WEAPON_FIGHTING"],
   thrown: ["ID_WOTC_TCOE_CLASS_FEATURE_FIGHTING_STYLE_THROWN_WEAPON_FIGHTING", "ID_WOTC_PHB24_FEAT_THROWN_WEAPON_FIGHTING"],
   twoWeapon: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_TWOWEAPON_FIGHTING", "ID_WOTC_PHB24_FEAT_TWOWEAPON_FIGHTING"],
 };
 const hasAny = (c: CharacterFacts, ids: string[]) => ids.some((id) => c.has.has(id));
+/** How many weapons other than this one are in the character's hands (equipped, not worn as armor). */
+const otherHeldWeapons = (weapons: Resolved[], r: Resolved) =>
+  weapons.filter((x) => x !== r && x.entry.equipped && x.entry.equipped !== "Armor" && x.weapon).length;
 
 /**
  * Whether the character has picked a weapon's mastery (2024 Weapon Mastery: one element per weapon and property,
@@ -623,7 +628,9 @@ const reachOf = (r: Resolved) => ((r.weapon?.properties ?? []).includes("Reach")
 
 /**
  * Attack lines for the weapons as they are held now, equipped ones first (Aurora's sheet: versatile dice when
- * wielded two-handed; the damage always shows its modifier, "1d8+0"; an off-hand weapon its full one).
+ * wielded two-handed; the damage always shows its modifier, "1d8+0"; an off-hand weapon its full one). A melee
+ * weapon held in one hand as the only weapon gets 2024 Dueling's +2, as on the Equipment tab; 2014 Dueling's +2
+ * is already in the server's melee:damage.
  */
 export function attacks(inventory: Inventory, catalog: Catalog, c: CharacterFacts, trace?: TraceRecorder): Attack[] {
   const entries = new Map(inventory.items.map((e) => [e.id, resolve(e, catalog)]));
@@ -632,10 +639,15 @@ export function attacks(inventory: Inventory, catalog: Catalog, c: CharacterFact
   return resolved.map((r) => {
     const w = r.weapon!;
     const properties = w.properties ?? [];
+    const oneHanded = r.entry.equipped === "Main Hand" || r.entry.equipped === "Off Hand";
+    const duel =
+      !w.ranged && oneHanded && !properties.includes("Two-Handed") && otherHeldWeapons(resolved, r) === 0 &&
+      hasAny(c, STYLES.dueling2024) && !hasAny(c, STYLES.dueling2014);
     return weaponLine(r, c, {
       dice: r.entry.equipped === "Two-Handed" && w.versatile ? w.versatile : w.damage,
       ranged: !!w.ranged,
       range: w.ranged || properties.includes("Thrown") ? (w.range ?? reachOf(r)) : reachOf(r),
+      extraDamage: duel ? 2 : 0,
     }, trace);
   });
 }
@@ -671,7 +683,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
   const greatWeapon = hasAny(c, STYLES.greatWeapon2024) ? "2024" : hasAny(c, STYLES.greatWeapon2014) ? "2014" : undefined;
   const thrownStyle = hasAny(c, STYLES.thrown);
   const twoWeapon = hasAny(c, STYLES.twoWeapon);
-  const heldWeapons = (except: Resolved) => resolved.filter((x) => x !== except && x.entry.equipped && x.entry.equipped !== "Armor" && x.weapon).length;
+  const heldWeapons = (except: Resolved) => otherHeldWeapons(resolved, except);
   // 2014 Dueling's +2 is already in melee:damage while its condition holds now (a weapon in the main hand, nothing
   // but a shield in the other): take it out, so each way of holding gets it only when that way qualifies
   const held = [...entries.values()].filter((x) => x.entry.equipped && !x.entry.stored);
