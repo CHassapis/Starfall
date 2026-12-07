@@ -24,5 +24,10 @@ description: Load before working on Starfall encounters — a campaign encounter
   (CR via `useLinkedCrs` from Compendium/homebrew, else a CR picker), tried creatures (Compendium picker, homebrew
   or by CR; "put in the fight" calls the page's own `addCreature`/`addHomebrew`), an XP breakdown, weights
   kept in localStorage `starlights.encounter-item-weights`. Nothing is saved to the fight.
-- Not done: a homebrew monster's own CR calculator (DMG "Creating a Monster") — distinct from encounter
-  difficulty; don't conflate them.
+- Monster CR (distinct from encounter difficulty; don't conflate them): `lib/rules/monster-cr.ts` (+ test) — the
+  2014 DMG "Creating a Monster" method (defensive CR from effective HP moved by effective AC, offensive CR from
+  damage per round moved by attack bonus or save DC, average rounding halves up; resistances/immunities, flying,
+  3+ saves, Magic/Legendary Resistance; `settledCr` = the CR that stays when it is the aim). Tables from
+  book-dmg.json. `damageOptions`/`startingInput` read the homebrew stat block (`homebrewKit` plus "+N to hit",
+  "DC N", "(N on average)", bare dice). UI `components/homebrew-cr-calculator.tsx` inside the homebrew monster
+  form; only "Use CR …" changes the monster (its `cr`). The 2024 DMG has no CR method.

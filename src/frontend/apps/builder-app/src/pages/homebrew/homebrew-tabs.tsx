@@ -5,6 +5,7 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { HomebrewCrCalculator } from "@/components/homebrew-cr-calculator";
 import { HomebrewStatBlock } from "@/components/homebrew-stat-block";
 import { RichText } from "@/components/rich-text";
 import { Badge } from "@/components/ui/badge";
@@ -305,7 +306,7 @@ function MonsterDialog({ monster, busy, onClose, onSave }: { monster: HomebrewMo
           </Field>
           {line("hpFormula", "Hit dice (optional)", "e.g. 15d8 + 45")}
           {line("speed", "Speed", `e.g. 30 ft., fly 60 ft.${u.units === "metric" ? " In feet: shown in metres." : ""}`)}
-          {line("cr", "Challenge rating", "e.g. 5 or 1/2")}
+          {line("cr", "Challenge rating", "e.g. 5 or 1/2; or work it out under the actions")}
           <div className="grid grid-cols-6 gap-2 sm:col-span-2">
             {ABILITY_KEYS.map((k) => (
               <Field key={k} label={k.toUpperCase()}>
@@ -324,6 +325,7 @@ function MonsterDialog({ monster, busy, onClose, onSave }: { monster: HomebrewMo
           {text("bonusActions", "Bonus actions (optional)")}
           {text("reactions", "Reactions (optional)")}
           {text("legendary", "Legendary actions (optional)")}
+          <HomebrewCrCalculator monster={m} onUse={(cr) => set({ cr })} />
           {text("notes", "Notes (optional)", "Tactics, lore, where it lives.")}
         </div>
         <DialogFooter>
