@@ -212,7 +212,14 @@ export function EncounterPage() {
             Type the players' initiative rolls in the order below. Players never see a monster's hit points, its notes or what it really is; hide a creature (the eye) until it shows itself.
             Point at (or tap) a creature's name for its stat block, and open its Actions to roll them; tick creatures to damage several at once.
           </p>
-          <EncounterDifficulty party={view.party} combatants={f.combatants} homebrew={homebrew.data} meta={lore.data} />
+          <EncounterDifficulty
+            party={view.party}
+            combatants={f.combatants}
+            homebrew={homebrew.data}
+            meta={lore.data}
+            onAddCreature={(link, count) => void addCreature(link, count)}
+            onAddHomebrew={addHomebrew}
+          />
         </section>
         </details>
       )}

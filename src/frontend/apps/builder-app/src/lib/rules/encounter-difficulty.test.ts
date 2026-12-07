@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHALLENGE_RATINGS,
   crXp,
   DEFAULT_ITEM_WEIGHTS,
   difficulty2014,
   difficulty2024,
   effectiveLevel,
   itemBonus,
+  itemLevels,
   multiplier2014,
   normalizeCr,
+  XP_BY_CR,
 } from "./encounter-difficulty";
 
 describe("challenge ratings", () => {
@@ -18,6 +21,13 @@ describe("challenge ratings", () => {
     expect(normalizeCr("31")).toBeNull();
     expect(crXp("1/8")).toBe(25);
     expect(crXp(10)).toBe(5900);
+  });
+
+  it("lists them lowest first, the fractions before 1", () => {
+    expect(CHALLENGE_RATINGS.slice(0, 6)).toEqual(["0", "1/8", "1/4", "1/2", "1", "2"]);
+    expect(CHALLENGE_RATINGS.at(-1)).toBe("30");
+    expect(CHALLENGE_RATINGS.every((cr) => crXp(cr) !== null)).toBe(true);
+    expect(CHALLENGE_RATINGS).toHaveLength(Object.keys(XP_BY_CR).length);
   });
 });
 
@@ -75,6 +85,16 @@ describe("the magic-item estimate (not from the books)", () => {
     expect(itemBonus(items, DEFAULT_ITEM_WEIGHTS)).toBe(0.75);
     expect(itemBonus(items, DEFAULT_ITEM_WEIGHTS, true)).toBe(1.75);
     expect(itemBonus(items, { ...DEFAULT_ITEM_WEIGHTS, rare: 2 })).toBe(2.25);
+  });
+
+  it("leaves out an item that needs attunement until they attune to it, and says why", () => {
+    const ring = { name: "Ring of Protection", rarity: "rare", unattuned: true };
+    expect(itemBonus([ring, { name: "Cloak of Protection", rarity: "uncommon" }], DEFAULT_ITEM_WEIGHTS)).toBe(0.25);
+    expect(itemLevels(ring, DEFAULT_ITEM_WEIGHTS)).toEqual({ levels: 0, skipped: "not attuned" });
+    expect(itemLevels({ ...ring, unattuned: false }, DEFAULT_ITEM_WEIGHTS)).toEqual({ levels: 0.5 });
+    expect(itemLevels({ name: "Wand", rarity: "rare", stored: true, unattuned: true }, DEFAULT_ITEM_WEIGHTS)?.skipped).toBe("stored");
+    expect(itemLevels({ name: "Potion of Healing", rarity: "common", consumable: true }, DEFAULT_ITEM_WEIGHTS)?.skipped).toBe("consumable");
+    expect(itemLevels({ name: "Rope", rarity: null }, DEFAULT_ITEM_WEIGHTS)).toBeNull();
   });
 
   it("raises a character's level for the estimate, at most to 20, between the table's rows", () => {
