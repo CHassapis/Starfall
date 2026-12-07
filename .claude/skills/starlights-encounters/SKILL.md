@@ -31,8 +31,8 @@ description: Load before working on Starfall encounters — a campaign encounter
   book-dmg.json. `damageOptions`/`startingInput` read the homebrew stat block (`homebrewKit` plus "+N to hit",
   "DC N", "(N on average)", bare dice). UI `components/homebrew-cr-calculator.tsx` inside the homebrew monster
   form; only "Use CR …" changes the monster (its `cr`). The 2024 DMG has no CR method.
-- Encounter calculator page `/encounters` (`pages/encounters/encounters-page.tsx`; home page tile, links from the
-  battle index and each encounter's set-up): Fight difficulty = the same `EncounterDifficulty` panel, free or on a
+- Encounter calculator page `/encounters` (`pages/encounters/encounters-page.tsx`; home page tile, a link from each
+  encounter's set-up; a battle-index link is requested from Codex in CLAUDE_HANDOFF.md): Fight difficulty = the same `EncounterDifficulty` panel, free or on a
   chosen campaign encounter (`?campaign=&encounter=`; `useFightAdders` in `pages/campaigns/fight-adders.ts` writes
   through `useChangeFight`, the same adders the encounter page uses; "New encounter" makes a hidden encounter entry);
   Monster CR = `HomebrewCrCalculator` on a quick stat block or a homebrew monster ("Save CR" needs the admin); Magic

@@ -34,8 +34,10 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - Character files exported before #18 can't move between servers; export again (#18 is live since 2026-10-20).
 
 ## Coordination (shared files touched)
-- Encounter calculator (`feature/encounter-calculator-page`): `pages/battle/battle-index.tsx` (Codex's) gets one
-  link under the intro to `/encounters`; `pages/landing/Index.tsx`: a sixth, full-width tile below the grid, and
+- Encounter calculator (`feature/encounter-calculator-page`). **Request for Codex:** a link from the battle
+  simulator's start page (`pages/battle/battle-index.tsx`, under the intro) to `/encounters`, e.g. "Setting up the
+  fight? The Encounter calculator works out its difficulty and puts the creatures in your campaign's encounter →"
+  (not edited here: Codex's file). Touched: `pages/landing/Index.tsx`: a sixth, full-width tile below the grid, and
   `LandingTile` takes `fallbackImage` and an `object-[50%_28%]` position; `lib/art.ts` `ENCOUNTER_ART`; `main.tsx`
   route `encounters` (lazy). Nothing else of the battle simulator changed: it already shows a party its campaign's
   running fights, which is where the calculator's creatures go.

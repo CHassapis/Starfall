@@ -23,11 +23,6 @@ export function BattleIndexPage() {
         <p className="mt-3 max-w-2xl text-sm text-muted-foreground sm:text-base">
           Pick a character to see everything it can do on its turn: attacks with their real numbers, spells and what casting them higher does, the features it can use, and its hit points, slots and uses as the fight goes on.
         </p>
-        <p className="mt-2 text-sm">
-          <Link to="/encounters" className="text-[var(--warning)] underline-offset-2 hover:underline">
-            Setting up the fight? The Encounter calculator works out its difficulty and puts the creatures in your campaign's encounter →
-          </Link>
-        </p>
 
         <div className="mt-8 flex flex-wrap items-center gap-2">
           {player && (
