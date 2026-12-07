@@ -30,10 +30,18 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - 9 npm advisories left after #16, all in build tooling, each needing a shadcn CLI or `@tailwindcss/typography`
   major.
 - `--skip-content` install + manual `./admin.sh import` needs `/api/elements/initialize` first (the Content page /
-  content update does it). Custom-monster CR calculator, homebrew Mystic Arcanum/third-casters: not built.
+  content update does it). Homebrew Mystic Arcanum/third-casters: not built.
 - Character files exported before #18 can't move between servers; export again (#18 is live since 2026-10-20).
 
 ## Coordination (shared files touched)
+- Encounter calculator (`feature/encounter-calculator-page`). **Request for Codex:** a link from the battle
+  simulator's start page (`pages/battle/battle-index.tsx`, under the intro) to `/encounters`, e.g. "Setting up the
+  fight? The Encounter calculator works out its difficulty and puts the creatures in your campaign's encounter →"
+  (not edited here: Codex's file). Touched: `pages/landing/Index.tsx`: a sixth, full-width tile below the grid, and
+  `LandingTile` takes `fallbackImage` and an `object-[50%_28%]` position; `lib/art.ts` `ENCOUNTER_ART` and
+  `public/art/encounters.webp` (the owner's picture; no grant on record, like the other bundled pictures); `main.tsx`
+  route `encounters` (lazy). Nothing else of the battle simulator changed: it already shows a party its campaign's
+  running fights, which is where the calculator's creatures go.
 - Sheet Dueling (`fix/sheet-dueling-2024`): `lib/rules/items.ts` `attacks()` adds 2024 Dueling's +2 to the sheet's
   row of a one-handed melee weapon held alone (the Equipment tab's attack modes already did); `otherHeldWeapons` shared.
 - Warnings: `main.tsx` (the printable sheet route `/characters/:id/sheet` is `lazy`, like `:id/play`),

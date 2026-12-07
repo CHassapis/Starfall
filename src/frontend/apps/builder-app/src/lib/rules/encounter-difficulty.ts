@@ -17,7 +17,8 @@ export const XP_BY_CR: Readonly<Record<string, number>> = {
   "26": 90000, "27": 105000, "28": 120000, "29": 135000, "30": 155000,
 };
 
-export const CHALLENGE_RATINGS = Object.keys(XP_BY_CR);
+/** Lowest to highest. (Not Object.keys(XP_BY_CR): JavaScript puts number-like keys first, so 1/8–1/2 came after 30.) */
+export const CHALLENGE_RATINGS = ["0", "1/8", "1/4", "1/2", ...Array.from({ length: 30 }, (_, i) => String(i + 1))];
 
 /** 2014 DMG: Easy, Medium, Hard, Deadly per character, by level 1–20. */
 export const THRESHOLDS_2014: Readonly<Record<number, readonly [number, number, number, number]>> = {
@@ -145,6 +146,8 @@ export interface HeldItem {
   consumable?: boolean;
   /** in storage rather than on them */
   stored?: boolean;
+  /** it needs attunement and they aren't attuned to it, so it does nothing for them yet */
+  unattuned?: boolean;
 }
 
 export function rarityOf(text: string | null | undefined): Rarity | null {
@@ -152,14 +155,26 @@ export function rarityOf(text: string | null | undefined): Rarity | null {
   return (RARITIES as readonly string[]).includes(t) ? (t as Rarity) : null;
 }
 
-/** The levels a character's carried magic items add (consumables and stored items only when asked). */
+/**
+ * What one item adds in the estimate: its rarity's levels, or why it adds nothing (in storage, not attuned, used up
+ * once and consumables aren't counted). Null for an item that isn't magic.
+ */
+export function itemLevels(
+  item: HeldItem,
+  weights: Readonly<Record<Rarity, number>>,
+  countConsumables = false,
+): { levels: number; skipped?: "stored" | "not attuned" | "consumable" } | null {
+  const rarity = rarityOf(item.rarity);
+  if (!rarity) return null;
+  if (item.stored) return { levels: 0, skipped: "stored" };
+  if (item.unattuned) return { levels: 0, skipped: "not attuned" };
+  if (item.consumable && !countConsumables) return { levels: 0, skipped: "consumable" };
+  return { levels: Math.max(0, weights[rarity] ?? 0) };
+}
+
+/** The levels a character's carried magic items add (never stored or unattuned ones; consumables only when asked). */
 export function itemBonus(items: readonly HeldItem[], weights: Readonly<Record<Rarity, number>>, countConsumables = false): number {
-  let bonus = 0;
-  for (const item of items) {
-    const rarity = rarityOf(item.rarity);
-    if (!rarity || item.stored || (item.consumable && !countConsumables)) continue;
-    bonus += Math.max(0, weights[rarity] ?? 0);
-  }
+  const bonus = items.reduce((sum, item) => sum + (itemLevels(item, weights, countConsumables)?.levels ?? 0), 0);
   return Math.round(bonus * 100) / 100;
 }
 

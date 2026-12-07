@@ -1,52 +1,65 @@
 /**
- * The DM's difficulty check for an encounter: tick the characters and creatures that take part (and add planned
- * ones by challenge rating), and see how hard it is by the 2014 and the 2024 Dungeon Master's Guide. Apart from
+ * The DM's difficulty check for an encounter: tick the characters and creatures that take part, try more before
+ * adding them (Compendium or homebrew creatures by name, or any creature by challenge rating; other characters, or
+ * a character of a given level), and see how hard it is by the 2014 and the 2024 Dungeon Master's Guide. Apart from
  * those, an optional estimate that also weighs the magic items the characters carry; it is not from either book.
  */
-import { useQueries } from "@tanstack/react-query";
-import { ChevronDownIcon, PlusIcon, ScaleIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { BookOpenIcon, ChevronDownIcon, PlusIcon, ScaleIcon, SwordsIcon, XIcon } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client";
+import type { CharacterListItem } from "@/lib/api/builder";
 import type { PartyMember } from "@/lib/api/campaigns";
-import { useItemCatalog } from "@/lib/api/items";
 import { chunkUrl, sourceOfKey } from "@/lib/lore/data";
 import type { LoreMeta } from "@/lib/lore/types";
 import type { Combatant } from "@/lib/rules/encounter";
 import {
   CHALLENGE_RATINGS,
-  DEFAULT_ITEM_WEIGHTS,
+  crXp,
   difficulty2014,
   difficulty2024,
-  effectiveLevel,
-  itemBonus,
   normalizeCr,
-  RARITIES,
-  type HeldItem,
-  type Rarity,
   type Result2014,
   type Result2024,
 } from "@/lib/rules/encounter-difficulty";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
-import type { Inventory } from "@/lib/rules/items";
 import { cn } from "@/lib/utils";
+import type { FightAddition } from "./fight-adders";
+import { ItemEstimateList, ItemWeights } from "./item-estimate";
+import { ESTIMATE_NOTE, useItemEstimate } from "./use-item-estimate";
 
-const WEIGHTS_KEY = "starlights.encounter-item-weights";
-const CONSUMABLE = /^(potions?|scrolls?|spell scrolls?|ammunition|poisons?|explosives?)$/i;
+const CompendiumPicker = lazy(() => import("@/components/lore/compendium-picker").then((m) => ({ default: m.CompendiumPicker })));
 
-function storedWeights(): Record<Rarity, number> {
-  try {
-    const saved = JSON.parse(localStorage.getItem(WEIGHTS_KEY) ?? "null") as Partial<Record<Rarity, number>> | null;
-    return { ...DEFAULT_ITEM_WEIGHTS, ...(saved ?? {}) };
-  } catch {
-    return { ...DEFAULT_ITEM_WEIGHTS };
-  }
+
+/** A creature tried before it is in the fight: a Compendium or homebrew one by name, or any creature by challenge rating. */
+interface Tried {
+  id: string;
+  count: number;
+  cr?: string;
+  link?: { category: "bestiary" | "homebrew"; key: string; name: string };
 }
 
-/** The challenge rating of each creature in the fight that has one: from its Compendium entry, or its homebrew stat block. */
-function useCombatantCrs(meta: LoreMeta | undefined, monsters: Combatant[], homebrew: HomebrewMonster[] | undefined): Map<string, string> {
+/** A character counted who isn't in the campaign's party: another of the server's characters, or one by level only. */
+interface Guest {
+  id: string;
+  name: string;
+  level: number;
+  characterId?: string;
+}
+
+const newKey = () => Math.random().toString(36).slice(2);
+/**
+ * The challenge rating of each linked creature that has one (in the fight or tried): from its Compendium entry, or
+ * its homebrew stat block. Keyed by the item's id.
+ */
+function useLinkedCrs(
+  meta: LoreMeta | undefined,
+  monsters: { id: string; link?: { category: string; key: string } | null }[],
+  homebrew: HomebrewMonster[] | undefined,
+): { crs: Map<string, string>; reading: Set<string> } {
   const sources = [...new Set(monsters.filter((c) => c.link?.category === "bestiary").map((c) => sourceOfKey(c.link!.key)))];
   const chunks = useQueries({
     queries: sources.map((source) => ({
@@ -64,17 +77,20 @@ function useCombatantCrs(meta: LoreMeta | undefined, monsters: Combatant[], home
   // a handful of creatures: worked out on every render, no memo needed
   {
     const crs = new Map<string, string>();
+    // the creatures whose book is still loading: their CR shows soon, no picker meanwhile
+    const reading = new Set<string>();
     for (const c of monsters) {
       let cr: string | null = null;
       if (c.link?.category === "bestiary") {
-        const chunk = chunks[sources.indexOf(sourceOfKey(c.link.key))]?.data;
-        cr = normalizeCr(chunk?.entries[c.link.key]?.cr);
+        const chunk = chunks[sources.indexOf(sourceOfKey(c.link.key))];
+        cr = normalizeCr(chunk?.data?.entries[c.link.key]?.cr);
+        if (meta && !chunk?.data && !chunk?.error) reading.add(c.id);
       } else if (c.link?.category === "homebrew") {
         cr = normalizeCr(homebrew?.find((m) => m.id === c.link?.key)?.cr);
       }
       if (cr) crs.set(c.id, cr);
     }
-    return crs;
+    return { crs, reading };
   }
 }
 
@@ -157,11 +173,17 @@ export function EncounterDifficulty({
   combatants,
   homebrew,
   meta,
+  onAdd,
+  noParty = "The campaign has no party yet.",
 }: {
   party: PartyMember[];
   combatants: Combatant[];
   homebrew?: HomebrewMonster[];
   meta?: LoreMeta;
+  /** puts tried creatures into the fight in one save; resolves with the positions in the list that went in */
+  onAdd?: (list: FightAddition[]) => Promise<number[]>;
+  /** shown when there is no one to tick */
+  noParty?: string;
 }) {
   const members = party.filter((p) => !p.missing);
   const inFight = new Set(combatants.filter((c) => c.kind === "pc" && c.characterId).map((c) => c.characterId!));
@@ -170,55 +192,57 @@ export function EncounterDifficulty({
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const chosen = picked ?? (inFight.size > 0 ? inFight : new Set(members.map((m) => m.characterId)));
   const [levels, setLevels] = useState<Record<string, number>>({});
+  const [guests, setGuests] = useState<Guest[]>([]);
   const [left, setLeft] = useState<Set<string>>(new Set());
   const [crs, setCrs] = useState<Record<string, string>>({});
-  const [planned, setPlanned] = useState<{ id: string; cr: string; count: number }[]>([]);
-  const [plan, setPlan] = useState({ cr: "", count: 1 });
+  const [tried, setTried] = useState<Tried[]>([]);
+  const [plan, setPlan] = useState({ cr: "", count: 1, homebrew: "" });
+  // the count as typed (it may be empty for a moment); plan.count keeps the last good number
+  const [countText, setCountText] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [estimate, setEstimate] = useState(false);
-  const [weights, setWeights] = useState<Record<Rarity, number>>(storedWeights);
-  const [consumables, setConsumables] = useState(false);
-  const known = useCombatantCrs(meta, monsters, homebrew);
+  const known = useLinkedCrs(meta, [...monsters, ...tried.filter((t) => t.link)], homebrew);
 
-  const team = members.filter((m) => chosen.has(m.characterId)).map((m) => ({ ...m, level: m.level ?? levels[m.characterId] ?? null }));
-  const foes = monsters.filter((c) => !left.has(c.id));
-  const foeCrs = [...foes.map((c) => known.get(c.id) ?? normalizeCr(crs[c.id])), ...planned.flatMap((p) => Array<string>(p.count).fill(p.cr))];
-  const missingCr = foes.filter((c) => !known.get(c.id) && !normalizeCr(crs[c.id]));
+  const team = [
+    ...members.filter((m) => chosen.has(m.characterId)).map((m) => ({ characterId: m.characterId, name: m.name, level: m.level ?? levels[m.characterId] ?? null, real: true })),
+    ...guests.map((g) => ({ characterId: g.characterId ?? `guest:${g.id}`, name: g.name, level: g.level || null, real: !!g.characterId })),
+  ];
+  const crOf = (id: string) => known.crs.get(id) ?? normalizeCr(crs[id]);
+  const foes = [
+    ...monsters.filter((c) => !left.has(c.id)).map((c) => ({ id: c.id, name: c.name, label: c.link?.name ?? c.name, cr: crOf(c.id), count: 1 })),
+    ...tried.map((t) => ({ id: t.id, name: t.link?.name ?? `CR ${t.cr}`, label: t.link?.name ?? "creature", cr: t.link ? crOf(t.id) : normalizeCr(t.cr), count: t.count })),
+  ];
+  const foeCrs = foes.flatMap((f) => (f.cr ? Array<string>(f.count).fill(f.cr) : []));
+  const missingCr = foes.filter((f) => !f.cr);
   const missingLevel = team.filter((m) => !m.level);
   const teamLevels = team.map((m) => m.level ?? 0).filter((l) => l > 0);
   const ready = missingCr.length === 0 && missingLevel.length === 0 && teamLevels.length > 0 && foeCrs.length > 0;
-
-  // the estimate reads what each ticked character carries (only while it is open)
-  const catalog = useItemCatalog();
-  const inventories = useQueries({
-    queries: team.map((m) => ({
-      queryKey: ["inventory", m.characterId],
-      queryFn: () => apiClient.get<Inventory>(`/api/characters/${m.characterId}/inventory`),
-      enabled: estimate,
-    })),
-  });
-  const byId = useMemo(() => new Map((catalog.data?.items ?? []).map((i) => [i.id, i])), [catalog.data]);
-  const held = team.map((m, i) => {
-    const inv = inventories[i]?.data;
-    const items: HeldItem[] = (inv?.items ?? []).flatMap((e) => {
-      const info = e.elementId ? byId.get(e.elementId) : undefined;
-      const rarity = info?.magic?.rarity ?? e.custom?.rarity ?? null;
-      if (!rarity || rarity.toLowerCase() === "none") return [];
-      const consumable = (info?.categories ?? []).some((c) => CONSUMABLE.test(c)) || /^(potion|scroll)\b/i.test(info?.name ?? e.name ?? "");
-      return [{ name: e.name ?? info?.name ?? "an item", rarity, stored: !!e.stored, consumable }];
-    });
-    const bonus = itemBonus(items, weights, consumables);
-    return { member: m, items, bonus, effective: effectiveLevel(m.level ?? 0, bonus), loading: estimate && !!inventories[i]?.isLoading };
-  });
-
-  const setWeight = (rarity: Rarity, value: number) => {
-    const next = { ...weights, [rarity]: Math.max(0, Math.min(5, value)) };
-    setWeights(next);
+  const triedMonster = (t: Tried) => (t.link?.category === "homebrew" ? homebrew?.find((m) => m.id === t.link?.key) : undefined);
+  const canAdd = (t: Tried) => !!onAdd && (t.link?.category === "bestiary" || !!triedMonster(t));
+  // one save for all of them; a tried creature leaves the list only once it is in the fight
+  const addToFight = async (list: Tried[]) => {
+    const going = list.filter(canAdd);
+    if (!onAdd || going.length === 0 || adding) return;
+    const additions = going.map((t): FightAddition =>
+      t.link?.category === "bestiary" ? { link: { category: "bestiary", key: t.link.key, name: t.link.name }, count: t.count } : { monster: triedMonster(t)!, count: t.count },
+    );
+    setAdding(true);
     try {
-      localStorage.setItem(WEIGHTS_KEY, JSON.stringify(next));
-    } catch {
-      // private window: the weights last for this page only
+      const done = new Set((await onAdd(additions)).map((i) => going[i].id));
+      setTried((all) => all.filter((t) => !done.has(t.id)));
+    } finally {
+      setAdding(false);
     }
   };
+  const tryCreature = (link: Tried["link"]) => {
+    setTried((all) => [...all, { id: newKey(), count: plan.count, link }]);
+    setPlan((p) => ({ ...p, count: 1, homebrew: "" }));
+    setCountText(null);
+  };
+
+  // the estimate reads what each ticked character carries (only while it is open)
+  const items = useItemEstimate(team, estimate);
 
   return (
     <section aria-labelledby="difficulty-heading" className="space-y-3 rounded-lg border p-3">
@@ -256,8 +280,20 @@ export function EncounterDifficulty({
               )}
             </Tick>
           ))}
-          {members.length === 0 && <span className="text-sm text-muted-foreground">The campaign has no party yet.</span>}
+          {guests.map((g) => (
+            <Badge key={g.id} variant="outline" className="min-h-9 gap-1.5 text-sm font-normal sm:min-h-8">
+              {g.name} <span className="text-muted-foreground">lvl {g.level}</span>
+              <button type="button" aria-label={`Leave out ${g.name}`} onClick={() => setGuests(guests.filter((x) => x.id !== g.id))} className="-me-1 rounded p-0.5 hover:bg-muted">
+                <XIcon className="size-3.5" />
+              </button>
+            </Badge>
+          ))}
+          {members.length === 0 && guests.length === 0 && <span className="text-sm text-muted-foreground">{noParty}</span>}
         </div>
+        <AddGuest
+          exclude={new Set([...members.map((m) => m.characterId), ...guests.flatMap((g) => (g.characterId ? [g.characterId] : []))])}
+          onAdd={(g) => setGuests([...guests, { ...g, id: newKey() }])}
+        />
       </div>
 
       <div className="space-y-1.5">
@@ -271,19 +307,20 @@ export function EncounterDifficulty({
               return next;
             })}>
               {c.name}
-              {known.get(c.id) ? (
-                <span className="text-muted-foreground">CR {known.get(c.id)}</span>
-              ) : (
-                <span onClick={(e) => e.preventDefault()}>
-                  <CrSelect label={`${c.name}'s challenge rating`} value={crs[c.id] ?? ""} onChange={(cr) => setCrs({ ...crs, [c.id]: cr })} />
-                </span>
-              )}
+              <CrOf id={c.id} name={c.name} known={known} crs={crs} setCrs={setCrs} />
             </Tick>
           ))}
-          {planned.map((p) => (
-            <Badge key={p.id} variant="outline" className="h-9 gap-1.5 text-sm font-normal sm:h-8">
-              {p.count} × CR {p.cr} <span className="text-muted-foreground">(planned)</span>
-              <button type="button" aria-label="Remove planned creatures" onClick={() => setPlanned(planned.filter((x) => x.id !== p.id))} className="-me-1 rounded p-0.5 hover:bg-muted">
+          {tried.map((t) => (
+            <Badge key={t.id} variant="outline" className="min-h-9 max-w-full gap-1.5 whitespace-normal border-dashed text-sm font-normal sm:min-h-8">
+              {t.count} × {t.link ? t.link.name : `CR ${t.cr}`}
+              {t.link && <CrOf id={t.id} name={t.link.name} known={known} crs={crs} setCrs={setCrs} />}
+              <span className="text-muted-foreground">(trying)</span>
+              {t.link && canAdd(t) && (
+                <button type="button" title="Put them in the fight" aria-label={`Put ${t.count} ${t.link.name} in the fight`} disabled={adding} onClick={() => void addToFight([t])} className="rounded p-0.5 hover:bg-muted disabled:opacity-50">
+                  <SwordsIcon className="size-3.5" />
+                </button>
+              )}
+              <button type="button" aria-label={`Stop trying ${t.link?.name ?? `CR ${t.cr}`}`} onClick={() => setTried(tried.filter((x) => x.id !== t.id))} className="-me-1 rounded p-0.5 hover:bg-muted">
                 <XIcon className="size-3.5" />
               </button>
             </Badge>
@@ -292,39 +329,92 @@ export function EncounterDifficulty({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted-foreground">Try more before adding them:</span>
           <Input
-            aria-label="How many planned creatures"
+            aria-label="How many creatures to try"
             inputMode="numeric"
-            value={plan.count}
-            onChange={(e) => setPlan({ ...plan, count: Math.min(30, Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1)) })}
+            value={countText ?? String(plan.count)}
+            onChange={(e) => {
+              const text = e.target.value.replace(/\D/g, "").slice(0, 2);
+              setCountText(text);
+              if (Number(text) >= 1) setPlan({ ...plan, count: Math.min(30, Number(text)) });
+            }}
+            onBlur={() => setCountText(null)}
             className="h-9 w-12 px-1 text-center sm:h-8"
           />
-          <CrSelect label="Planned creatures' challenge rating" value={plan.cr} onChange={(cr) => setPlan({ ...plan, cr })} />
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-9 sm:h-8"
-            disabled={!plan.cr}
-            onClick={() => {
-              setPlanned([...planned, { id: Math.random().toString(36).slice(2), cr: plan.cr, count: plan.count }]);
-              setPlan({ cr: "", count: 1 });
-            }}
-          >
-            <PlusIcon /> Add
+          <Button size="sm" variant="outline" className="h-9 sm:h-8" disabled={!meta} onClick={() => setPicking(true)}>
+            <BookOpenIcon /> From the Compendium
           </Button>
+          {homebrew && homebrew.length > 0 && (
+            <span className="inline-flex items-center gap-1">
+              <select
+                aria-label="A homebrew monster to try"
+                value={plan.homebrew}
+                onChange={(e) => setPlan({ ...plan, homebrew: e.target.value })}
+                className="h-9 max-w-44 rounded-md border bg-background px-1.5 text-sm sm:h-8"
+              >
+                <option value="">Homebrew…</option>
+                {[...homebrew]
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((m) => (
+                    <option key={m.id} value={m.id ?? ""}>
+                      {m.name}
+                      {m.cr ? ` (CR ${m.cr})` : ""}
+                    </option>
+                  ))}
+              </select>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 sm:h-8"
+                disabled={!plan.homebrew}
+                onClick={() => {
+                  const m = homebrew.find((x) => x.id === plan.homebrew);
+                  if (m?.id) tryCreature({ category: "homebrew", key: m.id, name: m.name });
+                }}
+              >
+                <PlusIcon /> Try
+              </Button>
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1">
+            <CrSelect label="Challenge rating of creatures to try" value={plan.cr} onChange={(cr) => setPlan({ ...plan, cr })} placeholder="Any, by CR…" />
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 sm:h-8"
+              disabled={!plan.cr}
+              onClick={() => {
+                setTried([...tried, { id: newKey(), cr: plan.cr, count: plan.count }]);
+                setPlan({ ...plan, cr: "", count: 1 });
+                setCountText(null);
+              }}
+            >
+              <PlusIcon /> Try
+            </Button>
+          </span>
         </div>
+        {tried.filter(canAdd).length > 1 && (
+          <Button size="sm" variant="outline" className="h-9 sm:h-8" disabled={adding} onClick={() => void addToFight(tried)}>
+            <SwordsIcon /> Put all the tried creatures in the fight
+          </Button>
+        )}
       </div>
 
       {ready ? (
-        <Results r14={difficulty2014(teamLevels, foeCrs)} r24={difficulty2024(teamLevels, foeCrs)} />
+        <>
+          <Results r14={difficulty2014(teamLevels, foeCrs)} r24={difficulty2024(teamLevels, foeCrs)} />
+          <Breakdown foes={foes} levels={team.map((m) => ({ name: m.name, level: m.level ?? 0 }))} />
+        </>
       ) : (
         <p className="text-sm text-muted-foreground">
           {teamLevels.length === 0 || missingLevel.length > 0
             ? missingLevel.length > 0
               ? `Give a level for ${missingLevel.map((m) => m.name).join(", ")}.`
-              : "Tick the characters who take part."
-            : foeCrs.length === 0
-              ? "Add creatures to the encounter, or try some by challenge rating."
-              : `Choose a challenge rating for ${missingCr.map((c) => c.name).join(", ")}.`}
+              : "Tick the characters who take part, or add one."
+            : foeCrs.length === 0 && missingCr.length === 0
+              ? "Add creatures to the encounter, or try some from the Compendium, your homebrew or by challenge rating."
+              : missingCr.some((f) => known.reading.has(f.id))
+                ? "Reading the creatures' challenge ratings from the Compendium…"
+                : `Choose a challenge rating for ${missingCr.map((f) => f.name).join(", ")}.`}
         </p>
       )}
       <p className="text-xs text-muted-foreground">
@@ -339,56 +429,144 @@ export function EncounterDifficulty({
         </summary>
         {estimate && (
           <div className="mt-3 space-y-3">
-            <p className="text-xs text-muted-foreground">
-              Each magic item a character carries counts as part of a level, by rarity (stored items never count). The levels go into the same tables. It is a rough guide for
-              well-equipped parties, set by you; the official result above doesn't change.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {RARITIES.map((r) => (
-                <label key={r} className="inline-flex items-center gap-1 text-sm capitalize">
-                  {r}
-                  <Input
-                    aria-label={`Levels for a ${r} item`}
-                    inputMode="decimal"
-                    value={weights[r]}
-                    onChange={(e) => setWeight(r, Number(e.target.value.replace(/[^\d.]/g, "")) || 0)}
-                    className="h-9 w-14 px-1 text-center sm:h-8"
-                  />
-                </label>
-              ))}
-              <Tick on={consumables} onChange={setConsumables}>
-                Count potions and scrolls
-              </Tick>
-            </div>
-            <ul className="space-y-1 text-sm">
-              {held.map((h) => (
-                <li key={h.member.characterId} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium">{h.member.name}</span>
-                  {h.loading ? (
-                    <span className="text-muted-foreground">reading their items…</span>
-                  ) : (
-                    <>
-                      <span className="tabular-nums">
-                        level {h.member.level ?? "?"} → {h.effective}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {h.items.filter((i) => !i.stored && (consumables || !i.consumable)).map((i) => `${i.name} (${i.rarity})`).join(", ") || "no magic items counted"}
-                      </span>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <p className="text-xs text-muted-foreground">{ESTIMATE_NOTE}</p>
+            <ItemWeights estimate={items} />
+            <ItemEstimateList estimate={items} />
             {ready && (
               <Results
                 heading="Estimate"
-                r14={difficulty2014(held.map((h) => h.effective), foeCrs)}
-                r24={difficulty2024(held.map((h) => h.effective), foeCrs)}
+                r14={difficulty2014(items.held.map((h) => h.effective), foeCrs)}
+                r24={difficulty2024(items.held.map((h) => h.effective), foeCrs)}
               />
             )}
           </div>
         )}
       </details>
+
+      {picking && (
+        <Suspense fallback={null}>
+          <CompendiumPicker
+            open
+            mode="creatures"
+            onOpenChange={(o) => !o && setPicking(false)}
+            onPick={(link) => {
+              setPicking(false);
+              tryCreature({ category: "bestiary", key: link.key, name: link.name });
+            }}
+          />
+        </Suspense>
+      )}
     </section>
+  );
+}
+
+/** A creature's challenge rating: from its stat block, "…" while the book loads, else a picker for the DM. */
+function CrOf({
+  id,
+  name,
+  known,
+  crs,
+  setCrs,
+}: {
+  id: string;
+  name: string;
+  known: { crs: Map<string, string>; reading: Set<string> };
+  crs: Record<string, string>;
+  setCrs: (crs: Record<string, string>) => void;
+}) {
+  const cr = known.crs.get(id);
+  if (cr) return <span className="text-muted-foreground">CR {cr}</span>;
+  if (known.reading.has(id)) return <span className="text-muted-foreground">CR …</span>;
+  return (
+    <span onClick={(e) => e.preventDefault()}>
+      <CrSelect label={`${name}'s challenge rating`} value={crs[id] ?? ""} onChange={(value) => setCrs({ ...crs, [id]: value })} />
+    </span>
+  );
+}
+
+/** Count another of the server's characters (their level from their sheet), or a character of a level you choose. */
+function AddGuest({ exclude, onAdd }: { exclude: Set<string>; onAdd: (guest: Omit<Guest, "id">) => void }) {
+  const [wanted, setWanted] = useState(false);
+  const [level, setLevel] = useState("");
+  // the same list (and cache entry) as the Characters page, read only once the DM opens the list
+  const list = useQuery({
+    queryKey: ["characters", "by-player", "*"],
+    queryFn: () => apiClient.get<{ characters: CharacterListItem[] }>("/api/characters"),
+    enabled: wanted,
+  });
+  const others = (list.data?.characters ?? []).filter((c) => !exclude.has(c.characterId)).sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-xs text-muted-foreground">Count someone else:</span>
+      <select
+        aria-label="Another character"
+        value=""
+        onFocus={() => setWanted(true)}
+        onPointerDown={() => setWanted(true)}
+        onChange={(e) => {
+          const c = others.find((x) => x.characterId === e.target.value);
+          if (c) onAdd({ name: c.name, level: c.level, characterId: c.characterId });
+        }}
+        className="h-9 max-w-56 rounded-md border bg-background px-1.5 text-sm sm:h-8"
+      >
+        <option value="">{list.isLoading ? "Reading the characters…" : "Another character…"}</option>
+        {others.map((c) => (
+          <option key={c.characterId} value={c.characterId}>
+            {c.name} (lvl {c.level}){c.playerName ? ` · ${c.playerName}` : ""}
+          </option>
+        ))}
+      </select>
+      <span className="inline-flex items-center gap-1">
+        <Input
+          aria-label="Level of a character to count"
+          inputMode="numeric"
+          placeholder="lvl"
+          value={level}
+          onChange={(e) => setLevel(e.target.value.replace(/\D/g, "").slice(0, 2))}
+          className="h-9 w-12 px-1 text-center sm:h-8"
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-9 sm:h-8"
+          disabled={!(Number(level) >= 1 && Number(level) <= 20)}
+          onClick={() => {
+            onAdd({ name: "Extra character", level: Number(level) });
+            setLevel("");
+          }}
+        >
+          <PlusIcon /> Add a character of this level
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/** Where the XP comes from: each kind of creature, how many, its CR and XP; and the levels counted. */
+function Breakdown({ foes, levels }: { foes: { label: string; cr: string | null; count: number }[]; levels: { name: string; level: number }[] }) {
+  const groups = new Map<string, { label: string; cr: string; count: number }>();
+  for (const f of foes) {
+    if (!f.cr) continue;
+    const key = `${f.label}|${f.cr}`;
+    const g = groups.get(key) ?? { label: f.label, cr: f.cr, count: 0 };
+    g.count += f.count;
+    groups.set(key, g);
+  }
+  return (
+    <div className="space-y-0.5 text-xs text-muted-foreground tabular-nums">
+      <p>
+        {levels.length} {levels.length === 1 ? "character" : "characters"}: {levels.map((l) => `${l.name} ${l.level}`).join(", ")}
+      </p>
+      <ul>
+        {[...groups.values()].map((g) => {
+          const xp = crXp(g.cr) ?? 0;
+          return (
+            <li key={`${g.label}|${g.cr}`}>
+              {g.count} × {g.label} (CR {g.cr}): {fmt(xp)} XP{g.count > 1 ? ` each, ${fmt(xp * g.count)} XP` : ""}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

@@ -21,16 +21,16 @@ import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
 import { health, inOrder, MARKS, nextTurn, type Combatant, type Fight } from "@/lib/rules/encounter";
-import { modifier, saveBonuses, type HomebrewMonster } from "@/lib/rules/homebrew";
+import type { HomebrewMonster } from "@/lib/rules/homebrew";
 import { areaDamage } from "@/lib/rules/monster-actions";
 import { cn } from "@/lib/utils";
 import { UnlockCampaign } from "./campaign-dialogs";
 import { EncounterDifficulty } from "./encounter-difficulty";
+import { newCombatantId, putInFight, withCompendiumCreatures, withHomebrewCreatures, withParty } from "./fight-adders";
 import { MonsterPanel } from "./monster-panel";
 
 const CompendiumPicker = lazy(() => import("@/components/lore/compendium-picker").then((m) => ({ default: m.CompendiumPicker })));
 
-const newId = () => Math.random().toString(36).slice(2, 10);
 const d20 = () => 1 + Math.floor(Math.random() * 20);
 
 export function EncounterPage() {
@@ -85,55 +85,15 @@ export function EncounterPage() {
     if (!lore.data) return toast.error("The Compendium is not available.");
     const stats = await creatureStats(lore.data, link).catch(() => null);
     if (!stats) return toast.error(`${link.name}: no stat block found.`);
-    apply((x) => {
-      const same = x.combatants.filter((c) => c.link?.key === link.key).length;
-      const added: Combatant[] = Array.from({ length: count }, (_, i) => ({
-        id: newId(),
-        kind: "monster",
-        name: count + same > 1 ? `${link.name} ${same + i + 1}` : link.name,
-        link: { category: link.category, key: link.key, name: link.name },
-        hp: stats.hp,
-        maxHp: stats.hp,
-        ac: stats.ac,
-        saves: stats.saves,
-        initiativeBonus: stats.initiativeBonus,
-        initiative: null,
-        conditions: [],
-      }));
-      return { ...x, combatants: [...x.combatants, ...added] };
-    });
+    apply((x) => withCompendiumCreatures(x, link, stats, count));
   }
 
   function addHomebrew(m: HomebrewMonster, count: number) {
-    apply((x) => {
-      const same = x.combatants.filter((c) => c.link?.key === m.id).length;
-      const added: Combatant[] = Array.from({ length: count }, (_, i) => ({
-        id: newId(),
-        kind: "monster",
-        name: count + same > 1 ? `${m.name} ${same + i + 1}` : m.name,
-        link: { category: "homebrew", key: m.id ?? m.name, name: m.name },
-        hp: m.hp,
-        maxHp: m.hp,
-        ac: m.ac,
-        saves: saveBonuses(m),
-        initiativeBonus: modifier(m.abilities.dex ?? 10),
-        initiative: null,
-        conditions: [],
-      }));
-      return { ...x, combatants: [...x.combatants, ...added] };
-    });
+    apply((x) => withHomebrewCreatures(x, m, count));
   }
+
   const homebrewOf = (c: Combatant) => (c.link?.category === "homebrew" ? homebrew.data?.find((m) => m.id === c.link?.key) : undefined);
-  const addParty = () =>
-    apply((x) => ({
-      ...x,
-      combatants: [
-        ...x.combatants,
-        ...view.party
-          .filter((p) => !p.missing && !x.combatants.some((c) => c.characterId === p.characterId))
-          .map((p): Combatant => ({ id: newId(), kind: "pc", characterId: p.characterId, name: p.name, initiative: null, conditions: [] })),
-      ],
-    }));
+  const addParty = () => apply((x) => withParty(x, view.party));
 
   const update = (cid: string, patch: Partial<Combatant>) => apply((x) => ({ ...x, combatants: x.combatants.map((c) => (c.id === cid ? { ...c, ...patch } : c)) }));
 
@@ -212,7 +172,19 @@ export function EncounterPage() {
             Type the players' initiative rolls in the order below. Players never see a monster's hit points, its notes or what it really is; hide a creature (the eye) until it shows itself.
             Point at (or tap) a creature's name for its stat block, and open its Actions to roll them; tick creatures to damage several at once.
           </p>
-          <EncounterDifficulty party={view.party} combatants={f.combatants} homebrew={homebrew.data} meta={lore.data} />
+          <p className="text-xs">
+            <Link to={`/encounters?campaign=${id}&encounter=${entryId}`} className="text-muted-foreground underline underline-offset-2 hover:text-foreground">
+              Open this fight in the Encounter calculator
+            </Link>
+            <span className="text-muted-foreground"> (a monster's CR and the party's magic items too)</span>
+          </p>
+          <EncounterDifficulty
+            party={view.party}
+            combatants={f.combatants}
+            homebrew={homebrew.data}
+            meta={lore.data}
+            onAdd={(list) => putInFight(lore.data, list, (fn) => change.mutateAsync({ change: fn, base: fightQuery.data?.fight ?? f }))}
+          />
         </section>
         </details>
       )}
@@ -315,7 +287,7 @@ function OwnCreature({ onAdd }: { onAdd: (c: Combatant) => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim()) return;
-        onAdd({ id: newId(), kind: "npc", name: name.trim().slice(0, 100), hp: n(hp), maxHp: n(hp), ac: n(ac), initiativeBonus: n(init), initiative: null, conditions: [] });
+        onAdd({ id: newCombatantId(), kind: "npc", name: name.trim().slice(0, 100), hp: n(hp), maxHp: n(hp), ac: n(ac), initiativeBonus: n(init), initiative: null, conditions: [] });
       }}
     >
       <label className="text-xs">
