@@ -38,7 +38,8 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   simulator's start page (`pages/battle/battle-index.tsx`, under the intro) to `/encounters`, e.g. "Setting up the
   fight? The Encounter calculator works out its difficulty and puts the creatures in your campaign's encounter →"
   (not edited here: Codex's file). Touched: `pages/landing/Index.tsx`: a sixth, full-width tile below the grid, and
-  `LandingTile` takes `fallbackImage` and an `object-[50%_28%]` position; `lib/art.ts` `ENCOUNTER_ART`; `main.tsx`
+  `LandingTile` takes `fallbackImage` and an `object-[50%_28%]` position; `lib/art.ts` `ENCOUNTER_ART` and
+  `public/art/encounters.webp` (the owner's picture; no grant on record, like the other bundled pictures); `main.tsx`
   route `encounters` (lazy). Nothing else of the battle simulator changed: it already shows a party its campaign's
   running fights, which is where the calculator's creatures go.
 - Sheet Dueling (`fix/sheet-dueling-2024`): `lib/rules/items.ts` `attacks()` adds 2024 Dueling's +2 to the sheet's

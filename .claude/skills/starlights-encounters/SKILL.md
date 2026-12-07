@@ -37,4 +37,5 @@ description: Load before working on Starfall encounters — a campaign encounter
   through `useChangeFight`, the same adders the encounter page uses; "New encounter" makes a hidden encounter entry);
   Monster CR = `HomebrewCrCalculator` on a quick stat block or a homebrew monster ("Save CR" needs the admin); Magic
   items = `useItemEstimate` (`pages/campaigns/use-item-estimate.ts`) for any ticked characters. Art: `ENCOUNTER_ART`
-  `/art/encounters.webp` is not shipped (the group's art folder), `BATTLE_BACKGROUND` stands in.
+  `/art/encounters.webp` ships in `public/art` (the owner's picture, 2026-12-07; no grant on record, like the other
+  bundled pictures); a group's art folder can replace it, and `BATTLE_BACKGROUND` stands in if it fails.

@@ -11,8 +11,8 @@ export const LORE_BACKGROUND = `${ART_BASE}lore.webp`;
 export const BATTLE_BACKGROUND = `${ART_BASE}battle.webp`;
 export const HOMEBREW_TILE = `${ART_BASE}homebrew.webp`;
 /**
- * The Encounter calculator's picture (home page tile, page header). Not shipped with the app: a group's own picture
- * named encounters.webp in its art folder; where there is none, the battle picture stands in.
+ * The Encounter calculator's picture (home page tile, page header). Ships with the app (public/art); a group's own
+ * encounters.webp in its art folder replaces it, and if neither loads the battle picture stands in.
  */
 export const ENCOUNTER_ART = `${ART_BASE}encounters.webp`;
 
