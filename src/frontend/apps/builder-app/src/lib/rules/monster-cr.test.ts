@@ -160,6 +160,24 @@ describe("reading a homebrew stat block", () => {
     expect(cleave).toMatchObject({ name: "Rupture Cleave", average: 36, dc: 19, limit: "Recharge 5–6", perRound: 0 });
   });
 
+  it("keeps an attack's key when another action is written above it", () => {
+    const before = damageOptions(monster({ actions: "Claw. +4 to hit. Hit: 1d6 + 2 slashing." }));
+    const after = damageOptions(monster({ actions: "Tail. +4 to hit. Hit: 1d8 bludgeoning.\nClaw. +4 to hit. Hit: 1d6 + 2 slashing." }));
+    expect(after.find((o) => o.name === "Claw")?.key).toBe(before[0].key);
+  });
+
+  it("settles on a CR that gives itself back, the lowest where two aims give each other back", () => {
+    // every input the calculator can meet in this range settles on a CR whose own aim gives it back (or a lower one)
+    for (let hp = 20; hp <= 400; hp += 7) {
+      for (const resistances of [false, true]) {
+        const input = { ...base, hp, ac: 15, damagePerRound: hp / 4, attackBonus: 7, resistances, legendaryResistances: hp > 200 ? 3 : 0 };
+        const cr = settledCr(input);
+        const back = challengeRating({ ...input, expectedCr: cr }).final;
+        expect(CR_STEPS.indexOf(back)).toBeGreaterThanOrEqual(CR_STEPS.indexOf(cr));
+      }
+    }
+  });
+
   it("uses the strongest attack once a round when there is no Multiattack, and bonus-action damage every round", () => {
     const m = monster({
       actions: "Bite. +4 to hit. Hit: 1d6 + 2 piercing.\nClaw. +4 to hit. Hit: 1d4 + 2 slashing.",

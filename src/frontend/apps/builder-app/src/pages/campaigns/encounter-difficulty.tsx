@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client";
 import type { CharacterListItem } from "@/lib/api/builder";
 import type { PartyMember } from "@/lib/api/campaigns";
-import type { CompendiumLink } from "@/lib/lore/campaign-links";
 import { chunkUrl, sourceOfKey } from "@/lib/lore/data";
 import type { LoreMeta } from "@/lib/lore/types";
 import type { Combatant } from "@/lib/rules/encounter";
@@ -28,6 +27,7 @@ import {
 } from "@/lib/rules/encounter-difficulty";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
 import { cn } from "@/lib/utils";
+import type { FightAddition } from "./fight-adders";
 import { ItemEstimateList, ItemWeights } from "./item-estimate";
 import { ESTIMATE_NOTE, useItemEstimate } from "./use-item-estimate";
 
@@ -51,7 +51,6 @@ interface Guest {
 }
 
 const newKey = () => Math.random().toString(36).slice(2);
-const clampCount = (text: string) => Math.min(30, Math.max(1, Number(text.replace(/\D/g, "")) || 1));
 /**
  * The challenge rating of each linked creature that has one (in the fight or tried): from its Compendium entry, or
  * its homebrew stat block. Keyed by the item's id.
@@ -174,16 +173,17 @@ export function EncounterDifficulty({
   combatants,
   homebrew,
   meta,
-  onAddCreature,
-  onAddHomebrew,
+  onAdd,
+  noParty = "The campaign has no party yet.",
 }: {
   party: PartyMember[];
   combatants: Combatant[];
   homebrew?: HomebrewMonster[];
   meta?: LoreMeta;
-  /** puts tried creatures into the fight, the same way the set-up's own buttons do */
-  onAddCreature?: (link: CompendiumLink, count: number) => void;
-  onAddHomebrew?: (monster: HomebrewMonster, count: number) => void;
+  /** puts tried creatures into the fight in one save; resolves with the positions in the list that went in */
+  onAdd?: (list: FightAddition[]) => Promise<number[]>;
+  /** shown when there is no one to tick */
+  noParty?: string;
 }) {
   const members = party.filter((p) => !p.missing);
   const inFight = new Set(combatants.filter((c) => c.kind === "pc" && c.characterId).map((c) => c.characterId!));
@@ -197,6 +197,9 @@ export function EncounterDifficulty({
   const [crs, setCrs] = useState<Record<string, string>>({});
   const [tried, setTried] = useState<Tried[]>([]);
   const [plan, setPlan] = useState({ cr: "", count: 1, homebrew: "" });
+  // the count as typed (it may be empty for a moment); plan.count keeps the last good number
+  const [countText, setCountText] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
   const [estimate, setEstimate] = useState(false);
   const known = useLinkedCrs(meta, [...monsters, ...tried.filter((t) => t.link)], homebrew);
@@ -216,18 +219,26 @@ export function EncounterDifficulty({
   const teamLevels = team.map((m) => m.level ?? 0).filter((l) => l > 0);
   const ready = missingCr.length === 0 && missingLevel.length === 0 && teamLevels.length > 0 && foeCrs.length > 0;
   const triedMonster = (t: Tried) => (t.link?.category === "homebrew" ? homebrew?.find((m) => m.id === t.link?.key) : undefined);
-  const canAdd = (t: Tried) => (t.link?.category === "bestiary" ? !!onAddCreature : !!onAddHomebrew && !!triedMonster(t));
-  const addToFight = (list: Tried[]) => {
-    for (const t of list) {
-      if (t.link?.category === "bestiary") onAddCreature?.({ category: "bestiary", key: t.link.key, name: t.link.name }, t.count);
-      else if (triedMonster(t)) onAddHomebrew?.(triedMonster(t)!, t.count);
+  const canAdd = (t: Tried) => !!onAdd && (t.link?.category === "bestiary" || !!triedMonster(t));
+  // one save for all of them; a tried creature leaves the list only once it is in the fight
+  const addToFight = async (list: Tried[]) => {
+    const going = list.filter(canAdd);
+    if (!onAdd || going.length === 0 || adding) return;
+    const additions = going.map((t): FightAddition =>
+      t.link?.category === "bestiary" ? { link: { category: "bestiary", key: t.link.key, name: t.link.name }, count: t.count } : { monster: triedMonster(t)!, count: t.count },
+    );
+    setAdding(true);
+    try {
+      const done = new Set((await onAdd(additions)).map((i) => going[i].id));
+      setTried((all) => all.filter((t) => !done.has(t.id)));
+    } finally {
+      setAdding(false);
     }
-    const added = new Set(list.map((t) => t.id));
-    setTried((all) => all.filter((t) => !added.has(t.id)));
   };
   const tryCreature = (link: Tried["link"]) => {
     setTried((all) => [...all, { id: newKey(), count: plan.count, link }]);
     setPlan((p) => ({ ...p, count: 1, homebrew: "" }));
+    setCountText(null);
   };
 
   // the estimate reads what each ticked character carries (only while it is open)
@@ -277,7 +288,7 @@ export function EncounterDifficulty({
               </button>
             </Badge>
           ))}
-          {members.length === 0 && guests.length === 0 && <span className="text-sm text-muted-foreground">The campaign has no party yet.</span>}
+          {members.length === 0 && guests.length === 0 && <span className="text-sm text-muted-foreground">{noParty}</span>}
         </div>
         <AddGuest
           exclude={new Set([...members.map((m) => m.characterId), ...guests.flatMap((g) => (g.characterId ? [g.characterId] : []))])}
@@ -305,7 +316,7 @@ export function EncounterDifficulty({
               {t.link && <CrOf id={t.id} name={t.link.name} known={known} crs={crs} setCrs={setCrs} />}
               <span className="text-muted-foreground">(trying)</span>
               {t.link && canAdd(t) && (
-                <button type="button" title="Put them in the fight" aria-label={`Put ${t.count} ${t.link.name} in the fight`} onClick={() => addToFight([t])} className="rounded p-0.5 hover:bg-muted">
+                <button type="button" title="Put them in the fight" aria-label={`Put ${t.count} ${t.link.name} in the fight`} disabled={adding} onClick={() => void addToFight([t])} className="rounded p-0.5 hover:bg-muted disabled:opacity-50">
                   <SwordsIcon className="size-3.5" />
                 </button>
               )}
@@ -320,8 +331,13 @@ export function EncounterDifficulty({
           <Input
             aria-label="How many creatures to try"
             inputMode="numeric"
-            value={plan.count}
-            onChange={(e) => setPlan({ ...plan, count: clampCount(e.target.value) })}
+            value={countText ?? String(plan.count)}
+            onChange={(e) => {
+              const text = e.target.value.replace(/\D/g, "").slice(0, 2);
+              setCountText(text);
+              if (Number(text) >= 1) setPlan({ ...plan, count: Math.min(30, Number(text)) });
+            }}
+            onBlur={() => setCountText(null)}
             className="h-9 w-12 px-1 text-center sm:h-8"
           />
           <Button size="sm" variant="outline" className="h-9 sm:h-8" disabled={!meta} onClick={() => setPicking(true)}>
@@ -369,6 +385,7 @@ export function EncounterDifficulty({
               onClick={() => {
                 setTried([...tried, { id: newKey(), cr: plan.cr, count: plan.count }]);
                 setPlan({ ...plan, cr: "", count: 1 });
+                setCountText(null);
               }}
             >
               <PlusIcon /> Try
@@ -376,7 +393,7 @@ export function EncounterDifficulty({
           </span>
         </div>
         {tried.filter(canAdd).length > 1 && (
-          <Button size="sm" variant="outline" className="h-9 sm:h-8" onClick={() => addToFight(tried.filter(canAdd))}>
+          <Button size="sm" variant="outline" className="h-9 sm:h-8" disabled={adding} onClick={() => void addToFight(tried)}>
             <SwordsIcon /> Put all the tried creatures in the fight
           </Button>
         )}

@@ -26,7 +26,7 @@ import { areaDamage } from "@/lib/rules/monster-actions";
 import { cn } from "@/lib/utils";
 import { UnlockCampaign } from "./campaign-dialogs";
 import { EncounterDifficulty } from "./encounter-difficulty";
-import { newCombatantId, withCompendiumCreatures, withHomebrewCreatures, withParty } from "./fight-adders";
+import { newCombatantId, putInFight, withCompendiumCreatures, withHomebrewCreatures, withParty } from "./fight-adders";
 import { MonsterPanel } from "./monster-panel";
 
 const CompendiumPicker = lazy(() => import("@/components/lore/compendium-picker").then((m) => ({ default: m.CompendiumPicker })));
@@ -183,8 +183,7 @@ export function EncounterPage() {
             combatants={f.combatants}
             homebrew={homebrew.data}
             meta={lore.data}
-            onAddCreature={(link, count) => void addCreature(link, count)}
-            onAddHomebrew={addHomebrew}
+            onAdd={(list) => putInFight(lore.data, list, (fn) => change.mutateAsync({ change: fn, base: fightQuery.data?.fight ?? f }))}
           />
         </section>
         </details>

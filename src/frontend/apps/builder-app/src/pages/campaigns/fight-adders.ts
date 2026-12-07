@@ -7,6 +7,7 @@ import type { CampaignView } from "@/lib/api/campaigns";
 import { useChangeFight, useFight } from "@/lib/api/encounters";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
+import type { LoreMeta } from "@/lib/lore/types";
 import { EMPTY_FIGHT, type Combatant, type Fight } from "@/lib/rules/encounter";
 import { modifier, saveBonuses, type HomebrewMonster } from "@/lib/rules/homebrew";
 
@@ -68,6 +69,36 @@ export function withParty(fight: Fight, party: CampaignView["party"]): Fight {
   return { ...fight, combatants: [...fight.combatants, ...missing.map((p): Combatant => ({ id: newCombatantId(), kind: "pc", characterId: p.characterId, name: p.name, initiative: null, conditions: [] }))] };
 }
 
+/** A kind of creature to put in a fight, and how many: a Compendium one (its stat block read first) or a homebrew one. */
+export type FightAddition = { link: CompendiumLink; count: number } | { monster: HomebrewMonster; count: number };
+
+/**
+ * Puts several kinds of creature into a fight with one save (one save each would race against the fight's revision
+ * check). Compendium stat blocks are read first; a creature without one is left out and named. Gives back the
+ * positions in `list` that went in: none when the save failed.
+ */
+export async function putInFight(meta: LoreMeta | undefined, list: readonly FightAddition[], save: (change: (f: Fight) => Fight) => Promise<unknown>): Promise<number[]> {
+  const stats = await Promise.all(
+    list.map((a) => ("link" in a ? (meta ? creatureStats(meta, a.link).catch(() => null) : Promise.resolve(null)) : Promise.resolve(undefined))),
+  );
+  const missing = list.flatMap((a, i) => (stats[i] === null && "link" in a ? [a.link.name] : []));
+  if (missing.length > 0) toast.error(meta ? `No stat block found for ${missing.join(", ")}.` : "The Compendium is not available.");
+  const going = list.map((_, i) => i).filter((i) => stats[i] !== null);
+  if (going.length === 0) return [];
+  const change = (fight: Fight) =>
+    going.reduce((f, i) => {
+      const a = list[i];
+      return "link" in a ? withCompendiumCreatures(f, a.link, stats[i]!, a.count) : withHomebrewCreatures(f, a.monster, a.count);
+    }, fight);
+  try {
+    await save(change);
+    return going;
+  } catch (e) {
+    toast.error("Could not put them in the fight", { description: e instanceof Error ? e.message : String(e) });
+    return [];
+  }
+}
+
 /** A campaign encounter's fight and the ways to add to it (the DM's; writes go through the fight's revision check). */
 export function useFightAdders(campaignId: string, entryId: string) {
   const fightQuery = useFight(campaignId, entryId);
@@ -75,20 +106,14 @@ export function useFightAdders(campaignId: string, entryId: string) {
   const lore = useLoreMeta();
   const fight = fightQuery.data?.fight ?? null;
   // the change applies to the fight as shown now (read before the change itself shows)
-  const apply = (fn: (x: Fight) => Fight) => change.mutate({ change: fn, base: fightQuery.data?.fight ?? fight ?? EMPTY_FIGHT }, { onError: (e) => toast.error(e.message) });
+  const base = () => fightQuery.data?.fight ?? fight ?? EMPTY_FIGHT;
+  const apply = (fn: (x: Fight) => Fight) => change.mutate({ change: fn, base: base() }, { onError: (e) => toast.error(e.message) });
   return {
     fightQuery,
     fight,
     apply,
-    async addCreature(link: CompendiumLink, count: number) {
-      if (!lore.data) return void toast.error("The Compendium is not available.");
-      const stats = await creatureStats(lore.data, link).catch(() => null);
-      if (!stats) return void toast.error(`${link.name}: no stat block found.`);
-      apply((x) => withCompendiumCreatures(x, link, stats, count));
-    },
-    addHomebrew(m: HomebrewMonster, count: number) {
-      apply((x) => withHomebrewCreatures(x, m, count));
-    },
+    /** several kinds of creature in one save; the positions that went in */
+    add: (list: readonly FightAddition[]) => putInFight(lore.data, list, (fn) => change.mutateAsync({ change: fn, base: base() })),
     addParty(party: CampaignView["party"]) {
       apply((x) => withParty(x, party));
     },

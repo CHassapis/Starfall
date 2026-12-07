@@ -196,16 +196,20 @@ export function challengeRating(input: CrInput): CrResult {
 /**
  * The CR that gives itself back when it is the one aimed for. Resistances, Legendary Resistance and flying are sized
  * by the expected CR, so taking the result as the new aim can move it (a resistant monster aimed at CR 5 that comes
- * out at 12 gets the smaller CR 11–16 multiplier once 12 is the aim). A few rounds settle it.
+ * out at 12 gets the smaller CR 11–16 multiplier once 12 is the aim). A few rounds settle it; where aims give each
+ * other back in a circle (10 comes out at 11, 11 at 10, across a band's edge), the lowest of them.
  */
 export function settledCr(input: CrInput): string {
+  const tried: string[] = [];
   let cr = challengeRating(input).final;
-  for (let round = 0; round < 6; round++) {
+  while (!tried.includes(cr) && tried.length < CR_STEPS.length) {
+    tried.push(cr);
     const next = challengeRating({ ...input, expectedCr: cr }).final;
     if (next === cr) return cr;
     cr = next;
   }
-  return cr;
+  const circle = tried.slice(tried.indexOf(cr));
+  return circle.reduce((low, c) => (CR_STEPS.indexOf(c) < CR_STEPS.indexOf(low) ? c : low), circle[0] ?? cr);
 }
 
 // ---- reading a homebrew stat block for the calculator's starting values (the DM can change all of them)
@@ -246,7 +250,9 @@ export function damageOptions(m: HomebrewMonster): DamageOption[] {
   const kit = homebrewKit(m);
   const multiattack = kit.actions.find((a) => a.multiattack)?.text ?? "";
   const out: DamageOption[] = [];
-  kit.actions.forEach((a, i) => {
+  // keyed by section and name (and which of that name), so a DM's count stays with its attack when others are added
+  const seen = new Map<string, number>();
+  kit.actions.forEach((a) => {
     if (a.multiattack || !(SECTION_ORDER as readonly string[]).includes(a.section)) return;
     const counted = a.damage.filter((d) => !(d as { condition?: string }).condition);
     // as written in the form: "(27 on average)", else the dice in the text after "Hit:" (or all of it)
@@ -257,7 +263,10 @@ export function damageOptions(m: HomebrewMonster): DamageOption[] {
     const attackBonus = a.attack?.bonus ?? (a.text.match(/([+−-]\d+)\s*to hit/i)?.[1] ? Number(a.text.match(/([+−-]\d+)\s*to hit/i)![1].replace("−", "-")) : undefined);
     const dc = a.save?.dc ?? (a.text.match(/\bDC\s*(\d+)/i) ? Number(a.text.match(/\bDC\s*(\d+)/i)![1]) : undefined);
     const limit = a.recharge ? `Recharge ${a.recharge}–6` : a.perDay ? `${a.perDay}/day` : /\bonce per (battle|combat|day)\b/i.test(a.name) ? "once" : a.section === "legendary" ? `legendary${a.cost ? `, costs ${a.cost}` : ""}` : undefined;
-    out.push({ key: `${a.section}:${a.name}:${i}`, section: a.section as DamageOption["section"], name: a.name, average: Math.round(average_ * 10) / 10, attackBonus, dc, limit, perRound: 0 });
+    const named = `${a.section}:${a.name}`;
+    const nth = seen.get(named) ?? 0;
+    seen.set(named, nth + 1);
+    out.push({ key: `${named}:${nth}`, section: a.section as DamageOption["section"], name: a.name, average: Math.round(average_ * 10) / 10, attackBonus, dc, limit, perRound: 0 });
   });
 
   // how many of each a round: Multiattack's own words ("Three First Wound attacks", "two with its claws"), else the strongest

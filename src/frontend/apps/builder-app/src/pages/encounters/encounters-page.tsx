@@ -141,7 +141,7 @@ function FreeFight({ meta }: { meta?: LoreMeta }) {
   return (
     <>
       <p className="text-sm text-muted-foreground">Count characters by level or pick any of the server's, and try creatures. Choose a campaign to work on one of its encounters instead.</p>
-      <EncounterDifficulty party={[]} combatants={[]} homebrew={homebrew.data} meta={meta} />
+      <EncounterDifficulty party={[]} combatants={[]} homebrew={homebrew.data} meta={meta} noParty="No campaign chosen: count characters below." />
     </>
   );
 }
@@ -250,8 +250,7 @@ function LinkedFight({ view, entryId, title, homebrew, meta }: { view: CampaignV
         combatants={combatants}
         homebrew={homebrew}
         meta={meta}
-        onAddCreature={(link, count) => void adders.addCreature(link, count)}
-        onAddHomebrew={adders.addHomebrew}
+        onAdd={adders.add}
       />
     </div>
   );

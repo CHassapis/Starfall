@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EMPTY_FIGHT, type Fight } from "@/lib/rules/encounter";
 import { EMPTY_MONSTER } from "@/lib/rules/homebrew";
-import { withCompendiumCreatures, withHomebrewCreatures, withParty } from "./fight-adders";
+import { putInFight, withCompendiumCreatures, withHomebrewCreatures, withParty } from "./fight-adders";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 const goblin = { category: "bestiary", key: "goblin_mm", name: "Goblin" };
 const stats = { hp: 7, ac: 15, saves: { dex: 2 }, initiativeBonus: 2 };
@@ -34,5 +36,26 @@ describe("putting creatures into a fight", () => {
     const next = withParty(fight, party);
     expect(next.combatants.map((c) => c.characterId)).toEqual(["p1", "p2"]);
     expect(next.combatants[1]).toMatchObject({ kind: "pc", name: "Bram", initiative: null });
+  });
+
+  it("puts several kinds in with one save, leaving out a Compendium creature it can't read", async () => {
+    const hound = { ...EMPTY_MONSTER, id: "h1", name: "Bone Hound", hp: 45, ac: 13 };
+    const wolf = { ...EMPTY_MONSTER, id: "h2", name: "Dire Wolf", hp: 37, ac: 14 };
+    const saves: Fight[] = [];
+    // no Compendium: the goblin can't be read, the two homebrew kinds go in together
+    const went = await putInFight(undefined, [{ link: goblin, count: 2 }, { monster: hound, count: 2 }, { monster: wolf, count: 1 }], async (change) => {
+      saves.push(change(EMPTY_FIGHT));
+    });
+    expect(went).toEqual([1, 2]);
+    expect(saves).toHaveLength(1);
+    expect(saves[0].combatants.map((c) => c.name)).toEqual(["Bone Hound 1", "Bone Hound 2", "Dire Wolf"]);
+  });
+
+  it("reports none put in when the save fails", async () => {
+    const hound = { ...EMPTY_MONSTER, id: "h1", name: "Bone Hound", hp: 45, ac: 13 };
+    const went = await putInFight(undefined, [{ monster: hound, count: 1 }], async () => {
+      throw new Error("The encounter keeps changing; try again.");
+    });
+    expect(went).toEqual([]);
   });
 });

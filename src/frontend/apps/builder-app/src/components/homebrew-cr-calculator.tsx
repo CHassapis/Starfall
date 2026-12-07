@@ -30,9 +30,21 @@ function Check({ on, onChange, children }: { on: boolean; onChange: (on: boolean
 }
 
 function Amount({ label, value, onChange, min = 0, max = 99, hint }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; hint?: string }) {
+  // the text as typed while the field is in use ("", "-" on the way to a number); the number follows each good value
+  const [text, setText] = useState<string | null>(null);
   return (
     <label className="flex flex-wrap items-center gap-2 text-sm">
-      <Input aria-label={label} inputMode="numeric" value={value} onChange={(e) => onChange(number(e.target.value, min, max))} className="h-9 w-16 px-1 text-center sm:h-8" />
+      <Input
+        aria-label={label}
+        inputMode={min < 0 ? "text" : "numeric"}
+        value={text ?? String(value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (/\d/.test(e.target.value)) onChange(number(e.target.value, min, max));
+        }}
+        onBlur={() => setText(null)}
+        className="h-9 w-16 px-1 text-center sm:h-8"
+      />
       <span>
         {label}
         {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
