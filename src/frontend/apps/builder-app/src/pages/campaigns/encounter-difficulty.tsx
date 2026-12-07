@@ -6,14 +6,13 @@
  */
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { BookOpenIcon, ChevronDownIcon, PlusIcon, ScaleIcon, SwordsIcon, XIcon } from "lucide-react";
-import { Fragment, lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api-client";
 import type { CharacterListItem } from "@/lib/api/builder";
 import type { PartyMember } from "@/lib/api/campaigns";
-import { useItemCatalog } from "@/lib/api/items";
 import type { CompendiumLink } from "@/lib/lore/campaign-links";
 import { chunkUrl, sourceOfKey } from "@/lib/lore/data";
 import type { LoreMeta } from "@/lib/lore/types";
@@ -21,26 +20,19 @@ import type { Combatant } from "@/lib/rules/encounter";
 import {
   CHALLENGE_RATINGS,
   crXp,
-  DEFAULT_ITEM_WEIGHTS,
   difficulty2014,
   difficulty2024,
-  effectiveLevel,
-  itemBonus,
-  itemLevels,
   normalizeCr,
-  RARITIES,
-  type HeldItem,
-  type Rarity,
   type Result2014,
   type Result2024,
 } from "@/lib/rules/encounter-difficulty";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
-import type { Inventory } from "@/lib/rules/items";
 import { cn } from "@/lib/utils";
+import { ItemEstimateList, ItemWeights } from "./item-estimate";
+import { ESTIMATE_NOTE, useItemEstimate } from "./use-item-estimate";
 
 const CompendiumPicker = lazy(() => import("@/components/lore/compendium-picker").then((m) => ({ default: m.CompendiumPicker })));
 
-const WEIGHTS_KEY = "starlights.encounter-item-weights";
 
 /** A creature tried before it is in the fight: a Compendium or homebrew one by name, or any creature by challenge rating. */
 interface Tried {
@@ -60,17 +52,6 @@ interface Guest {
 
 const newKey = () => Math.random().toString(36).slice(2);
 const clampCount = (text: string) => Math.min(30, Math.max(1, Number(text.replace(/\D/g, "")) || 1));
-const CONSUMABLE = /^(potions?|scrolls?|spell scrolls?|ammunition|poisons?|explosives?)$/i;
-
-function storedWeights(): Record<Rarity, number> {
-  try {
-    const saved = JSON.parse(localStorage.getItem(WEIGHTS_KEY) ?? "null") as Partial<Record<Rarity, number>> | null;
-    return { ...DEFAULT_ITEM_WEIGHTS, ...(saved ?? {}) };
-  } catch {
-    return { ...DEFAULT_ITEM_WEIGHTS };
-  }
-}
-
 /**
  * The challenge rating of each linked creature that has one (in the fight or tried): from its Compendium entry, or
  * its homebrew stat block. Keyed by the item's id.
@@ -218,8 +199,6 @@ export function EncounterDifficulty({
   const [plan, setPlan] = useState({ cr: "", count: 1, homebrew: "" });
   const [picking, setPicking] = useState(false);
   const [estimate, setEstimate] = useState(false);
-  const [weights, setWeights] = useState<Record<Rarity, number>>(storedWeights);
-  const [consumables, setConsumables] = useState(false);
   const known = useLinkedCrs(meta, [...monsters, ...tried.filter((t) => t.link)], homebrew);
 
   const team = [
@@ -252,38 +231,7 @@ export function EncounterDifficulty({
   };
 
   // the estimate reads what each ticked character carries (only while it is open)
-  const catalog = useItemCatalog();
-  const inventories = useQueries({
-    queries: team.map((m) => ({
-      queryKey: ["inventory", m.characterId],
-      queryFn: () => apiClient.get<Inventory>(`/api/characters/${m.characterId}/inventory`),
-      enabled: estimate && m.real,
-    })),
-  });
-  const byId = useMemo(() => new Map((catalog.data?.items ?? []).map((i) => [i.id, i])), [catalog.data]);
-  const held = team.map((m, i) => {
-    const inv = inventories[i]?.data;
-    const items: HeldItem[] = (inv?.items ?? []).flatMap((e) => {
-      const info = e.elementId ? byId.get(e.elementId) : undefined;
-      const rarity = info?.magic?.rarity ?? e.custom?.rarity ?? null;
-      if (!rarity || rarity.toLowerCase() === "none") return [];
-      const consumable = (info?.categories ?? []).some((c) => CONSUMABLE.test(c)) || /^(potion|scroll)\b/i.test(info?.name ?? e.name ?? "");
-      const unattuned = (!!info?.magic?.attunement || !!e.custom?.attunement) && !e.attuned;
-      return [{ name: e.name ?? info?.name ?? "an item", rarity, stored: !!e.stored, consumable, unattuned }];
-    });
-    const bonus = itemBonus(items, weights, consumables);
-    return { member: m, items, bonus, effective: effectiveLevel(m.level ?? 0, bonus), loading: estimate && !!inventories[i]?.isLoading };
-  });
-
-  const setWeight = (rarity: Rarity, value: number) => {
-    const next = { ...weights, [rarity]: Math.max(0, Math.min(5, value)) };
-    setWeights(next);
-    try {
-      localStorage.setItem(WEIGHTS_KEY, JSON.stringify(next));
-    } catch {
-      // private window: the weights last for this page only
-    }
-  };
+  const items = useItemEstimate(team, estimate);
 
   return (
     <section aria-labelledby="difficulty-heading" className="space-y-3 rounded-lg border p-3">
@@ -464,67 +412,14 @@ export function EncounterDifficulty({
         </summary>
         {estimate && (
           <div className="mt-3 space-y-3">
-            <p className="text-xs text-muted-foreground">
-              Each magic item a character carries counts as part of a level, by rarity. Stored items, and items that need attunement they haven't attuned to, never count. The
-              levels go into the same tables. It is a rough guide for well-equipped parties, set by you; the official result above doesn't change.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              {RARITIES.map((r) => (
-                <label key={r} className="inline-flex items-center gap-1 text-sm capitalize">
-                  {r}
-                  <Input
-                    aria-label={`Levels for a ${r} item`}
-                    inputMode="decimal"
-                    value={weights[r]}
-                    onChange={(e) => setWeight(r, Number(e.target.value.replace(/[^\d.]/g, "")) || 0)}
-                    className="h-9 w-14 px-1 text-center sm:h-8"
-                  />
-                </label>
-              ))}
-              <Tick on={consumables} onChange={setConsumables}>
-                Count potions and scrolls
-              </Tick>
-            </div>
-            <ul className="space-y-1 text-sm">
-              {held.map((h) => (
-                <li key={h.member.characterId} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium">{h.member.name}</span>
-                  {h.loading ? (
-                    <span className="text-muted-foreground">reading their items…</span>
-                  ) : (
-                    <>
-                      <span className="tabular-nums">
-                        level {h.member.level ?? "?"}
-                        {h.bonus > 0 ? ` + ${h.bonus} for items` : ""} → <strong>{h.effective}</strong>
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {h.items.length === 0
-                          ? h.member.real
-                            ? "no magic items"
-                            : "added by level: no items to read"
-                          : h.items.map((i, n) => {
-                              const counted = itemLevels(i, weights, consumables);
-                              return (
-                                <Fragment key={n}>
-                                  {n > 0 && ", "}
-                                  <span className={cn(counted?.skipped && "line-through decoration-muted-foreground/60")}>
-                                    {i.name} ({i.rarity}
-                                    {counted?.skipped ? `, ${counted.skipped}` : `, +${counted?.levels ?? 0}`})
-                                  </span>
-                                </Fragment>
-                              );
-                            })}
-                      </span>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <p className="text-xs text-muted-foreground">{ESTIMATE_NOTE}</p>
+            <ItemWeights estimate={items} />
+            <ItemEstimateList estimate={items} />
             {ready && (
               <Results
                 heading="Estimate"
-                r14={difficulty2014(held.map((h) => h.effective), foeCrs)}
-                r24={difficulty2024(held.map((h) => h.effective), foeCrs)}
+                r14={difficulty2014(items.held.map((h) => h.effective), foeCrs)}
+                r24={difficulty2024(items.held.map((h) => h.effective), foeCrs)}
               />
             )}
           </div>

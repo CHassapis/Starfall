@@ -60,6 +60,7 @@ const router = createBrowserRouter([
       { path: "lib", element: <LibraryDevelopmentPage /> },
       { path: "compendium", element: <CompendiumPage /> },
       { path: "homebrew", element: <HomebrewPage /> },
+      { path: "encounters", lazy: () => import("./pages/encounters/encounters-page.tsx").then((m) => ({ Component: m.EncountersPage })) },
       { path: "content", element: <ContentPage /> },
     ],
   },

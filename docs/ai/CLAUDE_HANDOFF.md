@@ -34,6 +34,11 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - Character files exported before #18 can't move between servers; export again (#18 is live since 2026-10-20).
 
 ## Coordination (shared files touched)
+- Encounter calculator (`feature/encounter-calculator-page`): `pages/battle/battle-index.tsx` (Codex's) gets one
+  link under the intro to `/encounters`; `pages/landing/Index.tsx`: a sixth, full-width tile below the grid, and
+  `LandingTile` takes `fallbackImage` and an `object-[50%_28%]` position; `lib/art.ts` `ENCOUNTER_ART`; `main.tsx`
+  route `encounters` (lazy). Nothing else of the battle simulator changed: it already shows a party its campaign's
+  running fights, which is where the calculator's creatures go.
 - Sheet Dueling (`fix/sheet-dueling-2024`): `lib/rules/items.ts` `attacks()` adds 2024 Dueling's +2 to the sheet's
   row of a one-handed melee weapon held alone (the Equipment tab's attack modes already did); `otherHeldWeapons` shared.
 - Warnings: `main.tsx` (the printable sheet route `/characters/:id/sheet` is `lazy`, like `:id/play`),

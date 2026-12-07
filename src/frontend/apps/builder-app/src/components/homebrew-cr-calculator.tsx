@@ -41,8 +41,19 @@ function Amount({ label, value, onChange, min = 0, max = 99, hint }: { label: st
   );
 }
 
-export function HomebrewCrCalculator({ monster, onUse }: { monster: HomebrewMonster; onUse: (cr: string) => void }) {
-  const [open, setOpen] = useState(false);
+export function HomebrewCrCalculator({
+  monster,
+  onUse,
+  defaultOpen = false,
+  useLabel = "Use CR",
+}: {
+  monster: HomebrewMonster;
+  /** hands the worked-out CR back (the form's field, or the monster saved with it) */
+  onUse?: (cr: string) => void;
+  defaultOpen?: boolean;
+  useLabel?: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   // what the DM changed; everything else follows the stat block as it is written
   const [changed, setChanged] = useState<Partial<Pick<CrInput, Toggle | Amount>>>({});
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -206,9 +217,11 @@ export function HomebrewCrCalculator({ monster, onUse }: { monster: HomebrewMons
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className={cn("rounded-full bg-primary/10 px-2.5 py-0.5 text-sm font-semibold")}>Challenge rating {result.final}</span>
-              <Button size="sm" variant="outline" disabled={formCr === settled} onClick={() => onUse(settled)}>
-                {formCr === settled ? `The form says CR ${settled}` : `Use CR ${settled}`}
-              </Button>
+              {onUse && (
+                <Button size="sm" variant="outline" disabled={formCr === settled} onClick={() => onUse(settled)}>
+                  {formCr === settled ? `The form says CR ${settled}` : `${useLabel} ${settled}`}
+                </Button>
+              )}
               {settled !== result.final && (
                 <p className="basis-full text-xs text-muted-foreground">
                   Aimed at CR {result.final} instead, the adjustments sized by the aim change, and it settles at CR {settled}: that's the one to use.
