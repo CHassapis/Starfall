@@ -30,7 +30,7 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - 9 npm advisories left after #16, all in build tooling, each needing a shadcn CLI or `@tailwindcss/typography`
   major.
 - `--skip-content` install + manual `./admin.sh import` needs `/api/elements/initialize` first (the Content page /
-  content update does it). Custom-monster CR calculator, homebrew Mystic Arcanum/third-casters: not built.
+  content update does it). Homebrew Mystic Arcanum/third-casters: not built.
 - Character files exported before #18 can't move between servers; export again (#18 is live since 2026-10-20).
 
 ## Coordination (shared files touched)
