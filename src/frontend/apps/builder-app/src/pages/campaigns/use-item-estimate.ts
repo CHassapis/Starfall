@@ -31,7 +31,8 @@ export interface EstimatedCharacter {
 }
 
 export interface ItemEstimate {
-  held: { member: EstimatedCharacter; items: HeldItem[]; bonus: number; effective: number; loading: boolean }[];
+  /** `unreadable`: the server would not give their items (a locked player's character, or it is gone): counted without items. */
+  held: { member: EstimatedCharacter; items: HeldItem[]; bonus: number; effective: number; loading: boolean; unreadable: boolean }[];
   weights: Record<Rarity, number>;
   setWeight: (rarity: Rarity, value: number) => void;
   consumables: boolean;
@@ -62,7 +63,7 @@ export function useItemEstimate(team: EstimatedCharacter[], enabled: boolean): I
       return [{ name: e.name ?? info?.name ?? "an item", rarity, stored: !!e.stored, consumable, unattuned }];
     });
     const bonus = itemBonus(items, weights, consumables);
-    return { member: m, items, bonus, effective: effectiveLevel(m.level ?? 0, bonus), loading: enabled && !!inventories[i]?.isLoading };
+    return { member: m, items, bonus, effective: effectiveLevel(m.level ?? 0, bonus), loading: enabled && !!inventories[i]?.isLoading, unreadable: enabled && m.real && !!inventories[i]?.isError };
   });
 
   const setWeight = (rarity: Rarity, value: number) => {

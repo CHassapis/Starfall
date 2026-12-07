@@ -53,7 +53,9 @@ export function ItemEstimateList({ estimate }: { estimate: ItemEstimate }) {
                 {h.bonus > 0 ? ` + ${h.bonus} for items` : ""} → <strong>{h.effective}</strong>
               </span>
               <span className="text-xs text-muted-foreground">
-                {h.items.length === 0
+                {h.unreadable
+                  ? "their items could not be read (a locked player's character: unlock the player to count them)"
+                  : h.items.length === 0
                   ? h.member.real
                     ? "no magic items"
                     : "added by level: no items to read"
