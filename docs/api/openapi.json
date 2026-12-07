@@ -2632,6 +2632,36 @@
         }
       }
     },
+    "/api/characters/{characterId}/name": {
+      "put": {
+        "tags": [
+          "Characters"
+        ],
+        "operationId": "StarlightsModulesCharactersEndpointsCharactersRenameRenameCharacterEndpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameCharacterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenameCharacterResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/characters/{characterId}/portrait": {
       "post": {
         "tags": [
@@ -11334,6 +11364,28 @@
         "type": "object",
         "properties": {
           "pathPrefix": {
+            "type": "string"
+          }
+        }
+      },
+      "RenameCharacterRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RenameCharacterResponse": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
             "type": "string"
           }
         }
