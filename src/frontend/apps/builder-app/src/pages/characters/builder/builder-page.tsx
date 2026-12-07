@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowLeftIcon, ChurchIcon, CircleAlertIcon, CircleCheckIcon, FileTextIcon, ImageIcon, InfoIcon, MinusIcon, PlusIcon, ScaleIcon, ScrollTextIcon, SparklesIcon, SwordsIcon, Trash2Icon, UserIcon, UsersIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, CheckIcon, ChurchIcon, CircleAlertIcon, CircleCheckIcon, FileTextIcon, ImageIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScaleIcon, ScrollTextIcon, SparklesIcon, SwordsIcon, Trash2Icon, UserIcon, UsersIcon, XIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { SaveBar } from "./save-bar";
@@ -25,8 +25,11 @@ import {
   useMulticlass,
   useAddMulticlass,
   useRemoveMulticlass,
+  useRenameCharacter,
+  MAX_CHARACTER_NAME,
   type BuilderChoice,
 } from "@/lib/api/builder";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { usePlayer } from "@/lib/player";
 import { firstImage, usePictureDrop, usePortraitUpload } from "@/lib/picture-drop";
@@ -260,6 +263,60 @@ export function CharacterBuilderPage() {
   );
 }
 
+/** The character's name, with a pencil to rename it (Enter or the tick saves, Escape or the cross cancels). */
+function CharacterName({ characterId, name }: { characterId: string; name?: string }) {
+  const rename = useRenameCharacter(characterId);
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null) {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <h1 className="truncate font-heading text-3xl tracking-wide">{name ?? "…"}</h1>
+        {name !== undefined && (
+          <Button variant="ghost" size="icon-sm" aria-label="Rename the character" title="Rename" onClick={() => setDraft(name)}>
+            <PencilIcon />
+          </Button>
+        )}
+      </div>
+    );
+  }
+  const next = draft.trim();
+  const save = () => {
+    if (!next || next === name) return setDraft(null);
+    rename.mutate(next, {
+      onSuccess: (saved) => {
+        toast.success(`Renamed to ${saved.name}`);
+        setDraft(null);
+      },
+      onError: (e) => toast.error("Could not rename the character", { description: e.message }),
+    });
+  };
+  return (
+    <form
+      className="flex min-w-0 flex-wrap items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <Input
+        aria-label="Character name"
+        autoFocus
+        value={draft}
+        maxLength={MAX_CHARACTER_NAME}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
+        className="h-10 w-72 max-w-full font-heading text-xl"
+      />
+      <Button type="submit" size="icon-sm" aria-label="Save the name" disabled={!next || rename.isPending}>
+        {rename.isPending ? <Spinner /> : <CheckIcon />}
+      </Button>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel renaming" onClick={() => setDraft(null)}>
+        <XIcon />
+      </Button>
+    </form>
+  );
+}
+
 function BuilderHeader({ characterId, choices, pending, guided }: { characterId: string; choices: BuilderChoice[]; pending: boolean; guided?: boolean }) {
   const { player } = usePlayer();
   const { data: headerData } = useCharacterHeader(characterId);
@@ -282,7 +339,7 @@ function BuilderHeader({ characterId, choices, pending, guided }: { characterId:
         <div className="flex min-w-0 items-center gap-4">
         <PortraitEditor characterId={characterId} url={character?.portraitUrl} />
         <div className="min-w-0">
-          <h1 className="truncate font-heading text-3xl tracking-wide">{character?.name ?? "…"}</h1>
+          <CharacterName characterId={characterId} name={character?.name} />
           <p className="text-muted-foreground">{summary || "Pick a class, species and background to get started."}</p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <UserIcon className="size-4" />

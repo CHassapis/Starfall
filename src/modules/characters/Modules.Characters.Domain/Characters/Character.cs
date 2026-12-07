@@ -28,9 +28,31 @@ public sealed class Character : AggregateRoot<CharacterId>
     public IReadOnlyCollection<CharacterComponentBase> Components => _components.AsReadOnly();
 
     /// <summary>
+    /// The longest name a character can have (the same limit as when it is created).
+    /// </summary>
+    public const int MaxNameLength = 100;
+
+    /// <summary>
     /// Gets the name of the character.
     /// </summary>
-    public string Name { get; } = string.Empty;
+    public string Name { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Gives the character a new name (trimmed; not empty, at most <see cref="MaxNameLength"/> characters).
+    /// </summary>
+    public void Rename(string name)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            throw new ArgumentException("A character needs a name.", nameof(name));
+        }
+        if (trimmed.Length > MaxNameLength)
+        {
+            throw new ArgumentException($"A character's name can be at most {MaxNameLength} characters.", nameof(name));
+        }
+        Name = trimmed;
+    }
 
     /// <summary>
     /// Gets the name of the player the character belongs to (empty when unassigned). Players pick their name

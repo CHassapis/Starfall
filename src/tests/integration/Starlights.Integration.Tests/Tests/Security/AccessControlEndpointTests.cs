@@ -5,6 +5,7 @@ using Starlights.Integration.Drivers.CharacterCreation;
 using Starlights.Integration.Extensions;
 using Starlights.Modules.Characters.Endpoints.Characters.CreateCharacter;
 using Starlights.Modules.Characters.Endpoints.Characters.Players;
+using Starlights.Modules.Characters.Endpoints.Characters.Rename;
 using Starlights.Modules.Elements.Endpoints.Content.Attributes.AbilityScores.Create;
 using Starlights.Modules.Elements.Endpoints.Content.Attributes.AbilityScores.GetList;
 
@@ -156,6 +157,29 @@ public sealed class AccessControlEndpointTests : IntegrationTestBase
     }
 
     [TestMethod]
+    public async Task LockedPlayersCharacter_IsRenamedOnlyWithThatPlayersToken()
+    {
+        await _integration.InitializeElements();
+        var (playerName, ownToken) = await LockPlayerAsync("Test Player Dara", "synthetic-pass-4");
+        var (_, otherToken) = await LockPlayerAsync("Test Player Eske", "synthetic-pass-5");
+        var characterId = await CreateCharacterForAsync(playerName, ownToken);
+
+        (await RenameAsync(characterId, "Not Allowed")).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "a locked player's character needs a token");
+        (await RenameAsync(characterId, "Not Allowed", otherToken)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "another player's token does not open it");
+        (await RenameAsync(characterId, "   ", ownToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a name can't be empty");
+        (await RenameAsync(characterId, new string('a', 101), ownToken)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "a name is at most 100 characters");
+
+        var renamed = await RenameAsync(characterId, "  Dara Stormcaller ", ownToken);
+        renamed.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await renamed.Content.ReadFromJsonAsync<RenameCharacterResponse>(_integration.CancellationToken))!.Name.Should().Be("Dara Stormcaller");
+
+        using var client = _integration.CreateClient();
+        client.DefaultRequestHeaders.Add(PlayerTokenHeader, ownToken);
+        var details = await client.GetStringAsync($"/api/characters/{characterId}", _integration.CancellationToken);
+        details.Should().Contain("Dara Stormcaller");
+    }
+
+    [TestMethod]
     public async Task LockedPlayersCharacter_ItsCalculationTrace_NeedsTheSameToken()
     {
         await _integration.InitializeElements();
@@ -247,6 +271,16 @@ public sealed class AccessControlEndpointTests : IntegrationTestBase
         var response = await client.PostAsJsonAsync("/api/characters", new CreateCharacterRequest(option.Id, "Locked Character", PlayerName: playerName), _integration.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         return (await response.Content.ReadFromJsonAsync<CreateCharacterResponse>(_integration.CancellationToken))!.Id;
+    }
+
+    private async Task<HttpResponseMessage> RenameAsync(Guid characterId, string name, string? playerToken = null)
+    {
+        using var client = _integration.CreateClient();
+        if (playerToken is not null)
+        {
+            client.DefaultRequestHeaders.Add(PlayerTokenHeader, playerToken);
+        }
+        return await client.PutAsJsonAsync($"/api/characters/{characterId}/name", new { name }, _integration.CancellationToken);
     }
 
     private async Task<HttpStatusCode> GetCharacterAsync(Guid characterId, string? playerToken = null, string? adminKey = null, string path = "")

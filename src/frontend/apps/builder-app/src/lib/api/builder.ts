@@ -188,6 +188,25 @@ export function useAssignPlayer(characterId: string) {
   });
 }
 
+/** The longest name a character can have (the server's limit). */
+export const MAX_CHARACTER_NAME = 100;
+
+/**
+ * Gives the character a new name. Part of the builder's snapshot like the story: the builder's Save keeps it, Discard
+ * puts the old name back. Everything that shows the name is read again (the list, campaigns, the sheet).
+ */
+export function useRenameCharacter(characterId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => apiClient.put<{ name: string }, { name: string }>(`/api/characters/${characterId}/name`, { name }),
+    onSettled: () => {
+      for (const queryKey of [keys.character(characterId), ["characters"], ["campaigns"], ["sheet", characterId], ["fights"]]) {
+        qc.invalidateQueries({ queryKey }).catch(() => {});
+      }
+    },
+  });
+}
+
 export function usePlayers() {
   return useQuery({
     queryKey: keys.players,
