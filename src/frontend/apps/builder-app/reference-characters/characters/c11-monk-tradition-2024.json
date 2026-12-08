@@ -2,7 +2,7 @@
   "id": "c11-monk-tradition-2024",
   "title": "2024 monk with a tradition: a subclass feature that replaces a class feature",
   "edition": "2024",
-  "covers": ["a subclass feature replacing a class feature (Aurora's \"Feature Replacement\" grant and the class feature's own requirements)", "picking the subclass after the class feature is already there", "going back below the subclass's level brings the class feature back"],
+  "covers": ["a subclass feature replacing a class feature (Aurora's \"Feature Replacement\" grant and the class feature's own requirements)", "picking the subclass after the class feature is already there, as the last step (nothing else reprocesses the character after it)", "going back below the subclass's level brings the class feature back"],
   "steps": [
     { "abilities": { "Strength": 10, "Dexterity": 15, "Constitution": 13, "Intelligence": 8, "Wisdom": 14, "Charisma": 10 } },
     { "pick": "Class", "option": "Ref Monk" },
@@ -10,11 +10,11 @@
     { "pick": "Background", "option": "Ref Sentinel" },
     { "pick": "Skill Proficiency (Ref Monk)", "option": "Skill Proficiency (Acrobatics)" },
     { "pick": "Skill Proficiency (Ref Monk)", "option": "Skill Proficiency (Stealth)" },
-    { "level": "Ref Monk", "to": 3 },
-    { "pick": "Ref Monk Tradition", "option": "Ref Way of the Gale" },
     { "inventory": [
       { "id": "staff", "item": "ID_REF_WEAPON_QUARTERSTAFF", "equipped": "Main Hand", "attack": 1 }
-    ] }
+    ] },
+    { "level": "Ref Monk", "to": 3 },
+    { "pick": "Ref Monk Tradition", "option": "Ref Way of the Gale" }
   ],
   "expected": {
     "level": 3,
