@@ -89,6 +89,12 @@ public interface IElementsRepository : IRepository
     /// elements that have one.
     /// </summary>
     Task<Dictionary<Guid, string>> GetElementRequirementsAsync();
+
+    /// <summary>
+    /// Which database this repository reads ("server/database"), for caches kept across requests; null when it can't
+    /// be told apart from another (an in-memory database), so such a cache isn't shared.
+    /// </summary>
+    string? CacheScope { get; }
 }
 
 public sealed record ElementSummary(Guid Id, string Name, string Type, string? Source);

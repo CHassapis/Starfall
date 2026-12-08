@@ -4,6 +4,7 @@ using Starlights.Modules.Elements.Domain.Components;
 using Starlights.Modules.Elements.Integration;
 using Starlights.Modules.Elements.Integration.Models;
 using Starlights.Modules.Elements.Integration.Models.Rules;
+using Starlights.Modules.Elements.Services.Items;
 using Starlights.Platform.Data;
 
 namespace Starlights.Modules.Elements.Services;
@@ -90,15 +91,26 @@ internal class ElementsModuleQueries : IElementsModuleQueries
     }
 
     // rebuilt every few minutes: it only changes when content is imported
-    private static (DateTime Loaded, IReadOnlySet<Guid> Ids)? s_referenced;
+    // the requirement caches below are kept per database and content version (bumped by every import, update or
+    // removal, as the item catalog and spell index are) and for at most 5 minutes: content imported a moment ago (the
+    // nightly import before its reprocess) or another database in the same process (tests run side by side, each with
+    // its own) is never judged by requirements read before or elsewhere. An in-memory database isn't cached.
+    private static (string Scope, long Version, DateTime Loaded, IReadOnlySet<Guid> Ids)? s_referenced;
+
+    private string? CacheScope => _persistence.GetRepository<IElementsRepository>().CacheScope;
+
+    private static bool Fresh(string? scope, string cachedScope, long version, DateTime loaded) =>
+        scope is not null && scope == cachedScope && version == ElementsContentVersion.Current && DateTime.UtcNow - loaded < TimeSpan.FromMinutes(5);
 
     public async Task<IReadOnlySet<Guid>> GetElementsReferencedByRequirements()
     {
-        if (s_referenced is { } cached && DateTime.UtcNow - cached.Loaded < TimeSpan.FromMinutes(5))
+        var scope = CacheScope;
+        if (s_referenced is { } cached && Fresh(scope, cached.Scope, cached.Version, cached.Loaded))
         {
             return cached.Ids;
         }
 
+        var version = ElementsContentVersion.Current;
         var requirements = await _persistence.GetRepository<IElementsRepository>().GetRuleRequirementsAsync();
         // an element's own requirements too: gaining a subclass's "… Feature Replacement" switches off the class
         // feature that requires its absence
@@ -109,25 +121,33 @@ internal class ElementsModuleQueries : IElementsModuleQueries
             .Where(id => id != Guid.Empty)
             .ToHashSet();
 
-        s_referenced = (DateTime.UtcNow, ids);
+        if (scope is not null)
+        {
+            s_referenced = (scope, version, DateTime.UtcNow, ids);
+        }
         return ids;
     }
 
-    private static (DateTime Loaded, IReadOnlyDictionary<Guid, string> Requirements)? s_elementRequirements;
+    private static (string Scope, long Version, DateTime Loaded, IReadOnlyDictionary<Guid, string> Requirements)? s_elementRequirements;
 
     public async Task<IReadOnlyDictionary<Guid, string>> GetElementRequirements()
     {
-        if (s_elementRequirements is { } cached && DateTime.UtcNow - cached.Loaded < TimeSpan.FromMinutes(5))
+        var scope = CacheScope;
+        if (s_elementRequirements is { } cached && Fresh(scope, cached.Scope, cached.Version, cached.Loaded))
         {
             return cached.Requirements;
         }
 
+        var version = ElementsContentVersion.Current;
         var requirements = await _persistence.GetRepository<IElementsRepository>().GetElementRequirementsAsync();
-        s_elementRequirements = (DateTime.UtcNow, requirements);
+        if (scope is not null)
+        {
+            s_elementRequirements = (scope, version, DateTime.UtcNow, requirements);
+        }
         return requirements;
     }
 
-    private static (DateTime Loaded, IReadOnlySet<string> Names)? s_referencedStatistics;
+    private static (string Scope, long Version, DateTime Loaded, IReadOnlySet<string> Names)? s_referencedStatistics;
 
     private static readonly Dictionary<string, string> AbilityAbbreviations = new()
     {
@@ -137,11 +157,13 @@ internal class ElementsModuleQueries : IElementsModuleQueries
 
     public async Task<IReadOnlySet<string>> GetStatisticsReferencedByRequirements()
     {
-        if (s_referencedStatistics is { } cached && DateTime.UtcNow - cached.Loaded < TimeSpan.FromMinutes(5))
+        var scope = CacheScope;
+        if (s_referencedStatistics is { } cached && Fresh(scope, cached.Scope, cached.Version, cached.Loaded))
         {
             return cached.Names;
         }
 
+        var version = ElementsContentVersion.Current;
         var requirements = await _persistence.GetRepository<IElementsRepository>().GetRuleRequirementsAsync();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(string.Join(" ", requirements), @"\[([^\]:]+(?::[^\]:]+)*):\d+\]"))
@@ -154,7 +176,10 @@ internal class ElementsModuleQueries : IElementsModuleQueries
             names.Add(AbilityAbbreviations.GetValueOrDefault(name, name).Replace(' ', '-'));
         }
 
-        s_referencedStatistics = (DateTime.UtcNow, names);
+        if (scope is not null)
+        {
+            s_referencedStatistics = (scope, version, DateTime.UtcNow, names);
+        }
         return names;
     }
 

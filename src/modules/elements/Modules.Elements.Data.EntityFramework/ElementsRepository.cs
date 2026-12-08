@@ -121,6 +121,19 @@ internal class ElementsRepository : RepositoryBase<Element>, IElementsRepository
         return [.. includes, .. stats, .. selects];
     }
 
+    public string? CacheScope
+    {
+        get
+        {
+            if (!Context.Database.IsRelational())
+            {
+                return null;
+            }
+            var connection = Context.Database.GetDbConnection();
+            return $"{connection.DataSource}/{connection.Database}";
+        }
+    }
+
     public async Task<Dictionary<Guid, string>> GetElementRequirementsAsync()
     {
         var rows = await Context.Set<PrerequisitesComponent>().AsNoTracking()
