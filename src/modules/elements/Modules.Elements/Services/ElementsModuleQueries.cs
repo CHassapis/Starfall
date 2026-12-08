@@ -130,6 +130,8 @@ internal class ElementsModuleQueries : IElementsModuleQueries
 
     private static (string Scope, long Version, DateTime Loaded, IReadOnlyDictionary<Guid, string> Requirements)? s_elementRequirements;
 
+    private const string OptionType = "Option";
+
     public async Task<IReadOnlyDictionary<Guid, string>> GetElementRequirements()
     {
         var scope = CacheScope;
@@ -139,7 +141,14 @@ internal class ElementsModuleQueries : IElementsModuleQueries
         }
 
         var version = ElementsContentVersion.Current;
-        var requirements = await _persistence.GetRepository<IElementsRepository>().GetElementRequirementsAsync();
+        var repository = _persistence.GetRepository<IElementsRepository>();
+        // Aurora's Options (the DMG's Firearms, Tasha's customized origin) are settings a player switches on in Aurora.
+        // Starfall has no such switch, so a requirement naming one is left out and its element keeps applying as it
+        // did before (the Artificer's firearm proficiencies need the Firearms option)
+        var options = (await repository.GetElementsByTypeAsync(OptionType) ?? []).Select(e => e.Id.Value).ToHashSet();
+        IReadOnlyDictionary<Guid, string> requirements = (await repository.GetElementRequirementsAsync() ?? [])
+            .Where(r => options.Count == 0 || !RequirementTerms.Tokenize(r.Value).Any(t => Guid.TryParse(t, out var id) && options.Contains(id)))
+            .ToDictionary(r => r.Key, r => r.Value);
         if (scope is not null)
         {
             s_elementRequirements = (scope, version, DateTime.UtcNow, requirements);

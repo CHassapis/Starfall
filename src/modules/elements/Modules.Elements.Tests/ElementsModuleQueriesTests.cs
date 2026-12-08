@@ -40,6 +40,27 @@ public class ElementsModuleQueriesTests
         _persistenceMock.Verify(x => x.SaveChangesAsync(), Times.Never);
     }
 
+    // Aurora's Options (the DMG's Firearms) have no switch in Starfall: an element whose own requirements name one
+    // keeps applying, so it is left out of the requirements a grant is checked against (the owner's call, 8 December)
+    [TestMethod]
+    public async Task GetElementRequirements_LeavesOutRequirementsThatNameAnAuroraOption()
+    {
+        var firearms = Element.Create("Firearms", "Option");
+        var replacement = Guid.NewGuid();
+        var (pistol, wildShape, kensei) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _elementsRepositoryMock.Setup(x => x.GetElementsByTypeAsync("Option")).ReturnsAsync([firearms]);
+        _elementsRepositoryMock.Setup(x => x.GetElementRequirementsAsync()).ReturnsAsync(new Dictionary<Guid, string>
+        {
+            [pistol] = firearms.Id.Value.ToString(),
+            [wildShape] = $"!{replacement}",
+            [kensei] = $"!{replacement},{firearms.Id.Value}",
+        });
+
+        var result = await _queries.GetElementRequirements();
+
+        result.Should().BeEquivalentTo(new Dictionary<Guid, string> { [wildShape] = $"!{replacement}" });
+    }
+
     [TestMethod]
     public async Task GetCharacterCreationElements_ReturnsEmpty_WhenNoElements()
     {
