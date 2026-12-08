@@ -44,6 +44,9 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   running fights, which is where the calculator's creatures go.
 - Sheet Dueling (`fix/sheet-dueling-2024`): `lib/rules/items.ts` `attacks()` adds 2024 Dueling's +2 to the sheet's
   row of a one-handed melee weapon held alone (the Equipment tab's attack modes already did); `otherHeldWeapons` shared.
+- Monk weapons (`fix/monk-weapons-martial-arts`): `lib/rules/items.ts` `weaponLine` takes the Martial Arts die and the
+  better of STR/DEX for a monk weapon (edition from the Martial Arts element's id; no armor, no shield, only monk
+  weapons in hand); `attacks()` and `attackModes()` pass it, attack modes add a "Martial Arts: dN …" note.
 - Warnings: `main.tsx` (the printable sheet route `/characters/:id/sheet` is `lazy`, like `:id/play`),
   `vite.config.ts` of builder-app (whole-package chunk groups, ES worker) and showcase,
   `lib/aurora-character-import.ts`.

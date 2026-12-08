@@ -486,3 +486,67 @@ describe("Aurora's attack list on import", () => {
     expect(auroraAttackList([gauntlets], new Set(), stored).customAttacks.map((a) => a.name)).toEqual(["Bite", "Thunder Gauntlets"]);
   });
 });
+
+describe("Martial Arts and monk weapons", () => {
+  const monk = [
+    ...items,
+    { id: "scimitar", name: "Scimitar", elementType: "Weapon", auroraId: "ID_SCIMITAR", categories: ["Weapons"], weight: 3, slot: "onehand",
+      weapon: { damage: "1d6", damageType: "slashing", properties: ["Finesse", "Light"], martial: true, mastery: "Nick" } },
+    { id: "shortsword", name: "Shortsword", elementType: "Weapon", auroraId: "ID_SHORTSWORD", categories: ["Weapons"], weight: 2,
+      weapon: { damage: "1d6", damageType: "piercing", properties: ["Finesse", "Light"], martial: true } },
+    { id: "quarterstaff", name: "Quarterstaff", elementType: "Weapon", auroraId: "ID_QUARTERSTAFF", categories: ["Weapons"], weight: 4,
+      weapon: { damage: "1d6", damageType: "bludgeoning", versatile: "1d8", properties: ["Versatile"] } },
+    { id: "club", name: "Club", elementType: "Weapon", auroraId: "ID_CLUB", categories: ["Weapons"], weight: 2,
+      weapon: { damage: "1d4", damageType: "bludgeoning", properties: ["Light"] } },
+  ] satisfies ItemInfo[];
+  const withMonk = new Map(monk.map((i) => [i.id, i]));
+  const proficient = ["ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS", "ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS"];
+  const monk2024 = (die: number) => facts({ STR: 12, DEX: 18 }, { "martial-arts:dice": die }, [...proficient, "ID_WOTC_PHB24_CLASS_FEATURE_MONK_MARTIAL_ARTS"]);
+  const monk2014 = (die: number) => facts({ STR: 12, DEX: 18 }, { "martial-arts:dice": die }, [...proficient, "ID_WOTC_PHB_CLASS_FEATURE_MONK_MARTIAL_ARTS"]);
+  const twin = inv(entry("dusk", "scimitar", { equipped: "Main Hand", name: "Dusk" }), entry("hush", "scimitar", { equipped: "Off Hand", name: "Hush" }));
+
+  it("2024: two scimitars (martial, Light) roll the level 5 die with Dexterity, on the sheet and on every grip", () => {
+    expect(attacks(twin, withMonk, monk2024(8)).map((a) => [a.name, a.attack, a.damage])).toEqual([
+      ["Dusk", "+7 vs AC", "1d8+4 slashing"],
+      ["Hush", "+7 vs AC", "1d8+4 slashing"],
+    ]);
+    const modes = attackModes(twin, withMonk, monk2024(8));
+    // each named blade lists its grips; the Light property's extra attack still adds no positive modifier
+    expect(modes.map((m) => [m.name, m.mode, m.damage])).toEqual([
+      ["Dusk", "One hand", "1d8+4 slashing"],
+      ["Dusk", "Off hand", "1d8+0 slashing"],
+      ["Hush", "One hand", "1d8+4 slashing"],
+      ["Hush", "Off hand", "1d8+0 slashing"],
+    ]);
+    expect(modes[0].notes).toContain("Martial Arts: d8 damage die, the better of Strength and Dexterity");
+  });
+
+  it("Martial Arts only replaces a smaller die: a two-handed quarterstaff keeps its d8 while the die is a d6", () => {
+    const staff = inv(entry("q", "quarterstaff", { equipped: "Two-Handed" }));
+    expect(attacks(staff, withMonk, monk2024(6))[0].damage).toBe("1d8+4 bludgeoning");
+    expect(attacks(staff, withMonk, monk2024(10))[0].damage).toBe("1d10+4 bludgeoning");
+  });
+
+  it("2014: a shortsword is a monk weapon, a scimitar is not", () => {
+    const sword = attacks(inv(entry("s", "shortsword", { equipped: "Main Hand" })), withMonk, monk2014(6))[0];
+    expect(sword.damage).toBe("1d6+4 piercing");
+    const club = attacks(inv(entry("c", "club", { equipped: "Main Hand" })), withMonk, monk2014(6))[0];
+    expect([club.attack, club.damage]).toEqual(["+7 vs AC", "1d6+4 bludgeoning"]);
+    expect(attacks(inv(entry("s", "scimitar", { equipped: "Main Hand" })), withMonk, monk2014(6))[0].damage).toBe("1d6+4 slashing"); // finesse, not Martial Arts
+    expect(attacks(inv(entry("s", "scimitar", { equipped: "Main Hand" })), withMonk, monk2014(8))[0].damage).toBe("1d6+4 slashing");
+  });
+
+  it("no Martial Arts in armor, with a shield or holding a weapon that is not a monk weapon", () => {
+    const club = (more: InventoryEntry[]) => attacks(inv(entry("c", "club", { equipped: "Main Hand" }), ...more), withMonk, monk2024(8)).find((a) => a.entryId === "c")!;
+    expect(club([]).damage).toBe("1d8+4 bludgeoning");
+    expect(club([entry("a", "leather", { equipped: "Armor" })]).damage).toBe("1d4+1 bludgeoning");
+    expect(club([entry("s", "shield", { equipped: "Off Hand" })]).damage).toBe("1d4+1 bludgeoning");
+    expect(club([entry("r", "rapier", { equipped: "Off Hand" })]).damage).toBe("1d4+1 bludgeoning");
+    expect(club([entry("r", "rapier")]).damage).toBe("1d8+4 bludgeoning"); // carried, not held
+  });
+
+  it("characters without Martial Arts, and ranged weapons, are unchanged", () => {
+    expect(attacks(twin, withMonk, facts({ STR: 12, DEX: 18 }, {}, proficient))[0].damage).toBe("1d6+4 slashing");
+    expect(attacks(inv(entry("b", "longbow", { equipped: "Two-Handed" })), withMonk, monk2024(8))[0].damage).toBe("1d8+4 piercing");
+  });
+});
