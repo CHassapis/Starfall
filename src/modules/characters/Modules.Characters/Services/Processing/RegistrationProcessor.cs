@@ -126,9 +126,18 @@ public class RegistrationProcessor : IRegistrationProcessor
 
         // one lookup of what the character has, shared by every registration's requirement checks
         var registered = registrations.Select(r => r.AssociatedElementId.Value).ToHashSet();
+        // what this pass takes away (a class feature a subclass replaces, with everything under it): left out of the
+        // rest of the pass, of the requirement checks and of the statistics
+        var removed = new HashSet<RegistrationId>();
+        var remaining = new List<Registration>(registrations);
 
         foreach (var registration in registrations)
         {
+            if (removed.Contains(registration.Id))
+            {
+                continue;
+            }
+
             // temp to fix tests, use init context method later
             var associatedElement = await _elements.GetElementWithRules(registration.AssociatedElementId) ??
                 throw new RegistrationProcessingException($"The associated element '{registration.AssociatedElementId}' for the registration '{registration.Id.Value}' was not found.");
@@ -138,9 +147,10 @@ public class RegistrationProcessor : IRegistrationProcessor
             context.SetAssociatedElement(associatedElement);
             context.Items[RegisteredElementsKey] = registered;
             // statistic requirements ("[innate speed:1]") are worked out from all of them, not from none
-            context.Items[RegistrationsKey] = registrations;
+            context.Items[RegistrationsKey] = remaining;
+            context.Items[RemovedKey] = removed;
 
-            // TODO: check if the registration itself still meets its requirements
+            // a registration's own requirements are checked by the include rule that granted it (ProcessExistingIncludeRules)
 
             await ProcessIncludeRules(context);
             await ProcessStatisticRules(context);
@@ -151,7 +161,7 @@ public class RegistrationProcessor : IRegistrationProcessor
         // yet), now that every registration has been handled; this also mends characters saved without such skills
         await _registrationManager.Repair(character, await registrationRepository.GetRegistrationsAsync(characterId));
 
-        _statisticsCalculator.Calculate(character, registrations);
+        _statisticsCalculator.Calculate(character, remaining);
 
         var affectedRows = await _persistence.SaveChangesAsync();
 
@@ -204,7 +214,7 @@ public class RegistrationProcessor : IRegistrationProcessor
                     var includedRegistation = await registrationRepository.GetRegistrationByOriginatingRuleAsync(existingRule.Id);
                     if (includedRegistation is not null)
                     {
-                        await _registrationManager.Unregister(includedRegistation);
+                        await UnregisterIncluded(context, includedRegistation);
                     }
                 }
             }
@@ -218,8 +228,69 @@ public class RegistrationProcessor : IRegistrationProcessor
                 var includedRegistation = await registrationRepository.GetRegistrationByOriginatingRuleAsync(existingRule.Id);
                 if (includedRegistation is not null)
                 {
-                    await _registrationManager.Unregister(includedRegistation);
+                    await UnregisterIncluded(context, includedRegistation);
                 }
+            }
+
+            // the included element's own requirements: a class feature that a later grant replaces goes
+            if (context.Registration.IncludeRules.Contains(existingRule) && !await OwnRequirementsMet(context, ruleDefinition.IncludedElementId))
+            {
+                _logger.LogInformation("removing include rule '{RuleId}' from registration {ElementName} ({ElementType}): the included element's own requirements are no longer met",
+                    existingRule.Id, context.Registration.AssociatedElementName, context.Registration.AssociatedElementType);
+
+                context.Registration.RemoveIncludeRule(existingRule);
+                var includedRegistation = await registrationRepository.GetRegistrationByOriginatingRuleAsync(existingRule.Id);
+                if (includedRegistation is not null)
+                {
+                    await UnregisterIncluded(context, includedRegistation);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// An element's own requirements (Aurora's &lt;requirements&gt; on the element itself), which Aurora applies to
+    /// every element a character has, granted ones too: a grant of an element whose requirements fail does not apply.
+    /// This is how Aurora's content replaces a feature: a 2024 class feature requires that the character lacks the
+    /// subclass's "… Feature Replacement" grant (Circle Forms replaces Wild Shape). Terms Starfall cannot check (an
+    /// element missing from the content, a bracket term of no known kind) leave the grant as it is.
+    /// </summary>
+    private async Task<bool> OwnRequirementsMet(ProcessingContext context, Guid elementId)
+    {
+        var all = await _elements.GetElementRequirements();
+        if (all is null || !all.TryGetValue(elementId, out var requirements) || string.IsNullOrWhiteSpace(requirements))
+        {
+            return true;
+        }
+        if (RequirementTerms.Unknown(requirements).Any())
+        {
+            return true;
+        }
+        return await RequirementsMet(context, requirements);
+    }
+
+    /// <summary>
+    /// Unregisters what an include rule brought in. In a reprocessing pass, it and everything under it are left out
+    /// of the rest of the pass: they are not processed again (which would grant their children anew), and the
+    /// requirement checks after this one no longer count them.
+    /// </summary>
+    private async Task UnregisterIncluded(ProcessingContext context, Registration included)
+    {
+        var gone = await _registrationManager.Unregister(included);
+        context.Items.Remove(StatisticsKey);
+        if (context.Items.TryGetValue(RemovedKey, out var removedItem) is false || removedItem is not HashSet<RegistrationId> removed)
+        {
+            return;
+        }
+
+        removed.UnionWith(gone);
+        if (context.Items.TryGetValue(RegistrationsKey, out var remainingItem) && remainingItem is List<Registration> remaining)
+        {
+            remaining.RemoveAll(r => removed.Contains(r.Id));
+            if (context.Items.TryGetValue(RegisteredElementsKey, out var registeredItem) && registeredItem is HashSet<Guid> registered)
+            {
+                registered.Clear();
+                registered.UnionWith(remaining.Select(r => r.AssociatedElementId.Value));
             }
         }
     }
@@ -247,6 +318,12 @@ public class RegistrationProcessor : IRegistrationProcessor
             }
 
             if (!await RequirementsMet(context, ruleDefinition.Requirements))
+            {
+                continue;
+            }
+
+            // the element's own requirements (a class feature its subclass has replaced)
+            if (!await OwnRequirementsMet(context, ruleDefinition.IncludedElementId))
             {
                 continue;
             }
@@ -534,6 +611,7 @@ public class RegistrationProcessor : IRegistrationProcessor
 
     private const string RegisteredElementsKey = "RegisteredElements";
     private const string RegistrationsKey = "Registrations";
+    private const string RemovedKey = "RemovedRegistrations";
     private const string StatisticsKey = "RequirementStatistics";
     private const string EquippedKey = "Equipped";
 

@@ -59,10 +59,17 @@ public interface IElementsModuleQueries
     Task<List<ElementDataModel>> GetElementsWithRules(IReadOnlyCollection<Guid> elementIds);
 
     /// <summary>
-    /// The elements some rule's requirements refer to: when a character gains or loses one of these, its other
-    /// rules have to be looked at again.
+    /// The elements some rule's requirements, or some element's own requirements, refer to: when a character gains or
+    /// loses one of these, its other rules and the elements granted to it have to be looked at again.
     /// </summary>
     Task<IReadOnlySet<Guid>> GetElementsReferencedByRequirements();
+
+    /// <summary>
+    /// Each element's own requirements (Aurora's &lt;requirements&gt; on the element), by element id, for the elements
+    /// that have one. They decide whether a grant of the element applies: a 2024 class feature that a subclass
+    /// replaces requires that the character does not have the subclass's "… Feature Replacement" grant.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetElementRequirements();
 
     /// <summary>
     /// The statistics that rules' requirements test ("[innate speed:1]" → "innate-speed", "[str:13]" → "strength"):

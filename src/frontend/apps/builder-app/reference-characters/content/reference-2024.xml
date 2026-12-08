@@ -14,6 +14,7 @@
       <select type="Proficiency" name="Skill Proficiency (Ref Monk)" supports="Ref Monk Skill" number="2" />
       <grant type="Class Feature" id="ID_REF24_CLASS_FEATURE_MONK_DEFENSE" level="1" />
       <grant type="Class Feature" id="ID_REF24_CLASS_FEATURE_MONK_MOVEMENT" level="2" />
+      <grant type="Class Feature" id="ID_REF24_CLASS_FEATURE_MONK_TRADITION" level="3" />
     </rules>
   </element>
   <!-- an unarmored calculation of its own (10 + Dexterity + Wisdom) that competes in Aurora's ac:calculation -->
@@ -25,9 +26,27 @@
       <stat name="ac:calculation" value="ac:ref monk defense" bonus="calculation" equipped="[armor:none],[shield:none]" alt="Ref Monk Defense" />
     </rules>
   </element>
+  <!-- a subclass can replace it, the way Aurora's 2024 content replaces a class feature: it requires the absence of
+       the replacement grant that the subclass feature brings -->
   <element name="Ref Monk Movement" type="Class Feature" source="Starfall Reference (2024)" id="ID_REF24_CLASS_FEATURE_MONK_MOVEMENT">
+    <requirements>!ID_REF24_FEATURE_REPLACEMENT_MONK_MOVEMENT</requirements>
     <rules><stat name="innate speed:misc" value="10" equipped="[armor:none],[shield:none]" alt="Ref Monk Movement" /></rules>
   </element>
+  <element name="Ref Monk Tradition" type="Class Feature" source="Starfall Reference (2024)" id="ID_REF24_CLASS_FEATURE_MONK_TRADITION">
+    <rules><select type="Archetype" name="Ref Monk Tradition" supports="Ref Monk Tradition" /></rules>
+  </element>
+  <element name="Ref Way of the Gale" type="Archetype" source="Starfall Reference (2024)" id="ID_REF24_ARCHETYPE_MONK_GALE">
+    <supports>Ref Monk Tradition</supports>
+    <rules><grant type="Archetype Feature" id="ID_REF24_ARCHETYPE_FEATURE_MONK_GALE_MOVEMENT" level="3" /></rules>
+  </element>
+  <!-- replaces Ref Monk Movement: its own 15 feet instead of the class's 10, not on top of them -->
+  <element name="Ref Gale Movement" type="Archetype Feature" source="Starfall Reference (2024)" id="ID_REF24_ARCHETYPE_FEATURE_MONK_GALE_MOVEMENT">
+    <rules>
+      <stat name="innate speed:misc" value="15" equipped="[armor:none],[shield:none]" alt="Ref Gale Movement" />
+      <grant type="Grants" id="ID_REF24_FEATURE_REPLACEMENT_MONK_MOVEMENT" />
+    </rules>
+  </element>
+  <element name="Ref Monk Movement Replacement" type="Grants" source="Starfall Reference (2024)" id="ID_REF24_FEATURE_REPLACEMENT_MONK_MOVEMENT" />
 
   <element name="Ref Barbarian" type="Class" source="Starfall Reference (2024)" id="ID_REF24_CLASS_BARBARIAN">
     <setters><set name="hd">d12</set></setters>

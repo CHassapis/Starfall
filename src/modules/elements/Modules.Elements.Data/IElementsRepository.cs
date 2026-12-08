@@ -83,6 +83,18 @@ public interface IElementsRepository : IRepository
     /// The requirement expressions of all include, statistic and selection rules that have one.
     /// </summary>
     Task<List<string>> GetRuleRequirementsAsync();
+
+    /// <summary>
+    /// Every element's own requirements (Aurora's &lt;requirements&gt; on the element itself), by element id: the
+    /// elements that have one.
+    /// </summary>
+    Task<Dictionary<Guid, string>> GetElementRequirementsAsync();
+
+    /// <summary>
+    /// Which database this repository reads ("server/database"), for caches kept across requests; null when it can't
+    /// be told apart from another (an in-memory database), so such a cache isn't shared.
+    /// </summary>
+    string? CacheScope { get; }
 }
 
 public sealed record ElementSummary(Guid Id, string Name, string Type, string? Source);

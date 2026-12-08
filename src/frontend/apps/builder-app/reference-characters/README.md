@@ -1,6 +1,6 @@
 # Reference characters
 
-Ten synthetic characters whose figures were worked out by hand from the rules, used by both test suites:
+Eleven synthetic characters whose figures were worked out by hand from the rules, used by both test suites:
 
 - the server suite (`src/tests/integration/Starlights.Integration.Tests/Tests/Calculation/ReferenceCharacterTests.cs`)
   imports `content/` into an in-memory database, builds each character through the API step by step, and checks
@@ -63,6 +63,7 @@ and say why in the commit message, with the rule it follows).
 | c08-monk-2024 | an unarmored defense needing no shield, speed while unarmored, picking up a shield |
 | c09-barbarian-2024 | two unarmored defenses competing (and tying), Extra Attack, d12 hit points |
 | c10-imported-aurora-rogue | what the Aurora import produces from a character's attack list and rolled hit points: rolled hit points, a hand-written attack |
+| c11-monk-tradition-2024 | a subclass feature replacing a class feature (the class feature requires the absence of the subclass's replacement grant), picked after the class feature is there; levelling back down brings it back |
 
 Each spec lists its build `steps` (what a player does in the builder, in an order the builder allows: it offers
 no skill the character already has), the `expected` figures, and `scenarios`. Scenarios run one after another on
