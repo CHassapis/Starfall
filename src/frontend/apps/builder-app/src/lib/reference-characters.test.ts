@@ -272,8 +272,8 @@ function check(spec: Spec, stage: string, e: Expected, built: Built) {
 }
 
 describe("reference characters through the web app's calculations", () => {
-  it("there are ten, each with a scenario or more among them", () => {
-    expect(specs.length).toBe(10);
+  it("there are eleven, each with a scenario or more among them", () => {
+    expect(specs.length).toBe(11);
     expect(specs.flatMap((s) => s.scenarios ?? []).length).toBeGreaterThanOrEqual(6);
   });
 

@@ -1,0 +1,88 @@
+{
+  "id": "c11-monk-tradition-2024",
+  "title": "2024 monk with a tradition: a subclass feature that replaces a class feature",
+  "edition": "2024",
+  "covers": ["a subclass feature replacing a class feature (Aurora's \"Feature Replacement\" grant and the class feature's own requirements)", "picking the subclass after the class feature is already there", "going back below the subclass's level brings the class feature back"],
+  "steps": [
+    { "abilities": { "Strength": 10, "Dexterity": 15, "Constitution": 13, "Intelligence": 8, "Wisdom": 14, "Charisma": 10 } },
+    { "pick": "Class", "option": "Ref Monk" },
+    { "pick": "Species", "option": "Ref Wanderer" },
+    { "pick": "Background", "option": "Ref Sentinel" },
+    { "pick": "Skill Proficiency (Ref Monk)", "option": "Skill Proficiency (Acrobatics)" },
+    { "pick": "Skill Proficiency (Ref Monk)", "option": "Skill Proficiency (Stealth)" },
+    { "level": "Ref Monk", "to": 3 },
+    { "pick": "Ref Monk Tradition", "option": "Ref Way of the Gale" },
+    { "inventory": [
+      { "id": "staff", "item": "ID_REF_WEAPON_QUARTERSTAFF", "equipped": "Main Hand", "attack": 1 }
+    ] }
+  ],
+  "expected": {
+    "level": 3,
+    "proficiencyBonus": { "value": 2, "why": "level 3: +2" },
+    "abilities": {
+      "STR": { "score": 10, "modifier": 0, "why": "10 base" },
+      "DEX": { "score": 16, "modifier": 3, "why": "15 base + 1 Ref Sentinel" },
+      "CON": { "score": 13, "modifier": 1, "why": "13 base" },
+      "INT": { "score": 8, "modifier": -1, "why": "8 base" },
+      "WIS": { "score": 16, "modifier": 3, "why": "14 base + 2 Ref Sentinel" },
+      "CHA": { "score": 10, "modifier": 0, "why": "10 base" }
+    },
+    "saves": {
+      "STR": { "value": 2, "why": "Str +0 + proficiency 2 (Ref Monk)" },
+      "DEX": { "value": 5, "why": "Dex +3 + proficiency 2 (Ref Monk)" },
+      "CON": { "value": 1, "why": "Con +1" },
+      "INT": { "value": -1, "why": "Int -1" },
+      "WIS": { "value": 3, "why": "Wis +3" },
+      "CHA": { "value": 0, "why": "Cha +0" }
+    },
+    "skills": {
+      "Acrobatics": { "value": 5, "why": "Dex +3 + proficiency 2" },
+      "Stealth": { "value": 5, "why": "Dex +3 + proficiency 2" },
+      "Insight": { "value": 5, "why": "Wis +3 + proficiency 2 (Ref Sentinel)" },
+      "Perception": { "value": 5, "why": "Wis +3 + proficiency 2 (Ref Sentinel)" }
+    },
+    "statistics": {
+      "ac:ref-monk-defense": { "value": 16, "why": "10 + Dex 3 + Wis 3" },
+      "ac:calculation": { "value": 16, "why": "Ref Monk Defense; no armor and no shield, so it applies" },
+      "innate-speed": { "value": 30, "why": "Ref Wanderer" },
+      "innate-speed:misc": { "value": 15, "why": "Ref Gale Movement (level 3) only: it replaces Ref Monk Movement, so the class's 10 is not added on top (not 25)" },
+      "initiative": { "value": 2, "why": "Ref Alertness: + proficiency bonus (2)" }
+    },
+    "registered": ["ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS", "ID_REF24_ARCHETYPE_FEATURE_MONK_GALE_MOVEMENT", "ID_REF24_FEATURE_REPLACEMENT_MONK_MOVEMENT"],
+    "notRegistered": ["ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS", "ID_REF24_CLASS_FEATURE_MONK_MOVEMENT"],
+    "classes": [{ "name": "Ref Monk", "level": 3, "hitDie": 8 }],
+    "armorClass": { "value": 16, "why": "Ref Monk Defense 10 + Dex 3 + Wis 3, better than 10 + Dex 3 = 13" },
+    "hitPoints": { "value": 21, "why": "8 + 2 x 5 (d8 average) + Con +1 x 3 = 8 + 10 + 3" },
+    "initiative": { "value": 5, "why": "Dex +3 + 2 Ref Alertness" },
+    "speed": { "walk": 45, "why": "30 Ref Wanderer + 15 Ref Gale Movement (Ref Monk Movement is replaced)" },
+    "passivePerception": { "value": 15, "why": "10 + Perception +5" },
+    "attacks": [
+      { "name": "Ref Quarterstaff", "attack": "+2 vs AC", "damage": "1d6+0 bludgeoning", "why": "Str +0 + proficiency 2 (simple weapons); one hand: d6; the reference monk has no martial arts feature" }
+    ],
+    "attacksPerAction": 1,
+    "traces": [
+      { "value": "speed:walk", "final": 45, "excluded": [] }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "level-2",
+      "title": "back to level 2: the tradition goes, and Ref Monk Movement comes back",
+      "steps": [{ "level": "Ref Monk", "to": 2 }],
+      "expected": {
+        "level": 2,
+        "statistics": {
+          "innate-speed:misc": { "value": 10, "why": "Ref Monk Movement (level 2): nothing replaces it any more" }
+        },
+        "registered": ["ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS", "ID_REF24_CLASS_FEATURE_MONK_MOVEMENT"],
+        "notRegistered": ["ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS", "ID_REF24_ARCHETYPE_FEATURE_MONK_GALE_MOVEMENT", "ID_REF24_FEATURE_REPLACEMENT_MONK_MOVEMENT"],
+        "classes": [{ "name": "Ref Monk", "level": 2, "hitDie": 8 }],
+        "hitPoints": { "value": 15, "why": "8 + 1 x 5 (d8 average) + Con +1 x 2 = 8 + 5 + 2" },
+        "speed": { "walk": 40, "why": "30 Ref Wanderer + 10 Ref Monk Movement" },
+        "traces": [
+          { "value": "speed:walk", "final": 40, "excluded": [] }
+        ]
+      }
+    }
+  ]
+}

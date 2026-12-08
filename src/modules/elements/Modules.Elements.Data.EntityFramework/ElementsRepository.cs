@@ -121,6 +121,15 @@ internal class ElementsRepository : RepositoryBase<Element>, IElementsRepository
         return [.. includes, .. stats, .. selects];
     }
 
+    public async Task<Dictionary<Guid, string>> GetElementRequirementsAsync()
+    {
+        var rows = await Context.Set<PrerequisitesComponent>().AsNoTracking()
+            .Where(c => c.Requirements != "")
+            .Select(c => new { c.OwningElement, c.Requirements })
+            .ToListAsync();
+        return rows.GroupBy(r => r.OwningElement.Value).ToDictionary(g => g.Key, g => g.First().Requirements);
+    }
+
     public async Task<Dictionary<string, Guid>> GetElementIdsByAuroraIdsAsync(IReadOnlyCollection<string> auroraIds)
     {
         var ids = auroraIds.Distinct().ToList();

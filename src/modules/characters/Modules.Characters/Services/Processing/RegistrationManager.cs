@@ -46,7 +46,7 @@ public sealed class RegistrationManager : IRegistrationManager
         }
     }
 
-    public async Task Unregister(Registration existingRegistration)
+    public async Task<IReadOnlyCollection<RegistrationId>> Unregister(Registration existingRegistration)
     {
         using var activity = CharactersInstrumentation.StartActivity($"{nameof(Unregister)} | {existingRegistration.AssociatedElementName} ({existingRegistration.AssociatedElementType})");
 
@@ -83,6 +83,7 @@ public sealed class RegistrationManager : IRegistrationManager
 
         // mark character as re-processing required (some flag and event raised)
         // then a handler will pick this up and re-process all remaining registrations
+        return [.. registrationsToUnregister.Select(r => r.Id)];
     }
 
     private static List<Registration> BuildRegistrationsSubtree(Registration rootRegistration, Dictionary<RegistrationId, List<Registration>> childrenByParent)

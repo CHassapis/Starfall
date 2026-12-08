@@ -21,6 +21,9 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
 
 ## Not done / known limits
+- Feature replacement (`fix/feature-replacement-requirements`): a grant now honours the granted element's own
+  `<requirements>` (Aurora's "… Feature Replacement" pattern, ~900 elements). Characters only change when reprocessed:
+  going live needs a verified backup, the API image, then a reprocess of every character with a before/after snapshot.
 - Windows (Docker Desktop, WSL2, `setup.ps1`) never run on real Windows.
 - PWA install checked by emulation (iPhone 13, Pixel 7) and Chrome's installability check, not on real devices.
 - Builder: an edit made in the first seconds after levelling, while the save snapshot waits for processing, is not

@@ -19,7 +19,8 @@ public interface IRegistrationManager
     /// <remarks>
     /// All selection and include rules associated with this registration will also be removed, does not commit changes.
     /// </remarks>
-    Task Unregister(Registration existingRegistration);
+    /// <returns>The registrations removed: this one and every registration under it.</returns>
+    Task<IReadOnlyCollection<RegistrationId>> Unregister(Registration existingRegistration);
 
     /// <summary>
     /// Lets every behavior make what it could not make for these existing registrations when they were created (see

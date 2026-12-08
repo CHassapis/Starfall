@@ -100,7 +100,10 @@ internal class ElementsModuleQueries : IElementsModuleQueries
         }
 
         var requirements = await _persistence.GetRepository<IElementsRepository>().GetRuleRequirementsAsync();
-        var ids = requirements
+        // an element's own requirements too: gaining a subclass's "… Feature Replacement" switches off the class
+        // feature that requires its absence
+        var own = await GetElementRequirements();
+        var ids = requirements.Concat(own.Values)
             .SelectMany(r => r.Split([',', '|', '!', '(', ')', ' '], StringSplitOptions.RemoveEmptyEntries))
             .Select(term => Guid.TryParse(term, out var id) ? id : Guid.Empty)
             .Where(id => id != Guid.Empty)
@@ -108,6 +111,20 @@ internal class ElementsModuleQueries : IElementsModuleQueries
 
         s_referenced = (DateTime.UtcNow, ids);
         return ids;
+    }
+
+    private static (DateTime Loaded, IReadOnlyDictionary<Guid, string> Requirements)? s_elementRequirements;
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetElementRequirements()
+    {
+        if (s_elementRequirements is { } cached && DateTime.UtcNow - cached.Loaded < TimeSpan.FromMinutes(5))
+        {
+            return cached.Requirements;
+        }
+
+        var requirements = await _persistence.GetRepository<IElementsRepository>().GetElementRequirementsAsync();
+        s_elementRequirements = (DateTime.UtcNow, requirements);
+        return requirements;
     }
 
     private static (DateTime Loaded, IReadOnlySet<string> Names)? s_referencedStatistics;
