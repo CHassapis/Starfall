@@ -1,6 +1,6 @@
 # Claude handoff
 
-Updated 2026-10-23 (warnings and errors session). Keep under ~80 lines; replace stale lines.
+Updated 2026-12-08 (monk weapons #37, feature replacement #38). Keep under ~80 lines; replace stale lines.
 
 ## Task (open): warnings and errors (`fix/warnings-and-errors`, `~/starfall-warnings`, from cf3eb56)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
@@ -21,9 +21,9 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
 
 ## Not done / known limits
-- Feature replacement (`fix/feature-replacement-requirements`): a grant now honours the granted element's own
-  `<requirements>` (Aurora's "… Feature Replacement" pattern, ~900 elements). Characters only change when reprocessed:
-  going live needs a verified backup, the API image, then a reprocess of every character with a before/after snapshot.
+- Feature replacement (#38, live 2026-12-08, every character reprocessed): a grant honours the granted element's own
+  `<requirements>` (Aurora's "… Feature Replacement" pattern, ~900 elements). Requirements that name an Aurora Option
+  (Firearms, customized origin) never take a grant away, since Starfall has no switch for Options (owner's decision).
 - Windows (Docker Desktop, WSL2, `setup.ps1`) never run on real Windows.
 - PWA install checked by emulation (iPhone 13, Pixel 7) and Chrome's installability check, not on real devices.
 - Builder: an edit made in the first seconds after levelling, while the save snapshot waits for processing, is not
@@ -47,7 +47,7 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   running fights, which is where the calculator's creatures go.
 - Sheet Dueling (`fix/sheet-dueling-2024`): `lib/rules/items.ts` `attacks()` adds 2024 Dueling's +2 to the sheet's
   row of a one-handed melee weapon held alone (the Equipment tab's attack modes already did); `otherHeldWeapons` shared.
-- Monk weapons (`fix/monk-weapons-martial-arts`): `lib/rules/items.ts` `weaponLine` takes the Martial Arts die and the
+- Monk weapons (#37): `lib/rules/items.ts` `weaponLine` takes the Martial Arts die and the
   better of STR/DEX for a monk weapon (edition from the Martial Arts element's id; no armor, no shield, only monk
   weapons in hand); `attacks()` and `attackModes()` pass it, attack modes add a "Martial Arts: dN …" note.
 - Warnings: `main.tsx` (the printable sheet route `/characters/:id/sheet` is `lazy`, like `:id/play`),
