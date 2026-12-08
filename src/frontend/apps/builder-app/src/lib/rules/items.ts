@@ -528,9 +528,50 @@ export function knowsMastery(c: CharacterFacts, weaponName: string, mastery: str
   return false;
 }
 
+// ---- Martial Arts: a monk's weapons
+
+/** The Martial Arts feature of each edition, by its Aurora id: the edition decides which weapons are monk weapons. */
+const MARTIAL_ARTS = { "2024": "ID_WOTC_PHB24_CLASS_FEATURE_MONK_MARTIAL_ARTS", "2014": "ID_WOTC_PHB_CLASS_FEATURE_MONK_MARTIAL_ARTS" } as const;
+
+/**
+ * A monk weapon, by the edition of the character's Martial Arts. 2024 (Player's Handbook 2024, Monk): Simple Melee
+ * weapons and Martial Melee weapons that have the Light property. 2014 (Player's Handbook, Monk): shortswords and
+ * simple melee weapons that have neither the Two-Handed nor the Heavy property.
+ */
+function isMonkWeapon(r: Resolved, edition: keyof typeof MARTIAL_ARTS): boolean {
+  const w = r.weapon;
+  if (!w || w.ranged) return false;
+  const p = w.properties ?? [];
+  if (edition === "2024") return !w.martial || p.includes("Light");
+  return (r.base ?? r.item)?.name.trim().toLowerCase() === "shortsword" || (!w.martial && !p.includes("Two-Handed") && !p.includes("Heavy"));
+}
+
+/**
+ * The Martial Arts die (6, 8…) this weapon's attacks roll in place of its own damage, with the better of Strength and
+ * Dexterity, or nothing. Both editions give it while the monk is wielding only monk weapons and wears no armor and
+ * no shield: this weapon must be a monk weapon, and so must every other weapon in hand.
+ */
+function martialArtsDie(r: Resolved, c: CharacterFacts, entries: ReadonlyMap<string, Resolved>): number | undefined {
+  const edition = c.has.has(MARTIAL_ARTS["2024"]) ? "2024" : c.has.has(MARTIAL_ARTS["2014"]) ? "2014" : undefined;
+  const die = c.stat("martial-arts:dice");
+  if (!edition || !die || !isMonkWeapon(r, edition)) return undefined;
+  const held = [...entries.values()].filter((x) => x.entry.equipped && !x.entry.stored);
+  if (held.some((x) => x.armor)) return undefined; // worn armor or a shield
+  const inHand = held.filter((x) => x !== r && x.weapon && x.entry.equipped !== "Worn");
+  return inHand.every((x) => isMonkWeapon(x, edition)) ? die : undefined;
+}
+
+/** The damage dice with the Martial Arts die in place of a single smaller die ("1d6" and an 8 → "1d8"). */
+function withMartialArtsDie(dice: string, die: number | undefined): string {
+  const one = /^1d(\d+)$/.exec(dice.trim());
+  return die && one && die > Number(one[1]) ? `1d${die}` : dice;
+}
+
 interface WeaponLineOptions {
   /** damage dice: the weapon's, or its versatile dice in two hands */
   dice: string;
+  /** the Martial Arts die, when the weapon is a monk weapon wielded as Martial Arts allows (see martialArtsDie) */
+  martialArts?: number;
   /** a ranged attack (a ranged weapon, or a melee weapon thrown) */
   ranged: boolean;
   /** the range or reach to show */
@@ -545,13 +586,16 @@ interface WeaponLineOptions {
  * One way of attacking with a weapon: STR for melee, DEX for ranged weapons, the better of the two for finesse
  * (thrown weapons keep their melee ability); proficiency from the weapon's own proficiency or its simple/martial
  * group; a magic weapon's +N on both; and the bonuses the character's elements give, as Aurora names them:
- * "ranged:attack" (Archery), "melee:damage", and per weapon "longsword:attack", "longbow:damage".
+ * "ranged:attack" (Archery), "melee:damage", and per weapon "longsword:attack", "longbow:damage". A monk weapon under
+ * Martial Arts also takes the better of the two, and rolls the Martial Arts die when it is larger than its own.
  */
 function weaponLine(r: Resolved, c: CharacterFacts, o: WeaponLineOptions, trace?: TraceRecorder) {
   const w = r.weapon!;
   const properties = w.properties ?? [];
   const finesse = properties.includes("Finesse");
-  const ability = w.ranged ? c.mod("DEX") : finesse ? Math.max(c.mod("STR"), c.mod("DEX")) : c.mod("STR");
+  const better = finesse || !!o.martialArts;
+  const ability = w.ranged ? c.mod("DEX") : better ? Math.max(c.mod("STR"), c.mod("DEX")) : c.mod("STR");
+  const dice = withMartialArtsDie(o.dice, o.martialArts);
   const group = w.martial ? "MARTIAL" : "SIMPLE";
   const proficient =
     (!!w.proficiencyId && c.has.has(w.proficiencyId)) ||
@@ -563,14 +607,14 @@ function weaponLine(r: Resolved, c: CharacterFacts, o: WeaponLineOptions, trace?
   const statBonus = (what: "attack" | "damage") => (c.stat(`${kind}:${what}`) ?? 0) + (weaponName ? (c.stat(`${weaponName}:${what}`) ?? 0) : 0);
   const toHit = ability + (proficient ? c.proficiencyBonus : 0) + enhancement + statBonus("attack");
   const damageBonus = (o.noAbilityDamage && ability > 0 ? 0 : ability) + enhancement + statBonus("damage") + (o.extraDamage ?? 0);
-  if (trace) recordWeaponLine(trace, r, c, o, { ability, proficient, enhancement, kind, weaponName, toHit, damageBonus });
+  if (trace) recordWeaponLine(trace, r, c, { ...o, dice }, { ability, proficient, enhancement, kind, weaponName, toHit, damageBonus });
   return {
     entryId: r.entry.id,
     name: r.name,
     range: o.range,
     toHit,
     attack: `${sign(toHit)} vs AC`,
-    damage: `${o.dice}${sign(damageBonus)}${w.damageType ? ` ${w.damageType}` : ""}`,
+    damage: `${dice}${sign(damageBonus)}${w.damageType ? ` ${w.damageType}` : ""}`,
     // the properties and the mastery, in Aurora's order ("Finesse, Vex")
     properties: [...properties, ...(w.mastery ? [w.mastery] : [])].sort((a, b) => a.localeCompare(b)),
     proficient,
@@ -586,16 +630,17 @@ function recordWeaponLine(
   f: { ability: number; proficient: boolean; enhancement: number; kind: string; weaponName: string; toHit: number; damageBonus: number },
 ) {
   const w = r.weapon!;
-  const finesse = !w.ranged && (w.properties ?? []).includes("Finesse");
+  // Finesse and Martial Arts both let the better of Strength and Dexterity count
+  const why = w.ranged ? undefined : (w.properties ?? []).includes("Finesse") ? "Finesse" : o.martialArts ? "Martial Arts" : undefined;
   const [str, dex] = [c.mod("STR"), c.mod("DEX")];
-  const used = w.ranged || (finesse && dex > str) ? "DEX" : "STR";
+  const used = w.ranged || (why && dex > str) ? "DEX" : "STR";
   const name = { STR: "Strength", DEX: "Dexterity" };
   const ability = (b: TraceBuilder) => {
     b.start(f.ability, `${name[used]} modifier`, abilityModifier(used));
     const other = used === "DEX" ? "STR" : "DEX";
-    if (finesse && str !== dex)
-      b.exclude("lower-alternative", c.mod(other), `${name[other]} modifier`, `Finesse: the better of Strength (${sign(str)}) and Dexterity (${sign(dex)}) counts.`, abilityModifier(other));
-    else if (finesse) b.note(`Finesse: Strength and Dexterity are both ${sign(str)}.`);
+    if (why && str !== dex)
+      b.exclude("lower-alternative", c.mod(other), `${name[other]} modifier`, `${why}: the better of Strength (${sign(str)}) and Dexterity (${sign(dex)}) counts.`, abilityModifier(other));
+    else if (why) b.note(`${why}: Strength and Dexterity are both ${sign(str)}.`);
   };
   const bonuses = (b: TraceBuilder, what: "attack" | "damage") => {
     for (const statistic of [`${f.kind}:${what}`, ...(f.weaponName ? [`${f.weaponName}:${what}`] : [])]) {
@@ -620,7 +665,7 @@ function recordWeaponLine(
   magic(damage);
   bonuses(damage, "damage");
   if (o.extraDamage) damage.add(o.extraDamage, "Fighting style", fixed("Fighting style"));
-  damage.note(`Plus the damage dice, ${o.dice}${w.damageType ? ` ${w.damageType}` : ""}.`);
+  damage.note(`Plus the damage dice, ${o.dice}${w.damageType ? ` ${w.damageType}` : ""}${o.martialArts && o.dice === `1d${o.martialArts}` ? " (the Martial Arts die)" : ""}.`);
   damage.finish(f.damageBonus);
 }
 
@@ -645,6 +690,7 @@ export function attacks(inventory: Inventory, catalog: Catalog, c: CharacterFact
       hasAny(c, STYLES.dueling2024) && !hasAny(c, STYLES.dueling2014);
     return weaponLine(r, c, {
       dice: r.entry.equipped === "Two-Handed" && w.versatile ? w.versatile : w.damage,
+      martialArts: martialArtsDie(r, c, entries),
       ranged: !!w.ranged,
       range: w.ranged || properties.includes("Thrown") ? (w.range ?? reachOf(r)) : reachOf(r),
       extraDamage: duel ? 2 : 0,
@@ -702,8 +748,12 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
     const equipped = !!r.entry.equipped;
     const heldAs = r.entry.equipped;
     const masteryKnown = knowsMastery(c, r.base?.name ?? r.item?.name ?? r.name, w.mastery);
+    const martialArts = martialArtsDie(r, c, entries);
     const push = (mode: AttackModeName, current: boolean, o: WeaponLineOptions, notes: string[] = [], extra: Partial<AttackMode> = {}) =>
-      out.push({ ...weaponLine(r, c, o), mode, action: "Attack", current, equipped, notes, masteryKnown, ...extra });
+      out.push({
+        ...weaponLine(r, c, { ...o, martialArts }), mode, action: "Attack", current, equipped, masteryKnown, ...extra,
+        notes: martialArts ? [...notes, `Martial Arts: d${martialArts} damage die, the better of Strength and Dexterity`] : notes,
+      });
 
     if (w.ranged) {
       push("Ranged", equipped, { dice: w.damage, ranged: true, range: w.range ?? "" });
