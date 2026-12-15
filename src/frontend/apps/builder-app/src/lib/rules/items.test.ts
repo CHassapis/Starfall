@@ -497,7 +497,8 @@ describe("attacks", () => {
     magic: { rarity: "Rare", enhancement: 1 }, base: { kind: "Armor", rule: "Chain Shirt" }, hasRules: true });
 
   it("adds a homebrew weapon's magic bonus (The First Wound +3) to attack and damage", () => {
-    const [sword] = attacks(inv(entry("m", "firstwound", { equipped: "Main Hand" })), homebrew, facts({ STR: 16 }, {}, proficient));
+    // it needs attunement: its +3 counts once attuned
+    const [sword] = attacks(inv(entry("m", "firstwound", { equipped: "Main Hand", attuned: true })), homebrew, facts({ STR: 16 }, {}, proficient));
     expect(sword).toMatchObject({ attack: "+9 vs AC", damage: "1d8+6 slashing" });
   });
 

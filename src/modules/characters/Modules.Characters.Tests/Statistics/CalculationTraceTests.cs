@@ -381,8 +381,13 @@ public sealed class CalculationTraceTests
             result.Statistics.SelectMany(g => g.GetStatisticValues()).Should().NotContain(v => v.Source == inactive.Name, why);
         }
 
-        // attuned counts without being worn, as an item element's rules do
+        // attuned but not worn does not count either, as an item element's rules (AttachedRegistrations.ShouldRegister)
         character.UpdateInventory(new CharacterInventory { Items = [Harkon(attuned: true, equipped: null)] });
+        calculator.Calculate(character, registrations);
+        Checks(character).Should().Be(baseline);
+
+        // worn and attuned: it counts
+        character.UpdateInventory(new CharacterInventory { Items = [Harkon(attuned: true)] });
         calculator.Calculate(character, registrations);
         Checks(character).Should().Be((8, 6, 3, 8, 2));
 
