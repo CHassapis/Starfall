@@ -36,11 +36,13 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - `--skip-content` install + manual `./admin.sh import` needs `/api/elements/initialize` first (the Content page /
   content update does it). Homebrew Mystic Arcanum/third-casters: not built.
 - Character files exported before #18 can't move between servers; export again (#18 is live since 2026-10-20).
-- Item bonuses written only in an item's text are not applied for weapons with no `enhancement` (Mace of Smiting
-  2024, Staff of Fate, Hammer of Runic Focus, Baba Yaga's Mortar and Pestle, Korolnor Scepter, Warrior's Passkey,
-  Infiltrator's Key); no live character carried one on 2026-12-15. Unarmed strikes (#40, web), Shield of the Cavalier
-  and Jester's Mask (#43, appends in `BuiltInContent.FixesDocument`, live 858ea384) are fixed. Situational bonuses
-  (vs ranged, 1 minute, cards) stay text by design. 2024 Dazzling Footwork AC still applies while holding a shield.
+- Magic item audit (#45–#48, live 63a5ec42, 2026-12-15): text-only bonuses are built-in appends in
+  `BuiltInContent.FixesDocument` (appends may add setters); firearms martial ranged (ItemClassifier); attunement items
+  count only equipped + attuned (server `AttachedRegistrations.ShouldRegister`, web `isActive`); same item doesn't stack
+  (`StatisticsProcessorContext.ItemStacking`); magic ammunition lines; 2014 Dueling applied in the web app (Aurora's
+  server rule is commented out); homebrew Magic bonus field; custom items carry `bonuses` (32 statistics, both C# and
+  TS lists). Situational bonuses stay text. New content fixes need `import <index> --update` for every index that holds
+  the item (pull-requests too) + reprocess.
 - The printed and interactive sheets still have no Unarmed Strike row (Battle view only).
 
 ## Coordination (shared files touched)
