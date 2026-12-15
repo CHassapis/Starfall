@@ -195,6 +195,12 @@ public class AuroraImporterAppendTests
         BuiltInContentFixes()["ID_LLOK_MAGIC_ITEM_IOUN_STONE_SUPREME_INTELLECT"].Select(s => s.Name).Should()
             .BeEquivalentTo("arcana:misc", "history:misc", "investigation:misc", "nature:misc", "religion:misc");
         BuiltInContentFixes()["ID_LLOK_MAGIC_ITEM_IOUN_STONE_SELF_PRESERVATION"].Should().Equal(("intelligence:save:misc", "1", null));
+
+        string Grant(string id) => (string)fixes[id].Element("rules")!.Element("grant")!.Attribute("id")!;
+        Grant("ID_WOTC_DMG_MAGIC_ITEM_FROST_BRAND").Should().Be("ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_FIRE");
+        Grant("ID_WOTC_DMG_MAGIC_ITEM_STAFF_OF_FIRE").Should().Be("ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_FIRE");
+        Grant("ID_WOTC_DMG_MAGIC_ITEM_STAFF_OF_FROST").Should().Be("ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_COLD");
+        Grant("ID_WOTC_GOTG_MAGIC_ITEM_MISTRAL_MANTLE").Should().Be("ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_COLD");
     }
 
     private static Dictionary<string, List<(string Name, string Value, string? Bonus)>> BuiltInContentFixes() =>

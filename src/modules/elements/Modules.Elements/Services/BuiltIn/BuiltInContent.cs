@@ -61,7 +61,7 @@ public static class BuiltInContent
     /// +3 to the spell attack rolls and save DCs of spells cast with Charisma, as the class statistics the server and
     /// the sheet read (Rod of the Pact Keeper's pattern). An append applies once; one that upstream also adds again
     /// is not repeated.</item>
-    /// <item>More always-on bonuses written only in text (<see cref="TextOnlyBonuses"/>).</item>
+    /// <item>More always-on bonuses written only in text (<see cref="TextOnlyBonuses"/>, <see cref="TextOnlyResistances"/>).</item>
     /// </list>
     /// </summary>
     public static XDocument FixesDocument() =>
@@ -78,7 +78,24 @@ public static class BuiltInContent
             TextOnlyBonuses.Select(f => new XElement("append",
                 new XAttribute("id", f.Id),
                 f.Enhancement is { } n ? new XElement("setters", new XElement("set", new XAttribute("name", "enhancement"), n)) : null,
-                f.Stats.Length > 0 ? new XElement("rules", f.Stats.Select(x => Stat(x.Name, x.Value))) : null))));
+                f.Stats.Length > 0 ? new XElement("rules", f.Stats.Select(x => Stat(x.Name, x.Value))) : null)),
+            TextOnlyResistances.Select(f => new XElement("append",
+                new XAttribute("id", f.Id),
+                new XElement("rules", new XElement("grant",
+                    new XAttribute("type", "Condition"),
+                    new XAttribute("id", $"ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_{f.Damage.ToUpperInvariant()}")))))));
+
+    /// <summary>
+    /// Damage resistance an item gives while held or worn, written only in its 2014 text; the 2024 versions of the same
+    /// items (and Ring of Fire Resistance) grant the condition, as these appends do.
+    /// </summary>
+    private static readonly (string Id, string Damage)[] TextOnlyResistances =
+    [
+        ("ID_WOTC_DMG_MAGIC_ITEM_FROST_BRAND", "Fire"),
+        ("ID_WOTC_DMG_MAGIC_ITEM_STAFF_OF_FIRE", "Fire"),
+        ("ID_WOTC_DMG_MAGIC_ITEM_STAFF_OF_FROST", "Cold"),
+        ("ID_WOTC_GOTG_MAGIC_ITEM_MISTRAL_MANTLE", "Cold"),
+    ];
 
     /// <summary>
     /// Items whose always-on bonus upstream writes only in the description, as the rule the same bonus has elsewhere:
