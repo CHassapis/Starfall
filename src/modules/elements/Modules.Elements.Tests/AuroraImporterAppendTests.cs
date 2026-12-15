@@ -189,6 +189,10 @@ public class AuroraImporterAppendTests
         string? Enhancement(string id) => (string?)fixes[id].Element("setters")?.Elements("set").Single(s => (string?)s.Attribute("name") == "enhancement");
         Enhancement("ID_WOTC_DMG24_MAGIC_ITEM_MACE_OF_SMITING").Should().Be("1");
         Enhancement("ID_WOTC_CM_MAGIC_ITEM_STAFF_OF_FATE").Should().Be("3");
+        Enhancement("ID_WOTC_MOOT_ITEM_SLING_BULLETS_OF_ALTHEMONE").Should().Be("2");
+        var dagger = fixes["ID_WOTC_COA_MAGIC_ITEM_TRUE_ICE_SHARDS_DAGGER"].Element("rules")!.Element("stat")!;
+        ((string?)dagger.Attribute("name"), (string?)dagger.Attribute("value"), (string?)dagger.Attribute("equipped"))
+            .Should().Be(("ac:misc", "3", "[secondary:dagger]||[secondary:true-ice shards]"));
         BuiltInContentFixes()["ID_WOTC_AUD_MAGIC_ITEM_EYES_OF_DECEIT"].Should().Equal(("deception:misc", "5", null));
         BuiltInContentFixes()["ID_WOTC_AUD_MAGIC_ITEM_RING_OF_CANDOR"].Should().Equal(("insight:misc", "5", null));
         BuiltInContentFixes()["ID_WOTC_CM_MAGIC_ITEM_RADIANCE"].Should().Equal(("spellcasting:attack", "1", null));

@@ -79,6 +79,12 @@ public static class BuiltInContent
                 new XAttribute("id", f.Id),
                 f.Enhancement is { } n ? new XElement("setters", new XElement("set", new XAttribute("name", "enhancement"), n)) : null,
                 f.Stats.Length > 0 ? new XElement("rules", f.Stats.Select(x => Stat(x.Name, x.Value))) : null)),
+            // True-Ice Shards' dagger: "a +3 bonus to your AC, as long as it is used as your offhand weapon" (both halves
+            // of the pair are named True-Ice Shards; a dagger picked as the base names it Dagger)
+            new XElement("append",
+                new XAttribute("id", "ID_WOTC_COA_MAGIC_ITEM_TRUE_ICE_SHARDS_DAGGER"),
+                new XElement("rules", new XElement("stat", new XAttribute("name", "ac:misc"), new XAttribute("value", 3),
+                    new XAttribute("equipped", "[secondary:dagger]||[secondary:true-ice shards]")))),
             TextOnlyResistances.Select(f => new XElement("append",
                 new XAttribute("id", f.Id),
                 new XElement("rules", new XElement("grant",
@@ -110,6 +116,8 @@ public static class BuiltInContent
         ("ID_WOTC_DMG24_MAGIC_ITEM_MACE_OF_SMITING", 1, []),
         // "can be wielded as a magic quarterstaff that grants a +3 bonus to attack and damage rolls made with it"
         ("ID_WOTC_CM_MAGIC_ITEM_STAFF_OF_FATE", 3, []),
+        // "You have a +2 bonus to attack and damage rolls made with each of these bullets": magic ammunition's +N
+        ("ID_WOTC_MOOT_ITEM_SLING_BULLETS_OF_ALTHEMONE", 2, []),
         // "+5 bonus to Charisma (Deception) checks" / "+5 bonus to Wisdom (Insight) checks" (Arcana Unleashed: Deadfall)
         ("ID_WOTC_AUD_MAGIC_ITEM_EYES_OF_DECEIT", null, [("deception:misc", 5)]),
         ("ID_WOTC_AUD_MAGIC_ITEM_RING_OF_CANDOR", null, [("insight:misc", 5)]),
