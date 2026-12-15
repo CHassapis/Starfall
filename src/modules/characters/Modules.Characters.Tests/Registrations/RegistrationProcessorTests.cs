@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain.Characters;
+using Starlights.Modules.Characters.Domain.Elements;
 using Starlights.Modules.Characters.Domain.Registrations;
 using Starlights.Modules.Characters.Services.Processing;
 using Starlights.Modules.Characters.Services.Statistics;
@@ -107,6 +108,28 @@ public sealed class RegistrationProcessorTests
 
         // Assert
         _persistence.Verify(p => p.SaveChangesAsync(), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task ProcessRegistration_ReplacesAStatisticRuleTheElementNoLongerHas()
+    {
+        // an update import re-created the element with a corrected rule ("speed" read as "innate speed"): the
+        // registration still holds the old rule, which must go, and the new one comes in its place
+        var processor = CreateProcessor();
+        var characterId = CharacterId.New();
+        var elementId = Guid.NewGuid();
+        var registration = Registration.Create(characterId, new(elementId), "Slippers of Spider Climbing", "Magic Item");
+        var old = registration.CreateStatisticRule(new ElementComponentId(Guid.NewGuid()), "speed:climb", "speed");
+        _registrations.Setup(r => r.GetRegistrationAsync(registration.Id)).ReturnsAsync(registration);
+        _characters.Setup(c => c.GetCharacterAsync(characterId.Value)).ReturnsAsync(Character.Create("Test"));
+        var current = new StatisticRuleDataModel(Guid.NewGuid(), "speed:climb", "innate speed", "base", 0);
+        _elements.Setup(m => m.GetElementWithRules(elementId))
+                 .ReturnsAsync(new ElementDataModel { Id = elementId, Name = "Slippers of Spider Climbing", Type = "Magic Item", IncludeRules = [], StatisticRules = [current] });
+
+        _ = await processor.ProcessRegistration(registration.Id);
+
+        registration.StatisticRules.Should().ContainSingle().Which.Should().Match<RegistrationStatisticRule>(r => r.AssociatedStatisticRuleId.Value == current.RuleId && r.Value == "innate speed");
+        registration.StatisticRules.Should().NotContain(old);
     }
 
     [TestMethod]
