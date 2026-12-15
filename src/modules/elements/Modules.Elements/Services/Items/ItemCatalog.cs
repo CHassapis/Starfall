@@ -44,7 +44,7 @@ public static class ElementsContentVersion
 /// The item catalog, built from the imported Aurora XML once per content version and kept in memory (a few
 /// thousand items; building takes well under a second).
 /// </summary>
-internal sealed class ItemCatalog : IItemCatalog
+internal sealed partial class ItemCatalog : IItemCatalog
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<ItemCatalog> _logger;
@@ -115,7 +115,9 @@ internal sealed class ItemCatalog : IItemCatalog
         {
             // a supports expression over the weapon categories or armor groups ("…SIMPLE_MELEE||…MARTIAL_MELEE")
             var supportsByItem = await SupportsAsync(snapshot, cancellationToken);
-            var matches = SupportsExpression.Compile(rule.Rule);
+            // a 2024 book may name a weapon property by its own id ("…PHB24_WEAPON_PROPERTY_THROWN", the 2024 Returning
+            // Weapon); weapons list the internal one, so read it as that (masteries such as Vex keep their own ids)
+            var matches = SupportsExpression.Compile(Phb24Property().Replace(rule.Rule, "ID_INTERNAL_WEAPON_PROPERTY_$1"));
             return candidates.Where(i => matches(supportsByItem.GetValueOrDefault(i.Id, []), i.AuroraId)).ToList();
         }
 
@@ -149,4 +151,7 @@ internal sealed class ItemCatalog : IItemCatalog
         _supportsVersion = snapshot.Version;
         return _supports;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"ID_WOTC_PHB24_WEAPON_PROPERTY_(THROWN|HEAVY|TWOHANDED|VERSATILE|FINESSE|LIGHT|REACH|LOADING|AMMUNITION)")]
+    private static partial System.Text.RegularExpressions.Regex Phb24Property();
 }
