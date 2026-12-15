@@ -92,6 +92,8 @@ export interface BattleModel {
   mod: (abbreviation: string) => number;
   weapons: WeaponAttack[];
   unarmed: WeaponAttack;
+  /** a monk's bonus action unarmed strikes: Martial Arts' one, and how many Flurry of Blows makes (0 without it) */
+  bonusStrikes: { martialArts: boolean; flurry: number };
   offHand: WeaponAttack[];
   /** whether each off-hand attack takes a bonus action, or is part of the Attack action (Nick) */
   offHandAction: Record<string, "Attack" | "Bonus Action">;
@@ -272,19 +274,33 @@ export function buildBattleModel(data: SheetData, resources?: CustomResource[] |
     ? [...modes.filter((m) => m.mode !== "Off hand").map(fromMode).filter((w): w is WeaponAttack => w !== null), ...data.attacks.filter((a) => a.custom).flatMap(fromLine)]
     : data.attacks.flatMap(fromLine);
 
-  // unarmed strike: 1 + Strength bludgeoning; a monk's Martial Arts die and Dexterity
+  // unarmed strike: 1 + Strength bludgeoning; a monk's Martial Arts die and Dexterity; the Unarmed Fighting style's
+  // die; and what worn items add (Wraps of Unarmed Power, Insignia of Claws, Eldritch Claw Tattoo: lib/rules/unarmed)
   const martialArts = data.features.find((f) => /^Martial Arts\b/i.test(f.title));
-  const martialDie = martialArts?.text.match(/\b1?d(4|6|8|10|12)\b/)?.[1];
+  const martialDie = Number(martialArts?.text.match(/\b1?d(4|6|8|10|12)\b/)?.[1] ?? 0);
+  const unarmedDie = Math.max(martialDie, data.unarmedFightingDie ?? 0);
   const unarmedAbility = martialArts ? Math.max(str, dex) : str;
+  const items = data.unarmedBonus ?? { attack: 0, damage: 0, sources: [] };
   const unarmed: WeaponAttack = {
     name: "Unarmed Strike",
     range: "5 ft",
-    bonus: unarmedAbility + data.proficiencyBonus,
-    roll: martialDie ? { dice: [{ count: 1, sides: Number(martialDie) }], bonus: unarmedAbility, type: "bludgeoning" } : { dice: [], bonus: 1 + unarmedAbility, type: "bludgeoning" },
+    bonus: unarmedAbility + data.proficiencyBonus + items.attack,
+    roll: unarmedDie
+      ? { dice: [{ count: 1, sides: unarmedDie }], bonus: unarmedAbility + items.damage, type: "bludgeoning" }
+      : { dice: [], bonus: 1 + unarmedAbility + items.damage, type: "bludgeoning" },
     properties: martialArts ? ["Martial Arts"] : [],
+    notes: items.sources.map((s) =>
+      s.attack === s.damage ? `${signed(s.attack)} to hit and damage: ${s.name}` : `${signed(s.attack)} to hit, ${signed(s.damage)} damage: ${s.name}`,
+    ),
     melee: true,
     kind: "unarmed",
   };
+  // the bonus action strikes of a monk: Martial Arts' one, Flurry of Blows' two (three with 2024 Heightened Focus)
+  const flurry = data.features.some((f) => /^Flurry of Blows\b/i.test(f.title) || /\bFlurry of Blows\b/.test(f.text));
+  const heightened = has(/^Heightened Focus$/i);
+  const bonusStrikes = martialArts
+    ? { martialArts: true, flurry: flurry ? (heightened ? 3 : 2) : 0 }
+    : { martialArts: false, flurry: 0 };
 
   // the extra attack of the Light property, with what the fighting styles and Nick change (lib/rules/items)
   const offHand = modes.filter((m) => m.mode === "Off hand").map(fromMode).filter((w): w is WeaponAttack => w !== null);
@@ -361,6 +377,7 @@ export function buildBattleModel(data: SheetData, resources?: CustomResource[] |
     mod,
     weapons,
     unarmed,
+    bonusStrikes,
     offHand,
     offHandAction,
     opportunity,
