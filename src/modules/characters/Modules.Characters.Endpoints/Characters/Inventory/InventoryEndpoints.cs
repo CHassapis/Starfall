@@ -104,6 +104,7 @@ public sealed class UpdateCharacterInventoryEndpoint : Endpoint<CharacterInvento
         var catalog = await _catalog.GetAsync(ct);
         var previous = character.Inventory.Items.Where(i => i.RegistrationId is not null).ToDictionary(i => i.Id, i => i.RegistrationId);
         var wasEquipped = character.Inventory.Items.Where(i => i.Equipped is not null && !i.Stored).Select(EquippedKey).ToHashSet();
+        var bonusesBefore = CustomItemBonuses.Signature(character.Inventory);
         var items = new List<InventoryItem>(req.Items.Count);
         foreach (var entry in req.Items)
         {
@@ -125,9 +126,11 @@ public sealed class UpdateCharacterInventoryEndpoint : Endpoint<CharacterInvento
             await _attached.RemoveAsync(character.Id, gone);
         }
 
-        // custom attacks left out (a client that does not know them) stay as they are; an empty list removes them
+        // custom attacks and homebrew item bonuses left out (a client that does not know them) stay as they are; an
+        // empty list removes them
         character.UpdateInventory((req with { Version = 1, Revision = character.Inventory.Revision + 1, Items = items })
-            .KeepingCustomAttacksOf(character.Inventory));
+            .KeepingCustomAttacksOf(character.Inventory)
+            .KeepingCustomBonusesOf(character.Inventory));
         await _persistence.SaveChangesAsync();
         await locked.CommitAsync();
 
@@ -137,7 +140,10 @@ public sealed class UpdateCharacterInventoryEndpoint : Endpoint<CharacterInvento
         // rules that depend on what is worn or held (Fast Movement, Bracers of Defense, Dueling) change with it, and
         // with what an equipped item is: a magic shield or weapon given another base becomes a shield or not, another weapon
         var equipmentChanged = !wasEquipped.SetEquals(items.Where(i => i.Equipped is not null && !i.Stored).Select(EquippedKey));
-        if (registrationsChanged || equipmentChanged)
+        // a homebrew item's bonuses that count changed (attuned, put away, a bonus written): skills and saves are kept
+        // worked out on the character, so work them out again
+        var bonusesChanged = bonusesBefore != CustomItemBonuses.Signature(character.Inventory);
+        if (registrationsChanged || equipmentChanged || bonusesChanged)
         {
             await _processor.ReproccessRegistrations(character.Id);
         }

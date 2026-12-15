@@ -307,4 +307,113 @@ public sealed class CalculationTraceTests
 
     private static IEnumerable<CalculationTrace> AllOf(CalculationTrace trace) =>
         new[] { trace }.Concat(trace.Steps.Where(s => s.Input is not null).SelectMany(s => AllOf(s.Input!)));
+
+    // ---- bonuses written on the character's own (homebrew) items
+
+    private static InventoryItem Homebrew(string id, string name, bool attunement, params (string Stat, int Value)[] bonuses) => new()
+    {
+        Id = id,
+        Name = name,
+        Custom = new CustomItem { Magic = true, Attunement = attunement, Bonuses = [.. bonuses.Select(b => new CustomItemBonus { Stat = b.Stat, Value = b.Value })] },
+    };
+
+    // "+5 to Charisma (Deception) checks" (here Stealth, which the fixture has), worn, no attunement
+    private static InventoryItem Eyes(string? equipped = "Worn", bool stored = false) =>
+        Homebrew("eyes", "Eyes of Deceit", false, ("stealth:misc", 5)) with { Equipped = equipped, Stored = stored };
+
+    // "+1 to all ability checks and saving throws while worn", attunement required
+    private static InventoryItem Harkon(bool attuned = true, string? equipped = "Worn") =>
+        Homebrew("harkon", "Harkon's Bite", true, ("strength-saving-throw:misc", 1), ("wisdom-saving-throw:misc", 1),
+            ("athletics:misc", 1), ("stealth:misc", 1), ("perception:misc", 1), ("initiative", 1)) with { Equipped = equipped, Attuned = attuned };
+
+    private static (int Athletics, int Stealth, int Perception, int StrengthSave, int WisdomSave) Checks(Character character)
+    {
+        var skills = character.GetRequiredComponent<SkillsComponent>().Skills;
+        var saves = character.GetRequiredComponent<SavingThrowsComponent>().SavingThrows;
+        int Skill(string name) => skills.Single(s => s.Name == name).CalculatedBonus;
+        int Save(string name) => saves.Single(s => s.Name == name).CalculatedBonus;
+        return (Skill("Athletics"), Skill("Stealth"), Skill("Perception"), Save("Strength Saving Throw"), Save("Wisdom Saving Throw"));
+    }
+
+    [TestMethod]
+    public void ActiveHomebrewItemBonuses_AddToSkillsSavesAndStatistics_NamedAfterTheItem()
+    {
+        var (character, registrations) = Build();
+        var calculator = Calculator();
+        // Str 19 (+4), Dex 14 (+2), Wis 12 (+1), proficiency +3: Athletics and the Strength save proficient, Stealth
+        // proficient, Perception +1 half proficiency (Versatility, 3 / 2)
+        calculator.Calculate(character, registrations);
+        Checks(character).Should().Be((7, 5, 2, 7, 1));
+
+        character.UpdateInventory(new CharacterInventory { Items = [Eyes(), Harkon()] });
+        var result = calculator.Calculate(character, registrations);
+
+        // each +1 from Harkon's Bite, Stealth also +5 from the Eyes of Deceit
+        Checks(character).Should().Be((8, 11, 3, 8, 2));
+        result.Errors.Should().BeEmpty();
+        result.Statistics.Should().OnlyContain(g => g.IsCompleted);
+        result.Statistics.GetGroup("stealth:misc").GetStatisticValues().Select(v => (v.Source, v.Value, v.DisplayName))
+            .Should().BeEquivalentTo([("Eyes of Deceit", 5, "Eyes of Deceit"), ("Harkon's Bite", 1, "Harkon's Bite")]);
+        // with Versatility's half proficiency, which is worked out later from another statistic
+        result.Statistics.GetGroup("perception:misc").GetStatisticValues().Select(v => (v.Source, v.Value))
+            .Should().BeEquivalentTo([("Versatility", 1), ("Harkon's Bite", 1)]);
+        result.Statistics.GetGroup("initiative").Sum().Should().Be(1);
+    }
+
+    [TestMethod]
+    public void HomebrewItemBonuses_CountOnlyWhileTheItemIsActive()
+    {
+        var (character, registrations) = Build();
+        var calculator = Calculator();
+        var baseline = (7, 5, 2, 7, 1);
+
+        foreach (var (inactive, why) in new (InventoryItem Item, string Why)[]
+        {
+            (Eyes(equipped: null), "not worn"),
+            (Eyes(stored: true), "stored away"),
+            (Harkon(attuned: false), "worn but not attuned, and it needs attunement"),
+            (Harkon(attuned: true) with { Stored = true }, "stored away"),
+        })
+        {
+            character.UpdateInventory(new CharacterInventory { Items = [inactive] });
+            var result = calculator.Calculate(character, registrations);
+            Checks(character).Should().Be(baseline, why);
+            result.Statistics.SelectMany(g => g.GetStatisticValues()).Should().NotContain(v => v.Source == inactive.Name, why);
+        }
+
+        // attuned but not worn does not count either, as an item element's rules (AttachedRegistrations.ShouldRegister)
+        character.UpdateInventory(new CharacterInventory { Items = [Harkon(attuned: true, equipped: null)] });
+        calculator.Calculate(character, registrations);
+        Checks(character).Should().Be(baseline);
+
+        // worn and attuned: it counts
+        character.UpdateInventory(new CharacterInventory { Items = [Harkon(attuned: true)] });
+        calculator.Calculate(character, registrations);
+        Checks(character).Should().Be((8, 6, 3, 8, 2));
+
+        // taken off again: back to the figures without it
+        character.UpdateInventory(new CharacterInventory { Items = [Eyes(equipped: null), Harkon(attuned: false)] });
+        calculator.Calculate(character, registrations);
+        Checks(character).Should().Be(baseline);
+    }
+
+    [TestMethod]
+    public void HomebrewItemBonuses_AreTraced_AndEveryTraceComesToItsFigure()
+    {
+        var (character, registrations) = Build();
+        character.UpdateInventory(new CharacterInventory { Items = [Eyes(), Harkon()] });
+        var recorder = new StatisticsTraceRecorder();
+        var result = Calculator().Calculate(character, registrations, recorder);
+        var builder = new CalculationTraceBuilder(recorder, result.Statistics, registrations);
+
+        foreach (var key in new[] { "skill:stealth", "skill:perception", "saving-throw:strength", "statistic:stealth:misc", "statistic:initiative" })
+        {
+            var (status, trace, reason) = builder.Build(key);
+            status.Should().Be(TraceStatus.Traced, $"{key}: {reason}");
+            AllOf(trace!).Should().AllSatisfy(t => CalculationTraceBuilder.Replay(t.Steps).Should().Be(t.Final, $"{key} / {t.Key}"));
+        }
+        builder.Build("skill:stealth").Trace!.Final.Should().Be(11);
+        var misc = builder.Build("statistic:stealth:misc").Trace!;
+        misc.Steps.Select(s => (s.Label, s.Value, s.Source!.Kind)).Should().Equal(("Eyes of Deceit", 5m, TraceSourceKind.UserSupplied), ("Harkon's Bite", 1m, TraceSourceKind.UserSupplied));
+    }
 }

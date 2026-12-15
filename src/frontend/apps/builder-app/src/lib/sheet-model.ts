@@ -1,3 +1,4 @@
+import { bonusesApplyWhen, describeBonuses } from "@/lib/rules/custom-bonuses";
 import { armorClass, attunementMax, displayName, resolve, sheetAttacks, weight, type Catalog, type CharacterFacts, type Inventory, type Resolved } from "@/lib/rules/items";
 import { preparedIds, spellSlots, type Caster, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import type { TraceRecorder } from "@/lib/rules/trace";
@@ -187,7 +188,7 @@ export function sheetEquipment(inventory: Inventory, catalog: Catalog, facts: Ch
     attunementMax: attunementMax(facts),
     descriptions: resolved
       .filter((r) => r.magic && (r.entry.equipped || r.entry.attuned))
-      .map((r) => ({ title: generatedName(r), html: r.entry.custom?.description ?? texts.get(r.item?.id ?? "")?.description ?? "" }))
+      .map((r) => ({ title: generatedName(r), html: (r.entry.custom?.description ?? texts.get(r.item?.id ?? "")?.description ?? "") + homebrewBonuses(r) }))
       .filter((d) => d.html),
     storage: storage.slice(0, 2),
     treasure: inventory.treasure ?? "",
@@ -210,7 +211,7 @@ export function sheetItemCards(inventory: Inventory, catalog: Catalog, texts: Re
       return {
         title: r.entry.name?.trim() || generatedName(r),
         subtitle: custom?.category ?? base?.setters.category ?? own?.setters.category ?? r.categories[0] ?? "",
-        html: custom?.description ?? own?.description ?? "",
+        html: (custom?.description ?? own?.description ?? "") + homebrewBonuses(r),
         // the book's weight text, as Aurora's cards print it ("5 lb. (full)", "—")
         weight: custom?.weight ? `${custom.weight} lb.` : (base?.setters.weight ?? own?.setters.weight ?? ""),
         source: custom ? (custom.source ?? "Homebrew") : (own?.source ?? ""),
@@ -285,4 +286,10 @@ export function sheetSpellPages(
     pages.push({ title: "Other Spells", ability: "", attack: "", save: "", prepare: "", levels: [...levels.entries()].map(([level, spells]) => ({ level, slots: 0, spells })) });
   }
   return pages;
+}
+
+/** A homebrew item's bonuses in words for its description card ("On the sheet while attuned: +1 to all saving throws"). */
+function homebrewBonuses(r: Resolved): string {
+  const words = r.entry.elementId ? [] : describeBonuses(r.entry.custom?.bonuses);
+  return words.length ? `\n\nOn the sheet ${bonusesApplyWhen(r.entry.custom?.attunement)}: ${words.join(", ")}.` : "";
 }

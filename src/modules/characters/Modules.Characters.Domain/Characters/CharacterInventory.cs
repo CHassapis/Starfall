@@ -77,6 +77,163 @@ public sealed record CustomItem
 
     /// <summary>Where it comes from, for its card ("Curse of Strahd", for an item the DM gave).</summary>
     public string? Source { get; init; }
+
+    /// <summary>
+    /// What it adds to the character's statistics while it is active (see <see cref="CustomItemBonuses.Apply"/>),
+    /// like an item element's &lt;stat&gt; rules: "+5 Deception" is <c>{ stat: "deception:misc", value: 5 }</c>.
+    /// Null when a save leaves it out: the server then keeps the bonuses stored for the entry (a client that does not
+    /// know about them cannot lose them); an empty list removes them.
+    /// </summary>
+    public List<CustomItemBonus>? Bonuses { get; init; }
+}
+
+/// <summary>One bonus of a homebrew item: a statistic (one of <see cref="CustomItemBonuses.Statistics"/>) and how much.</summary>
+public sealed record CustomItemBonus
+{
+    /// <summary>
+    /// The statistic, as the server names it ("deception:misc", "strength-saving-throw:misc", "ac:misc"). Aurora's
+    /// spelling is accepted and stored the server's way ("animal handling:misc", "strength:save:misc").
+    /// </summary>
+    public string Stat { get; init; } = string.Empty;
+
+    /// <summary>From -10 to +10.</summary>
+    public int Value { get; init; }
+}
+
+/// <summary>
+/// The statistics a homebrew item's bonuses can raise, and when they count. The names are the server's (Aurora's,
+/// lowercase with spaces as hyphens and saves named after the saving throw, as the importer stores them), so the
+/// bonuses add up with the item, feat and class rules of the same statistic.
+/// </summary>
+public static partial class CustomItemBonuses
+{
+    public const int MaximumValue = 10;
+
+    /// <summary>All 6 saves and all 18 skills with room to spare.</summary>
+    public const int MaximumCount = 40;
+
+    public static readonly IReadOnlyList<string> Abilities = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
+
+    public static readonly IReadOnlyList<string> Skills =
+    [
+        "acrobatics", "animal-handling", "arcana", "athletics", "deception", "history", "insight", "intimidation", "investigation",
+        "medicine", "nature", "perception", "performance", "persuasion", "religion", "sleight-of-hand", "stealth", "survival",
+    ];
+
+    /// <summary>
+    /// What can be raised: armor class ("ac:misc", Aurora's Cloak of Protection), initiative, walking speed
+    /// ("speed:misc": "speed" is a base speed, which the species' "innate-speed" takes the place of), maximum hit
+    /// points, each saving throw and skill, spell attacks and save DCs of every spellcasting, and unarmed strikes.
+    /// </summary>
+    public static readonly IReadOnlySet<string> Statistics = new HashSet<string>(
+        new[] { "ac:misc", "initiative", "speed:misc", "hp", "spellcasting:attack", "spellcasting:dc", "unarmed:attack", "unarmed:damage" }
+            .Concat(Abilities.Select(a => $"{a}-saving-throw:misc"))
+            .Concat(Skills.Select(s => $"{s}:misc")),
+        StringComparer.Ordinal);
+
+    /// <summary>A statistic name the server's way: lowercase, spaces as hyphens, "strength:save:misc" → "strength-saving-throw:misc".</summary>
+    public static string Normalize(string? stat)
+    {
+        var name = (stat ?? string.Empty).Trim().ToLowerInvariant();
+        name = AuroraSave().Replace(name, "$1-saving-throw");
+        return WhiteSpace().Replace(name, "-");
+    }
+
+    /// <summary>
+    /// Whether the entry's bonuses count now: a homebrew item (no element), not stored away, equipped, and attuned too
+    /// when it needs attunement. The same rule as an item element's rules (AttachedRegistrations.ShouldRegister), so a
+    /// homebrew item behaves like one from the books.
+    /// </summary>
+    public static bool Apply(InventoryItem entry) =>
+        entry is { ElementId: null, Stored: false, Custom: { Bonuses.Count: > 0 } custom }
+        && entry.Equipped is not null && (!custom.Attunement || entry.Attuned);
+
+    /// <summary>The bonuses that count now, each with the name of the item it comes from.</summary>
+    public static IEnumerable<(string Source, string Stat, int Value)> Active(CharacterInventory inventory) =>
+        from entry in inventory.Items
+        where Apply(entry)
+        from bonus in entry.Custom!.Bonuses!
+        let stat = Normalize(bonus.Stat)
+        where Statistics.Contains(stat) && bonus.Value != 0
+        select (Source(entry), stat, bonus.Value);
+
+    /// <summary>
+    /// What the active bonuses come to, in a form to compare: when it differs before and after a save (an item
+    /// attuned, a bonus changed), the character is worked out again.
+    /// </summary>
+    public static string Signature(CharacterInventory inventory) =>
+        string.Join("|", Active(inventory).Select(b => $"{b.Source}\u001f{b.Stat}\u001f{b.Value}").Order(StringComparer.Ordinal));
+
+    /// <summary>What is wrong with an entry's bonuses, or null.</summary>
+    public static string? Problem(InventoryItem entry)
+    {
+        if (entry.Custom?.Bonuses is not { } bonuses)
+        {
+            return null;
+        }
+        var name = entry.Name ?? "An item";
+        if (entry.ElementId is not null && bonuses.Count > 0)
+        {
+            return $"\"{name}\" is an item from the books: only your own items carry bonuses.";
+        }
+        if (bonuses.Count > MaximumCount)
+        {
+            return $"\"{name}\" has more than {MaximumCount} bonuses.";
+        }
+        var stats = bonuses.Select(b => Normalize(b.Stat)).ToList();
+        if (stats.FirstOrDefault(s => !Statistics.Contains(s)) is { } unknown)
+        {
+            return $"\"{name}\" has a bonus to \"{unknown}\", which is not one an item of your own can give.";
+        }
+        if (stats.Distinct().Count() != stats.Count)
+        {
+            return $"\"{name}\" has two bonuses to the same thing.";
+        }
+        if (bonuses.Any(b => b.Value is < -MaximumValue or > MaximumValue))
+        {
+            return $"\"{name}\" has a bonus outside -{MaximumValue} to +{MaximumValue}.";
+        }
+        return null;
+    }
+
+    /// <summary>The entry with its bonuses' names the server's way.</summary>
+    public static CustomItem? Normalized(CustomItem? custom) =>
+        custom?.Bonuses is { } bonuses ? custom with { Bonuses = [.. bonuses.Select(b => b with { Stat = Normalize(b.Stat) })] } : custom;
+
+    /// <summary>
+    /// The bonuses written on a campaign magic item (its data's "bonuses": [{ "stat": "deception:misc", "value": 5 }]),
+    /// for the homebrew item it becomes when the DM gives it; ones Starfall does not know, out of range or repeated
+    /// are left out, so a gift never fails over them. Null when it has none.
+    /// </summary>
+    public static List<CustomItemBonus>? FromCampaignItem(System.Text.Json.JsonElement data)
+    {
+        if (data.ValueKind != System.Text.Json.JsonValueKind.Object || !data.TryGetProperty("bonuses", out var list)
+            || list.ValueKind != System.Text.Json.JsonValueKind.Array)
+        {
+            return null;
+        }
+        var bonuses = new List<CustomItemBonus>();
+        foreach (var b in list.EnumerateArray())
+        {
+            if (b.ValueKind == System.Text.Json.JsonValueKind.Object
+                && b.TryGetProperty("stat", out var stat) && stat.ValueKind == System.Text.Json.JsonValueKind.String
+                && b.TryGetProperty("value", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.Number && value.TryGetInt32(out var n)
+                && Normalize(stat.GetString()) is var name && Statistics.Contains(name)
+                && n != 0 && Math.Abs(n) <= MaximumValue && bonuses.Count < MaximumCount && !bonuses.Any(x => x.Stat == name))
+            {
+                bonuses.Add(new CustomItemBonus { Stat = name, Value = n });
+            }
+        }
+        return bonuses.Count > 0 ? bonuses : null;
+    }
+
+    private static string Source(InventoryItem entry) => string.IsNullOrWhiteSpace(entry.Name) ? "Homebrew item" : entry.Name.Trim();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(strength|dexterity|constitution|intelligence|wisdom|charisma):save\b")]
+    private static partial System.Text.RegularExpressions.Regex AuroraSave();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+")]
+    private static partial System.Text.RegularExpressions.Regex WhiteSpace();
 }
 
 /// <summary>
@@ -154,6 +311,22 @@ public sealed record CharacterInventory
             RemovedAttackIds = RemovedAttackIds ?? stored.RemovedAttackIds
         };
 
+    /// <summary>
+    /// This save, with each homebrew item's stored bonuses when the save leaves them out (its <c>custom.bonuses</c> is
+    /// null, from a client that does not know about them; an empty list removes them), and their statistic names the
+    /// server's way. Entries are matched by id.
+    /// </summary>
+    public CharacterInventory KeepingCustomBonusesOf(CharacterInventory stored)
+    {
+        var storedBonuses = stored.Items.Where(i => i.Custom?.Bonuses is not null).ToDictionary(i => i.Id, i => i.Custom!.Bonuses);
+        return this with
+        {
+            Items = [.. Items.Select(i => i.Custom is { Bonuses: null } custom && storedBonuses.GetValueOrDefault(i.Id) is { } kept
+                ? i with { Custom = custom with { Bonuses = kept } }
+                : i with { Custom = CustomItemBonuses.Normalized(i.Custom) })],
+        };
+    }
+
     public static readonly IReadOnlySet<string> CoinKinds = new HashSet<string> { "cp", "sp", "ep", "gp", "pp" };
 
     /// <summary>What is wrong with this inventory, or null: sizes, and containers that exist and do not nest in a loop.</summary>
@@ -184,6 +357,10 @@ public sealed record CharacterInventory
                     || c.Weight is < 0 or > 100_000 || c.Capacity is < 0 or > 1_000_000)))
             {
                 return $"\"{i.Name ?? "An item"}\" has a value that is too long or out of range.";
+            }
+            if (CustomItemBonuses.Problem(i) is { } bonusProblem)
+            {
+                return bonusProblem;
             }
         }
         if (Coins.Any(c => !CoinKinds.Contains(c.Key) || c.Value is < 0 or > 1_000_000_000))

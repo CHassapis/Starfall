@@ -8104,6 +8104,31 @@
               "null",
               "string"
             ]
+          },
+          "bonuses": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CustomItemBonus"
+            }
+          }
+        }
+      },
+      "CustomItemBonus": {
+        "type": "object",
+        "properties": {
+          "stat": {
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

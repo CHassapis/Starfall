@@ -16,7 +16,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { InfoCard } from "@/components/info-card";
 import { ItemPicker, rarityColor, type AddItem } from "@/components/item-picker";
+import { CustomBonusesEditor } from "@/components/custom-bonuses-editor";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -50,6 +52,7 @@ import {
   type Resolved,
 } from "@/lib/rules/items";
 import { rarityOf } from "@/lib/rules/picker";
+import { bonusesApplyWhen, cleanBonuses, describeBonuses, type CustomItemBonus } from "@/lib/rules/custom-bonuses";
 import type { BuilderChoice } from "@/lib/api/builder";
 import { cn } from "@/lib/utils";
 import { TradeDialog, type TradeItem } from "./trade-dialog";
@@ -128,6 +131,9 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
     modesOf: (id: string) => summary?.modes.get(id),
     onChange: (id: string, change: Partial<InventoryEntry>) => save.updateEntry(id, change, failed),
     onGive: (r: Resolved) => setGiving({ id: r.entry.id, name: r.name, quantity: r.entry.quantity }),
+    // a homebrew item's bonuses, written into the latest copy of its details
+    onBonuses: (id: string, bonuses: CustomItemBonus[]) =>
+      save.update((current) => ({ items: current.items.map((e) => (e.id === id ? { ...e, custom: { ...(e.custom ?? {}), bonuses } } : e)) }), failed),
     onRemove: (id: string) =>
       save.update(
         (current) => ({
@@ -275,6 +281,8 @@ interface RowProps {
   onRemove: (id: string) => void;
   /** hand it to another character of a shared campaign */
   onGive: (r: Resolved) => void;
+  /** set a homebrew item's bonuses ([] removes them) */
+  onBonuses: (id: string, bonuses: CustomItemBonus[]) => void;
 }
 
 function Group({ title, icon, note, items, empty, ...row }: RowProps & { title: string; icon: ReactNode; note?: ReactNode; items: Resolved[]; empty?: string }) {
@@ -313,7 +321,7 @@ function AttackModes({ modes }: { modes: AttackMode[] }) {
   );
 }
 
-function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove, onGive }: RowProps & { r: Resolved }) {
+function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove, onGive, onBonuses }: RowProps & { r: Resolved }) {
   const u = useUnits();
   const { entry, item } = r;
   const slots = equipSlots(r);
@@ -321,6 +329,8 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
   const modes = modesOf(entry.id) ?? [];
   const charges = item?.magic?.charges ?? null;
   const [notesOpen, setNotesOpen] = useState(false);
+  const [editingBonuses, setEditingBonuses] = useState(false);
+  const bonusWords = !entry.elementId ? describeBonuses(entry.custom?.bonuses) : [];
   const rarity = item ? rarityOf(item) : null;
   const needsBase = !!item?.base && !entry.baseElementId;
 
@@ -363,6 +373,11 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
                     {[entry.custom.category, entry.custom.rarity, entry.custom.attunement ? "requires attunement" : null].filter(Boolean).join(", ")}
                   </p>
                   {entry.custom.description && <p className="whitespace-pre-wrap">{entry.custom.description}</p>}
+                  {bonusWords.length > 0 && (
+                    <p className="text-xs">
+                      <span className="text-muted-foreground">On the sheet {bonusesApplyWhen(entry.custom.attunement)}:</span> {bonusWords.join(", ")}
+                    </p>
+                  )}
                   {entry.custom.source && <p className="text-xs text-muted-foreground">From {entry.custom.source}</p>}
                 </PopoverContent>
               </Popover>
@@ -379,7 +394,7 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
                 {!attack.proficient && " · not proficient"}
               </span>
             ) : (
-              [r.categories[0], item?.magic?.rarity, r.weight ? u.weight(r.weight) : null].filter(Boolean).join(" · ")
+              [r.categories[0], item?.magic?.rarity, r.weight ? u.weight(r.weight) : null, ...bonusWords].filter(Boolean).join(" · ")
             )}
             {charges ? ` · ${charges - (entry.chargesUsed ?? 0)}/${charges} charges` : ""}
           </p>
@@ -462,6 +477,7 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
                 Rename…
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setNotesOpen(true)}>Notes…</DropdownMenuItem>
+              {!entry.elementId && <DropdownMenuItem onSelect={() => setEditingBonuses(true)}>Bonuses…</DropdownMenuItem>}
               <DropdownMenuCheckboxItem checked={entry.card !== false} onCheckedChange={(checked) => onChange(entry.id, { card: !!checked })}>
                 Card on the sheet
               </DropdownMenuCheckboxItem>
@@ -479,10 +495,42 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
           </DropdownMenu>
         </div>
       </div>
+      {editingBonuses && (
+        <BonusesDialog name={r.name} bonuses={entry.custom?.bonuses} attunement={!!entry.custom?.attunement} onSave={(bonuses) => onBonuses(entry.id, bonuses)} onClose={() => setEditingBonuses(false)} />
+      )}
       {(notesOpen || entry.notes) && (
         <SavedText label="" value={entry.notes ?? ""} rows={2} placeholder="Notes about this item" onCommit={(v) => onChange(entry.id, { notes: v || null })} />
       )}
     </div>
+  );
+}
+
+/** A homebrew item's bonuses ("+5 Deception"), which the sheet applies while the item is active. */
+function BonusesDialog({ name, bonuses, attunement, onSave, onClose }: { name: string; bonuses?: CustomItemBonus[] | null; attunement: boolean; onSave: (bonuses: CustomItemBonus[]) => void; onClose: () => void }) {
+  const [draft, setDraft] = useState<CustomItemBonus[]>(bonuses ?? []);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Bonuses of {name}</DialogTitle>
+          <DialogDescription>For what its text promises (&ldquo;+1 to all saving throws while worn&rdquo;), so the sheet counts it.</DialogDescription>
+        </DialogHeader>
+        <CustomBonusesEditor value={draft} attunement={attunement} onChange={setDraft} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => {
+              onSave(cleanBonuses(draft));
+              onClose();
+            }}
+          >
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

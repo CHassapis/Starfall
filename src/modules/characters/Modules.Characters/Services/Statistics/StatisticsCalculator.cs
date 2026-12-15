@@ -80,10 +80,20 @@ public class StatisticsCalculator
             });
         }
 
+        // the bonuses written on the character's own (homebrew) items while they are active (equipped, attuned when
+        // they need attunement, not stored away): direct values like an item element's <stat> rules, named after the
+        // item, so totals, skills, saves and the sheet's "Why?" treat them the same way
+        var itemBonuses = CustomItemBonuses.Active(character.Inventory).ToList();
+        foreach (var (source, stat, value) in itemBonuses)
+        {
+            context.Statistics.WithGroup(stat, group => group.WithValue(value, source));
+            context.Trace?.Value(stat, new RecordedValue(value, source, TraceSourceKind.UserSupplied));
+        }
+
         // groups made only of direct values are complete once all their values are in, which helps with dependency
         // resolution later. (Completing per rule never happened for a group with several value rules, e.g. two
         // ability score increases to the same ability, so their total never reached the ability score.)
-        foreach (var name in valueRules.Select(r => r.Name).Distinct())
+        foreach (var name in valueRules.Select(r => r.Name).Concat(itemBonuses.Select(b => b.Stat)).Distinct())
         {
             if (!pendingGroups.ContainsKey(name) && context.Statistics.TryGetGroup(name, out var group) && !group.IsCompleted)
             {

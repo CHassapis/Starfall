@@ -1,3 +1,4 @@
+import type { CustomItemBonus } from "./custom-bonuses";
 import { abilityModifier, attackKey, calculated, fixed, fromContent, TraceBuilder, userSupplied, type TraceRecorder } from "./trace";
 
 /*
@@ -80,6 +81,11 @@ export interface CustomItem {
   imageUrl?: string | null;
   /** where it comes from, for its card (the campaign that gave it) */
   source?: string | null;
+  /**
+   * what it adds while active (equipped, or attuned when it needs attunement), applied by the server like an item's
+   * rules (lib/rules/custom-bonuses.ts); left out of a save, the server keeps the ones stored, [] removes them
+   */
+  bonuses?: CustomItemBonus[] | null;
 }
 
 export interface InventoryEntry {

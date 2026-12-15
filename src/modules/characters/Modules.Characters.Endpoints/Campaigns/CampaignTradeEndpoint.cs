@@ -3,6 +3,7 @@ using FastEndpoints;
 using Microsoft.AspNetCore.Http;
 using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain.Campaigns;
+using Starlights.Modules.Characters.Domain.Characters;
 using Starlights.Modules.Characters.Services.Campaigns;
 using Starlights.Modules.Characters.Services.Players;
 using Starlights.Modules.Characters.Services.Processing;
@@ -126,7 +127,9 @@ public sealed class TradeEndpoint : Endpoint<TradeRequest, TradeResponse>
         campaigns.Add(line);
         await _persistence.SaveChangesAsync();
         await locked.CommitAsync();
-        if (removed.Count > 0 || result.Moved.Any(i => i.Equipped is not null))
+        // what the giver loses: an item's rules, what it did while worn or held, a homebrew item's bonuses (attuned
+        // without being worn)
+        if (removed.Count > 0 || result.Moved.Any(i => i.Equipped is not null || CustomItemBonuses.Apply(i)))
         {
             await _processor.ReproccessRegistrations(from.Id);
         }
