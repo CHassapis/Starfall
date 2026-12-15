@@ -69,12 +69,12 @@ public sealed class AttachedRegistrations
 
     /// <summary>
     /// Whether an inventory entry's element is registered (its rules apply): an item whose element has rules, while
-    /// it is active, i.e. equipped, or attuned when it needs attunement (as Aurora applies them). Mundane weapons and
-    /// armor are not: the sheet works them out from the catalog.
+    /// it is active, i.e. equipped, and attuned too when it needs attunement (as Aurora applies them: an attuned
+    /// cloak in the pack protects nobody). Mundane weapons and armor are not: the sheet works them out from the catalog.
     /// </summary>
     public static bool ShouldRegister(InventoryItem entry, ItemInfo? info) =>
-        info is { HasRules: true, BuildOption: false } && !entry.Stored
-        && (info.Magic?.Attunement == true ? entry.Attuned : entry.Equipped is not null);
+        info is { HasRules: true, BuildOption: false } && !entry.Stored && entry.Equipped is not null
+        && (info.Magic?.Attunement != true || entry.Attuned);
 
     /// <summary>
     /// Brings every entry's registration in line with the catalog as it is now: an item whose content gained rules

@@ -111,13 +111,13 @@ public sealed class AttachedRegistrationsTests
     }
 
     [TestMethod]
-    public void ShouldRegister_WithAttunement_WhileAttuned_WornOrNot()
+    public void ShouldRegister_WithAttunement_WhileAttunedAndWorn()
     {
         var ring = Item("Ring of Protection", magic: Magic(attunement: true));
         AttachedRegistrations.ShouldRegister(Entry(ring, equipped: "Worn", attuned: false), ring).Should().BeFalse("worn but not attuned");
         AttachedRegistrations.ShouldRegister(Entry(ring, equipped: "Worn", attuned: true), ring).Should().BeTrue();
-        // attunement alone decides (as Aurora applies it): an attuned item that is carried, not worn, still applies
-        AttachedRegistrations.ShouldRegister(Entry(ring, equipped: null, attuned: true), ring).Should().BeTrue();
+        // attuned but in the pack: an attuned ring that is not worn protects nobody
+        AttachedRegistrations.ShouldRegister(Entry(ring, equipped: null, attuned: true), ring).Should().BeFalse();
     }
 
     // ---- SyncInventoryAsync

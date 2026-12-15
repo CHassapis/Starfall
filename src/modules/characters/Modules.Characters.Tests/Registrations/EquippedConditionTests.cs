@@ -43,15 +43,32 @@ public class EquippedConditionTests
     public void AMagicShieldIsAShieldThroughItsBase()
     {
         // Shield of the Cavalier, Shield (+2): magic items with no armor of their own, made from the Shield the player picks
-        var cavalier = Item("Shield of the Cavalier") with { ElementType = "Magic Item" };
+        var cavalier = Item("Shield of the Cavalier") with { ElementType = "Magic Item", Base = new BaseItemInfo("Armor", "ID_INTERNAL_ARMOR_GROUP_SHIELD", null) };
         var catalog = new ItemCatalogSnapshot(1, [Shield, cavalier]);
         Func<string, bool> Holding(Guid? baseId) =>
             EquippedState.From(new CharacterInventory { Items = [new InventoryItem { Id = "s", ElementId = cavalier.Id, BaseElementId = baseId, Equipped = "Off Hand" }] }, catalog).Holds;
 
         const string condition = "[equipped:armor:none],[equipped:shield:none]";
         Holds(condition, Holding(Shield.Id)).Should().BeFalse();
-        // before a base is picked it is not known to be a shield, so the inventory save that picks one has to reprocess
-        Holds(condition, Holding(null)).Should().BeTrue();
+        // before a base is picked its base rule (the shield group) still makes it a shield
+        Holds(condition, Holding(null)).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void AWholeMagicShieldOrArmorWithNoBaseCountsByItsBaseRule()
+    {
+        var spellguard = Item("Spellguard Shield") with { ElementType = "Magic Item", Base = new BaseItemInfo("Armor", "ID_INTERNAL_ARMOR_GROUP_SHIELD", null) };
+        var scaleMail = Item("Scale Mail", new ArmorInfo("Medium", 14, null, true, null));
+        var dragonScale = Item("Dragon Scale Mail") with { ElementType = "Magic Item", Base = new BaseItemInfo("Armor", "Scale Mail", null) };
+        var adamantine = Item("Adamantine Armor") with { ElementType = "Magic Item", Base = new BaseItemInfo("Armor", "ID_INTERNAL_ARMOR_GROUP_HEAVY", null) };
+        var catalog = new ItemCatalogSnapshot(1, [Shield, scaleMail, spellguard, dragonScale, adamantine]);
+        Func<string, bool> Wearing(ItemInfo item, string slot) =>
+            EquippedState.From(new CharacterInventory { Items = [new InventoryItem { Id = "x", ElementId = item.Id, Equipped = slot }] }, catalog).Holds;
+
+        Holds("[equipped:shield:any]", Wearing(spellguard, "Off Hand")).Should().BeTrue();
+        Holds("[equipped:armor:medium]", Wearing(dragonScale, "Armor")).Should().BeTrue();
+        Holds("[equipped:armor:heavy]", Wearing(adamantine, "Armor")).Should().BeTrue();
+        Holds("[equipped:armor:none]", Wearing(adamantine, "Armor")).Should().BeFalse();
     }
 
     [TestMethod]
