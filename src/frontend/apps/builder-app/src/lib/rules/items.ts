@@ -160,6 +160,19 @@ export interface Resolved {
   container: { capacity: number | null; weightless: boolean; detached: boolean } | null;
 }
 
+/**
+ * Whether a weapon is used at range: the catalog says so, or it shoots something and is not thrown. Firearms come
+ * without the flag (their first Aurora category is ID_INTERNAL_WEAPON_CATEGORY_FIREARM, not …_MARTIAL_RANGED), the
+ * 2024 Musket and Pistol with the Ammunition property, the Dungeon Master's Guide's with only a range. The hoopak, a
+ * finesse melee stick with a sling at one end, has a range too and stays a melee weapon.
+ */
+export function isRangedWeapon(w: WeaponInfo): boolean {
+  const p = w.properties ?? [];
+  return !!w.ranged || ((p.includes("Ammunition") || !!w.range) && !p.includes("Thrown") && !p.includes("Finesse"));
+}
+
+const withRanged = (w: WeaponInfo | null | undefined) => (w && !w.ranged && isRangedWeapon(w) ? { ...w, ranged: true } : w);
+
 export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
   const item = entry.elementId ? catalog.get(entry.elementId) : undefined;
   const chosen = entry.baseElementId ? catalog.get(entry.baseElementId) : undefined;
@@ -185,7 +198,7 @@ export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
     magic: !!item?.magic || !!custom?.magic,
     requiresAttunement: !!item?.magic?.attunement || !!custom?.attunement,
     // a magic weapon with dice of its own (a homebrew "Dagger of the Unbodied" doing 1d6) keeps its base's other figures
-    weapon: base?.weapon && item?.weapon ? { ...base.weapon, damage: item.weapon.damage, damageType: item.weapon.damageType ?? base.weapon.damageType } : (base?.weapon ?? item?.weapon),
+    weapon: withRanged(base?.weapon && item?.weapon ? { ...base.weapon, damage: item.weapon.damage, damageType: item.weapon.damageType ?? base.weapon.damageType } : (base?.weapon ?? item?.weapon)),
     armor: base?.armor ?? item?.armor,
     container,
   };
@@ -732,6 +745,8 @@ export interface AttackMode extends Attack {
   masteryKnown: boolean;
   /** shooting this magic ammunition (a line of its own, next to the weapon's plain "Ranged" one) */
   ammunition?: AmmunitionBonus;
+  /** the weapon's own name, when the line's name says more ("Longbow" of "Longbow · Ammunition, +1") */
+  itemName?: string;
 }
 
 type AmmunitionKind = "arrow" | "bolt" | "sling" | "needle" | "firearm";
@@ -764,10 +779,13 @@ function ammunitionKindFor(r: Resolved, catalog: Catalog): AmmunitionKind | unde
 /**
  * The carried magic ammunition with a +N ("Ammunition, +1" of either Dungeon Master's Guide) this weapon can shoot,
  * one per name. The +N adds to attack and damage rolls made with that ammunition, on top of the weapon's own +N.
- * The books' "Ammunition, +N" is any ammunition; the name it was given or its base (Aurora's "Arrow") narrows it.
+ * The books' "Ammunition, +N" is any ammunition and comes with no base, so as it is it goes with every weapon that
+ * shoots (a longbow and a crossbow both get a line for it), on purpose: only the name the player gave it ("Bolts +2")
+ * or a base (Aurora's import names one: "Arrow") narrows it to its kind.
+ * A weapon that shoots is ranged and not thrown; the Dungeon Master's Guide's firearms have no Ammunition property.
  */
 function magicAmmunitionFor(r: Resolved, entries: ReadonlyMap<string, Resolved>, catalog: Catalog): AmmunitionBonus[] {
-  if (!r.weapon?.ranged || !(r.weapon.properties ?? []).includes("Ammunition")) return [];
+  if (!r.weapon?.ranged || (r.weapon.properties ?? []).includes("Thrown")) return [];
   const shoots = ammunitionKindFor(r, catalog);
   const seen = new Set<string>();
   const out: AmmunitionBonus[] = [];
@@ -830,7 +848,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
       for (const ammunition of magicAmmunitionFor(r, entries, catalog)) {
         const line = weaponLine(r, c, { dice: w.damage, ranged: true, range: w.range ?? "", martialArts, ammunition });
         out.push({
-          ...line, name: `${line.name} · ${ammunition.name}`, mode: "Ranged", action: "Attack", current: equipped, equipped, masteryKnown, ammunition,
+          ...line, name: `${line.name} · ${ammunition.name}`, itemName: line.name, mode: "Ranged", action: "Attack", current: equipped, equipped, masteryKnown, ammunition,
           notes: [`${ammunition.name}: +${ammunition.enhancement} to attack and damage rolls; once it hits a target it is no longer magical`],
         });
       }

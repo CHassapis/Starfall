@@ -76,6 +76,10 @@ describe("starting equipment", () => {
   it("lists the items of a kind, mundane only, one per name", () => {
     expect(itemsOfKind(catalog, "weaponMartial", true).map((i) => i.name)).toEqual(["Longbow", "Longsword"]);
     expect(itemsOfKind(catalog, "weaponMartialMelee", true).map((i) => i.name)).toEqual(["Longsword"]);
+    // a firearm the catalog leaves without its ranged flag is no melee weapon
+    const musket = { id: "musket", name: "Musket", elementType: "Weapon", auroraId: "ID_MUSKET", categories: ["Weapons"],
+      weapon: { damage: "1d12", range: "40/120", properties: ["Ammunition", "Loading", "Two-Handed"] } };
+    expect(itemsOfKind([musket], "weaponSimpleMelee", true)).toEqual([]);
     expect(itemsOfKind(catalog, "weaponSimple", true)).toHaveLength(1);
     expect(itemsOfKind(catalog, "weaponSimple", true)[0].source).toBe(XPHB);
     expect(itemsOfKind(catalog, "toolArtisan", true).map((i) => i.name)).toEqual(["Smith’s Tools"]);

@@ -190,6 +190,42 @@ describe("a magic weapon's +N", () => {
   });
 });
 
+describe("firearms, which the catalog does not mark ranged", () => {
+  const proficient = ["ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS", "ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS"];
+  // as the server sends them: the 2024 Musket with the Ammunition property, the 2014 DMG Pistol with only a range
+  const musket: ItemInfo = { id: "musket", name: "Musket", elementType: "Weapon", auroraId: "ID_MUSKET", categories: ["Weapons"], weight: 10,
+    weapon: { damage: "1d12", damageType: "piercing", range: "40/120", properties: ["Ammunition", "Loading", "Two-Handed"], mastery: "Slow" } };
+  const pistol: ItemInfo = { id: "pistol", name: "Pistol", elementType: "Weapon", auroraId: "ID_DMG_PISTOL", categories: ["Weapons"], weight: 3,
+    weapon: { damage: "1d10", damageType: "piercing", range: "30/90", properties: ["Loading"] } };
+  const hoopak: ItemInfo = { id: "hoopak", name: "Hoopak", elementType: "Weapon", auroraId: "ID_HOOPAK", categories: ["Weapons"], weight: 2,
+    weapon: { damage: "1d6", damageType: "piercing", range: "30/120", properties: ["Finesse", "Special", "Ammunition", "Two-Handed"], martial: true } };
+  const ammo: ItemInfo = { id: "ammo+1", name: "Ammunition, +1", elementType: "Magic Item", auroraId: "ID_AMMUNITION_1", categories: ["Ammunition", "Magic Weapons", "Weapons"],
+    magic: { rarity: "Uncommon", enhancement: 1 }, stackable: true };
+  const withThem = new Map(catalog).set("musket", musket).set("pistol", pistol).set("hoopak", hoopak).set("ammo+1", ammo);
+  const strong = facts({ STR: 18, DEX: 14 }, {}, proficient);
+
+  it("are ranged: one Ranged line with Dexterity, no melee or two-handed line", () => {
+    for (const id of ["musket", "pistol"]) {
+      expect(resolve(entry("f", id), withThem).weapon?.ranged).toBe(true);
+      const list = attackModes(inv(entry("f", id, { equipped: id === "musket" ? "Two-Handed" : "Main Hand" })), withThem, strong);
+      expect(list.map((m) => [m.mode, m.attack])).toEqual([["Ranged", "+5 vs AC"]]);
+    }
+    expect(attacks(inv(entry("m", "musket")), withThem, strong)[0]).toMatchObject({ range: "40/120", damage: "1d12+2 piercing" });
+  });
+
+  it("shoot magic ammunition too", () => {
+    expect(attackModes(inv(entry("p", "pistol"), entry("a", "ammo+1", { name: "Bullets +1" })), withThem, strong).map((m) => [m.name, m.attack])).toEqual([
+      ["Pistol", "+5 vs AC"], ["Pistol · Bullets +1", "+6 vs AC"],
+    ]);
+  });
+
+  it("leave the hoopak (a finesse melee weapon with a sling) and thrown weapons melee", () => {
+    expect(resolve(entry("h", "hoopak"), withThem).weapon?.ranged).toBeFalsy();
+    expect(resolve(entry("d", "dagger"), withThem).weapon?.ranged).toBeFalsy();
+    expect(attackModes(inv(entry("h", "hoopak"), entry("a", "ammo+1")), withThem, strong).map((m) => m.mode)).toEqual(["Two hands"]);
+  });
+});
+
 describe("magic ammunition", () => {
   const proficient = ["ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS", "ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS"];
   // as the server sends the Dungeon Master's Guide's: any ammunition, no base, no weapon of its own
@@ -207,7 +243,7 @@ describe("magic ammunition", () => {
       ["Longbow", "Ranged", "+6 vs AC", "1d8+3 piercing"],
       ["Longbow · Ammunition, +1", "Ranged", "+7 vs AC", "1d8+4 piercing"],
     ]);
-    expect(list[1]).toMatchObject({ entryId: "b", current: true, ammunition: { entryId: "a", enhancement: 1 } });
+    expect(list[1]).toMatchObject({ entryId: "b", itemName: "Longbow", current: true, ammunition: { entryId: "a", enhancement: 1 } });
   });
 
   it("stacks with the weapon's own +N", () => {

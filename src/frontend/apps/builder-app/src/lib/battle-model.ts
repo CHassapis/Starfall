@@ -32,6 +32,8 @@ export interface WeaponAttack {
   name: string;
   /** the inventory entry, for its magic item's powers */
   entryId?: string;
+  /** the item's own name, for its compendium entry, when `name` says more ("Longbow · Ammunition, +1") */
+  itemName?: string;
   /** how it is used ("Two hands", "Thrown"), when the weapon can be used more than one way */
   mode?: string;
   /** held this way now; an item weapon not equipped must be drawn first */
@@ -248,6 +250,7 @@ export function buildBattleModel(data: SheetData, resources?: CustomResource[] |
     if (!roll) return null;
     return {
       name: m.name,
+      itemName: m.itemName,
       entryId: m.entryId,
       mode: (byWeapon.get(m.entryId) ?? 0) > 1 || m.mode === "Thrown" || m.mode === "Off hand" ? m.mode : undefined,
       current: m.current,

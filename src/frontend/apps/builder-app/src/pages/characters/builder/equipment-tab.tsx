@@ -306,7 +306,7 @@ function AttackModes({ modes }: { modes: AttackMode[] }) {
           <span className="font-medium">{m.mode}{m.ammunition ? ` · ${m.ammunition.name}` : ""}</span>
           {m.action === "Bonus Action" ? " (bonus action)" : ""} {m.attack.replace(" vs AC", "")} · {m.damage}
           {m.mode === "Thrown" || m.mode === "Ranged" ? ` · ${u.range(m.range)}` : ""}
-          {m.notes.some((n) => /\+2/.test(n) && !/when it is/.test(n)) ? " ✦" : ""}
+          {!m.ammunition && m.notes.some((n) => /\+2/.test(n) && !/when it is/.test(n)) ? " ✦" : ""}
         </li>
       ))}
     </ul>

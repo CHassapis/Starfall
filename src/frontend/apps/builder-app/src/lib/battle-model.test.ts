@@ -81,6 +81,23 @@ describe("magic ammunition in the Battle Action Simulator", () => {
       ["Longbow", "Ranged", false, 3, 0],
       ["Longbow · Ammunition, +1", "Ranged", false, 4, 1],
     ]);
+    expect(bows.map((w) => w.itemName)).toEqual([undefined, "Longbow"]);
+    expect(model.opportunity?.name).toBe("Unarmed Strike");
+  });
+
+  it("firearms are ranged lines and never the opportunity attack, however strong the character", () => {
+    const musket: ItemInfo = { id: "musket", name: "Musket", elementType: "Weapon", auroraId: "ID_MUSKET", categories: ["Weapons"], weight: 10,
+      weapon: { damage: "1d12", damageType: "piercing", range: "40/120", properties: ["Ammunition", "Loading", "Two-Handed"] } };
+    const pistol: ItemInfo = { id: "pistol", name: "Pistol", elementType: "Weapon", auroraId: "ID_DMG_PISTOL", categories: ["Weapons"], weight: 3,
+      weapon: { damage: "1d10", damageType: "piercing", range: "30/90", properties: ["Loading"] } };
+    const guns = new Map([[musket.id, musket], [pistol.id, pistol]]);
+    const strong: CharacterFacts = { ...facts, mod: (a) => ({ STR: 5, DEX: 1 })[a as "STR" | "DEX"] ?? 0, has: new Set(["ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS"]) };
+    const inv: Inventory = { items: [{ id: "m", elementId: "musket", quantity: 1, equipped: "Two-Handed" }, { id: "p", elementId: "pistol", quantity: 1 }], coins: {} };
+    const model = buildBattleModel({ ...sheet({ items: [], coins: {} }), attackModes: attackModes(inv, guns, strong) });
+    expect(model.weapons.map((w) => [w.name, w.mode, w.melee, w.bonus])).toEqual([
+      ["Musket", undefined, false, 4],
+      ["Pistol", undefined, false, 4],
+    ]);
     expect(model.opportunity?.name).toBe("Unarmed Strike");
   });
 });
