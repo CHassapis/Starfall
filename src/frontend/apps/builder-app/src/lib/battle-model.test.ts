@@ -102,6 +102,16 @@ describe("magic ammunition in the Battle Action Simulator", () => {
   });
 });
 
+describe("spells with no class spellcasting", () => {
+  it("add what items give every caster's spells (Wand of the War Mage +2) to a feat's spell", () => {
+    const spell = { name: "Ray of Sickness", level: 1, school: "Necromancy", time: "1 action", range: "60 feet", duration: "Instantaneous", components: "V, S",
+      concentration: false, ritual: false, description: "", origin: "Fey Touched (Intelligence)", source: "", ability: "Intelligence" };
+    const base = { ...sheet({ items: [], coins: {} }), spellcasting: [], cardSpells: [spell] } as SheetData;
+    expect(buildBattleModel(base).spells[0]).toMatchObject({ attackBonus: 6, saveDc: 14 });
+    expect(buildBattleModel({ ...base, spellBonus: { attack: 2, dc: 2 } }).spells[0]).toMatchObject({ attackBonus: 8, saveDc: 16 });
+  });
+});
+
 describe("the player's own resources", () => {
   // a made-up level 7 character: Paladin 5, Wizard 2, Charisma +2
   const data = { ...sheet({ ...inventory, items: [] }), level: 7, classLevels: [{ name: "Paladin", level: 5 }, { name: "Wizard", level: 2 }], abilities: [{ abbreviation: "CHA", calculatedModifier: 2 }], features: [{ title: "Lucky", usage: "3/Long Rest", text: "" }] } as SheetData;

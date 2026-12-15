@@ -158,9 +158,12 @@ function castingFor(data: SheetData, spell: SheetSpell): { attackBonus: number; 
     return { attackBonus: pick.attackBonus, saveDc: pick.saveDc, modifier: m, castingName: pick.name };
   }
   const ability = ABILITIES.find((a) => spell.ability === a) ?? ABILITIES.find((a) => spell.origin.startsWith(a) || spell.origin.includes(`(${a})`));
+  // a spell cast with no class spellcasting (a feat's, a species'): proficiency, the ability and what items add to
+  // every caster's spells (Wand of the War Mage, Robe of the Archmagi)
+  const item = data.spellBonus ?? { attack: 0, dc: 0 };
   if (ability) {
     const m = mod(ABBREVIATION[ability]);
-    return { attackBonus: data.proficiencyBonus + m, saveDc: 8 + data.proficiencyBonus + m, modifier: m, castingName: ability };
+    return { attackBonus: data.proficiencyBonus + m + item.attack, saveDc: 8 + data.proficiencyBonus + m + item.dc, modifier: m, castingName: ability };
   }
   const first = data.spellcasting[0];
   if (first) {
@@ -168,7 +171,7 @@ function castingFor(data: SheetData, spell: SheetSpell): { attackBonus: number; 
     return { attackBonus: first.attackBonus, saveDc: first.saveDc, modifier: m, castingName: first.name };
   }
   const best = Math.max(mod("INT"), mod("WIS"), mod("CHA"));
-  return { attackBonus: data.proficiencyBonus + best, saveDc: 8 + data.proficiencyBonus + best, modifier: best, castingName: "" };
+  return { attackBonus: data.proficiencyBonus + best + item.attack, saveDc: 8 + data.proficiencyBonus + best + item.dc, modifier: best, castingName: "" };
 }
 
 /** The standard actions every creature has, in the character's edition's words. */

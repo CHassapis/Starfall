@@ -211,15 +211,24 @@ const namedBases = new WeakMap<Catalog, Map<string, ItemInfo | undefined>>();
 
 /**
  * The plain weapon or armor a magic item names outright ("Dagger", "Plate"), as the server's base candidates match it;
- * the 2024 book's when both books have it (the same figures, and its mastery). None for a rule over categories (ID_…).
+ * the 2024 book's when both books have it (the same figures, and its mastery). A magic shield's rule names Aurora's
+ * shield group (ID_INTERNAL_ARMOR_GROUP_SHIELD), which holds one shield: that Shield. None for any other rule over
+ * categories (ID_…: "Weapon, +1", "Armor of Resistance"), where the player picks one.
  */
 export function namedBase(item: ItemInfo | undefined, catalog: Catalog): ItemInfo | undefined {
   const rule = item?.base?.rule?.trim();
-  if (!item?.base || !rule || rule.includes("ID_")) return undefined;
+  const shieldGroup = item?.base?.kind === "Armor" && rule === "ID_INTERNAL_ARMOR_GROUP_SHIELD";
+  if (!item?.base || !rule || (rule.includes("ID_") && !shieldGroup)) return undefined;
   const key = `${item.base.kind}:${rule.toLowerCase()}`;
   let cache = namedBases.get(catalog);
   if (!cache) namedBases.set(catalog, (cache = new Map()));
   if (cache.has(key)) return cache.get(key);
+  if (shieldGroup) {
+    const shields = [...catalog.values()].filter((i) => !i.magic && i.armor?.kind === "Shield" && i.name.trim().toLowerCase() === "shield");
+    const shield = shields.find((i) => i.source === "Player’s Handbook (2024)") ?? shields[0];
+    cache.set(key, shield);
+    return shield;
+  }
   const name = rule.toLowerCase();
   const found = [...catalog.values()].filter((i) => {
     if (i.magic || (item.base!.kind === "Weapon" ? !i.weapon : !i.armor)) return false;
@@ -334,11 +343,12 @@ export function equipSlots(r: Resolved): string[] {
 }
 
 /**
- * Whether an item is active: equipped, and attuned when it needs attunement (Aurora applies an item's rules only
- * then). Items that need attunement but have no place to be worn are active when attuned.
+ * Whether an item is active: equipped (worn or held), and attuned when it needs attunement (Aurora applies an item's
+ * rules only then): an attuned cloak in the pack does nothing. Only an item with no place to be worn at all (no
+ * equip slot) is active once attuned; every magic item has one ("Worn"), so in practice attuned items are equipped.
  */
 export function isActive(r: Resolved): boolean {
-  if (r.requiresAttunement) return !!r.entry.attuned;
+  if (r.requiresAttunement) return !!r.entry.attuned && (!!r.entry.equipped || equipSlots(r).length === 0);
   return !!r.entry.equipped;
 }
 
@@ -514,11 +524,9 @@ const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 /** Fighting styles that change an attack by how the weapon is held (Aurora gives these no numbers to add). */
 const STYLES = {
-  // 2014 Dueling has a rule (melee:damage +2 while one weapon is held), which the server applies to the grip in use
-  dueling2014: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_DUELING"],
+  // Dueling's +2 is added here for both: the 2024 feat has no rule of its own, and the 2014 fighting style's rule
+  // (melee:damage +2) is commented out in Aurora's content (class-fighter.xml), so the server never adds it
   dueling: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_DUELING", "ID_WOTC_PHB24_FEAT_DUELING"],
-  // 2024 Dueling is a feat with no rule of its own: its +2 is added here
-  dueling2024: ["ID_WOTC_PHB24_FEAT_DUELING"],
   greatWeapon2014: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_GREAT_WEAPON_FIGHTING"],
   greatWeapon2024: ["ID_WOTC_PHB24_FEAT_GREAT_WEAPON_FIGHTING"],
   thrown: ["ID_WOTC_TCOE_CLASS_FEATURE_FIGHTING_STYLE_THROWN_WEAPON_FIGHTING", "ID_WOTC_PHB24_FEAT_THROWN_WEAPON_FIGHTING"],
@@ -625,15 +633,19 @@ function weaponLine(r: Resolved, c: CharacterFacts, o: WeaponLineOptions, trace?
     c.has.has(`ID_PROFICIENCY_WEAPON_PROFICIENCY_${group}_WEAPONS`) ||
     c.has.has(`ID_PROFICIENCY_WEAPON_PROFICIENCY_${group}_${w.ranged ? "RANGED" : "MELEE"}_WEAPONS`);
   // the magic item's own +N, whether its weapon comes from a base (picked, or named outright: Ruby Rod of Asmodeus's
-  // Morningstar) or from the item itself; only ever the item's, so a base is never counted as well
-  const enhancement = r.item?.magic?.enhancement ?? 0;
+  // Morningstar) or from the item itself; only ever the item's, so a base is never counted as well. An item that
+  // needs attunement gives it only while attuned (a Defender not attuned is a plain longsword).
+  const attuned = !r.requiresAttunement || !!r.entry.attuned;
+  const enhancement = attuned ? (r.item?.magic?.enhancement ?? 0) : 0;
   const ammunition = o.ammunition?.enhancement ?? 0;
-  const kind = o.ranged ? "ranged" : "melee";
+  // the attack roll's bonuses go by the weapon (Archery's ranged:attack is for ranged weapons, not a thrown dagger);
+  // the damage's by the attack (a thrown weapon takes ranged:damage)
+  const kinds = { attack: w.ranged ? "ranged" : "melee", damage: o.ranged ? "ranged" : "melee" } as const;
   const weaponName = (r.base?.name ?? r.item?.name ?? "").toLowerCase().trim().replace(/ /g, "-");
-  const statBonus = (what: "attack" | "damage") => (c.stat(`${kind}:${what}`) ?? 0) + (weaponName ? (c.stat(`${weaponName}:${what}`) ?? 0) : 0);
+  const statBonus = (what: "attack" | "damage") => (c.stat(`${kinds[what]}:${what}`) ?? 0) + (weaponName ? (c.stat(`${weaponName}:${what}`) ?? 0) : 0);
   const toHit = ability + (proficient ? c.proficiencyBonus : 0) + enhancement + ammunition + statBonus("attack");
   const damageBonus = (o.noAbilityDamage && ability > 0 ? 0 : ability) + enhancement + ammunition + statBonus("damage") + (o.extraDamage ?? 0);
-  if (trace) recordWeaponLine(trace, r, c, { ...o, dice }, { ability, proficient, enhancement, kind, weaponName, toHit, damageBonus });
+  if (trace) recordWeaponLine(trace, r, c, { ...o, dice }, { ability, proficient, enhancement, kinds, weaponName, toHit, damageBonus });
   return {
     entryId: r.entry.id,
     name: r.name,
@@ -653,7 +665,7 @@ function recordWeaponLine(
   r: Resolved,
   c: CharacterFacts,
   o: WeaponLineOptions,
-  f: { ability: number; proficient: boolean; enhancement: number; kind: string; weaponName: string; toHit: number; damageBonus: number },
+  f: { ability: number; proficient: boolean; enhancement: number; kinds: { attack: string; damage: string }; weaponName: string; toHit: number; damageBonus: number },
 ) {
   const w = r.weapon!;
   // Finesse and Martial Arts both let the better of Strength and Dexterity count
@@ -669,13 +681,15 @@ function recordWeaponLine(
     else if (why) b.note(`${why}: Strength and Dexterity are both ${sign(str)}.`);
   };
   const bonuses = (b: TraceBuilder, what: "attack" | "damage") => {
-    for (const statistic of [`${f.kind}:${what}`, ...(f.weaponName ? [`${f.weaponName}:${what}`] : [])]) {
+    for (const statistic of [`${f.kinds[what]}:${what}`, ...(f.weaponName ? [`${f.weaponName}:${what}`] : [])]) {
       const value = c.stat(statistic);
       if (value) b.add(value, c.statSource?.(statistic) ?? `Bonus (${statistic})`, calculated(statistic));
     }
   };
   const magic = (b: TraceBuilder) => {
     if (f.enhancement) b.add(f.enhancement, `${r.item?.name ?? r.name} (magic weapon)`, fromContent(r.item?.name ?? r.name, "Magic Item", r.item?.id));
+    else if (r.item?.magic?.enhancement && r.requiresAttunement && !r.entry.attuned)
+      b.exclude("condition-not-met", r.item.magic.enhancement, `${r.item.name} (magic weapon)`, "It needs attunement, and the character is not attuned to it.", fromContent(r.item.name, "Magic Item", r.item.id));
     const a = o.ammunition;
     if (a?.enhancement) b.add(a.enhancement, `${a.name} (magic ammunition)`, fromContent(a.name, "Magic Item", a.itemId));
   };
@@ -704,8 +718,8 @@ const reachOf = (r: Resolved) => ((r.weapon?.properties ?? []).includes("Reach")
 /**
  * Attack lines for the weapons as they are held now, equipped ones first (Aurora's sheet: versatile dice when
  * wielded two-handed; the damage always shows its modifier, "1d8+0"; an off-hand weapon its full one). A melee
- * weapon held in one hand as the only weapon gets 2024 Dueling's +2, as on the Equipment tab; 2014 Dueling's +2
- * is already in the server's melee:damage.
+ * weapon held in one hand as the only weapon gets Dueling's +2 (either edition; a shield is fine), as on the
+ * Equipment tab.
  */
 export function attacks(inventory: Inventory, catalog: Catalog, c: CharacterFacts, trace?: TraceRecorder): Attack[] {
   const entries = new Map(inventory.items.map((e) => [e.id, resolve(e, catalog)]));
@@ -716,8 +730,7 @@ export function attacks(inventory: Inventory, catalog: Catalog, c: CharacterFact
     const properties = w.properties ?? [];
     const oneHanded = r.entry.equipped === "Main Hand" || r.entry.equipped === "Off Hand";
     const duel =
-      !w.ranged && oneHanded && !properties.includes("Two-Handed") && otherHeldWeapons(resolved, r) === 0 &&
-      hasAny(c, STYLES.dueling2024) && !hasAny(c, STYLES.dueling2014);
+      !w.ranged && oneHanded && !properties.includes("Two-Handed") && otherHeldWeapons(resolved, r) === 0 && hasAny(c, STYLES.dueling);
     return weaponLine(r, c, {
       dice: r.entry.equipped === "Two-Handed" && w.versatile ? w.versatile : w.damage,
       martialArts: martialArtsDie(r, c, entries),
@@ -817,12 +830,6 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
   const thrownStyle = hasAny(c, STYLES.thrown);
   const twoWeapon = hasAny(c, STYLES.twoWeapon);
   const heldWeapons = (except: Resolved) => otherHeldWeapons(resolved, except);
-  // 2014 Dueling's +2 is already in melee:damage while its condition holds now (a weapon in the main hand, nothing
-  // but a shield in the other): take it out, so each way of holding gets it only when that way qualifies
-  const held = [...entries.values()].filter((x) => x.entry.equipped && !x.entry.stored);
-  const mainHand = held.find((x) => x.weapon && (x.entry.equipped === "Main Hand" || x.entry.equipped === "Two-Handed"));
-  const offHand = held.find((x) => x.entry.equipped === "Off Hand" && x.armor?.kind !== "Shield") ?? held.find((x) => x.entry.equipped === "Two-Handed");
-  const dueling2014Counted = hasAny(c, STYLES.dueling2014) && !!mainHand && !offHand ? 2 : 0;
 
   const seen = new Set<string>();
   const out: AttackMode[] = [];
@@ -860,7 +867,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
       push(
         "One hand",
         heldAs === "Main Hand" || heldAs === "Off Hand",
-        { dice: w.damage, ranged: false, range: reachOf(r), extraDamage: (duel ? 2 : 0) - dueling2014Counted },
+        { dice: w.damage, ranged: false, range: reachOf(r), extraDamage: duel ? 2 : 0 },
         dueling ? [alone ? "Dueling +2 damage (no other weapon held)" : "Dueling: +2 damage when it is the only weapon you hold"] : [],
       );
     }
@@ -868,7 +875,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
       push(
         "Two hands",
         heldAs === "Two-Handed",
-        { dice: p.includes("Versatile") && w.versatile ? w.versatile : w.damage, ranged: false, range: reachOf(r), extraDamage: -dueling2014Counted },
+        { dice: p.includes("Versatile") && w.versatile ? w.versatile : w.damage, ranged: false, range: reachOf(r) },
         greatWeapon ? [greatWeapon === "2024" ? "Great Weapon Fighting: damage dice of 1 or 2 count as 3" : "Great Weapon Fighting: reroll damage dice of 1 or 2 once"] : [],
         greatWeapon ? { greatWeapon } : {},
       );
@@ -881,7 +888,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
       push(
         "Off hand",
         false,
-        { dice: w.damage, ranged: false, range: reachOf(r), noAbilityDamage: !twoWeapon, extraDamage: -dueling2014Counted },
+        { dice: w.damage, ranged: false, range: reachOf(r), noAbilityDamage: !twoWeapon },
         [
           "After attacking with a different Light weapon",
           twoWeapon ? "Two-Weapon Fighting: keeps the ability modifier" : "No ability modifier to its damage unless it is negative",
