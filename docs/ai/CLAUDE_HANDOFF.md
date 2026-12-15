@@ -1,7 +1,7 @@
 # Claude handoff
 
-Updated 2026-12-15 (unarmed strike bonuses #40, encounter calculator in the top bar #41, Shield of the Cavalier and
-Jester's Mask #43; API + web live 858ea384, rollback images `rollback-f1f2af92`, backup `…-pre-item-bonus-appends.bak`). Keep under ~80 lines; replace stale lines.
+Updated 2026-12-15 (#40–#48: unarmed strike bonuses, calculator in the top bar, magic item audit; API + web live
+63a5ec42, rollback images `rollback-858ea384`, backup `…-pre-magic-items.bak`). Keep under ~80 lines; replace stale lines.
 
 ## Task (open): warnings and errors (`fix/warnings-and-errors`, `~/starfall-warnings`, from cf3eb56)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
