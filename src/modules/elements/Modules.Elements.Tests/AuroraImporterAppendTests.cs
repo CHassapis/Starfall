@@ -182,6 +182,29 @@ public class AuroraImporterAppendTests
     }
 
     [TestMethod]
+    public void CorrectRules_ReadsSpeedAsTheWalkingSpeed_AndFixesSingleRules()
+    {
+        var document = XDocument.Parse("""
+            <elements>
+              <element name="Slippers of Spider Climbing" type="Magic Item" id="ID_TEST_SLIPPERS"><rules><stat name="speed:climb" value="speed" bonus="base" /></rules></element>
+              <element name="Owlin" type="Race" id="ID_TEST_OWLIN"><rules><stat name="speed:fly" value="speed" bonus="base" /><stat name="speed" value="-10" bonus="armor" /></rules></element>
+              <element name="Watchful Helm" type="Magic Item" id="ID_WOTC_CM_MAGIC_ITEM_WATCHFUL_HELM"><rules><stat name="ac:armored:enhancement" value="1" bonus="enhancement" /></rules></element>
+              <element name="Hammer of Thunderbolts" type="Magic Item" id="ID_WOTC_DMG_MAGIC_ITEM_HAMMER_OF_THUNDERBOLTS"><rules><stat name="strength" value="4" /><stat name="strength:max:extra" value="10" bonus="base" /></rules></element>
+            </elements>
+            """);
+
+        Services.BuiltIn.BuiltInContent.CorrectRules([document]);
+
+        string Xml(string id) => document.Descendants("element").Single(e => (string?)e.Attribute("id") == id).Element("rules")!.ToString(SaveOptions.DisableFormatting);
+        Xml("ID_TEST_SLIPPERS").Should().Contain("value=\"innate speed\"");
+        Xml("ID_TEST_OWLIN").Should().Contain("name=\"speed:fly\" value=\"innate speed\"").And.Contain("name=\"speed\" value=\"-10\"");
+        Xml("ID_WOTC_CM_MAGIC_ITEM_WATCHFUL_HELM").Should().Be("<rules><stat name=\"ac:misc\" value=\"1\" /></rules>");
+        var hammer = Xml("ID_WOTC_DMG_MAGIC_ITEM_HAMMER_OF_THUNDERBOLTS");
+        hammer.Should().Contain("requirements=\"ID_WOTC_DMG_MAGIC_ITEM_GAUNTLETS_OF_OGRE_POWER,(ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_HILL_GIANT_STRENGTH||");
+        System.Text.RegularExpressions.Regex.Matches(hammer, "requirements=").Count.Should().Be(2);
+    }
+
+    [TestMethod]
     public void BuiltInFixes_CoverEveryTextOnlyBonus()
     {
         var fixes = Services.BuiltIn.BuiltInContent.FixesDocument().Descendants("append").ToDictionary(a => (string)a.Attribute("id")!);

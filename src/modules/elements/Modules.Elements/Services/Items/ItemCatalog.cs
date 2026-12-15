@@ -119,11 +119,13 @@ internal sealed class ItemCatalog : IItemCatalog
             return candidates.Where(i => matches(supportsByItem.GetValueOrDefault(i.Id, []), i.AuroraId)).ToList();
         }
 
-        // an item named outright: "Quarterstaff", "Plate" (the 2024 "Plate Armor")
+        // items named outright: "Quarterstaff", "Plate" (the 2024 "Plate Armor"), or a list of them
+        // ("Battleaxe||Greataxe||Halberd", "Leather||Studded Leather")
+        var names = rule.Rule.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return candidates
-            .Where(i => i.Name.Equals(rule.Rule, StringComparison.OrdinalIgnoreCase)
-                || i.Name.Equals($"{rule.Rule} Armor", StringComparison.OrdinalIgnoreCase)
-                || i.Name.StartsWith($"{rule.Rule} (", StringComparison.OrdinalIgnoreCase))
+            .Where(i => names.Any(name => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || i.Name.Equals($"{name} Armor", StringComparison.OrdinalIgnoreCase)
+                || i.Name.StartsWith($"{name} (", StringComparison.OrdinalIgnoreCase)))
             .ToList();
     }
 

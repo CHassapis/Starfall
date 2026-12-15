@@ -129,6 +129,54 @@ public static class BuiltInContent
         ("ID_LLOK_MAGIC_ITEM_IOUN_STONE_SELF_PRESERVATION", null, [("intelligence:save:misc", 1)]),
     ];
 
+    /// <summary>
+    /// Corrections to rules upstream writes in a way Starfall reads differently, applied to the loaded XML after the
+    /// appends (so an update re-creates exactly the elements they change):
+    /// <list type="bullet">
+    /// <item>A statistic whose value is "speed" means the walking speed ("a climbing speed equal to your walking
+    /// speed": Slippers of Spider Climbing, the Owlin's flight, Simic Hybrid, Revelation in Flesh). Starfall's walking
+    /// speed statistic is "innate speed", as the 2024 books write it, so the value is read as that.</item>
+    /// <item><see cref="RuleCorrections"/>: single rules of single items.</item>
+    /// </list>
+    /// </summary>
+    public static void CorrectRules(IEnumerable<XDocument> documents)
+    {
+        var byId = RuleCorrections.ToLookup(c => c.Id, StringComparer.Ordinal);
+        foreach (var element in documents.SelectMany(d => d.Descendants("element")))
+        {
+            foreach (var stat in element.Element("rules")?.Elements("stat") ?? [])
+            {
+                if (string.Equals(((string?)stat.Attribute("value"))?.Trim(), "speed", StringComparison.OrdinalIgnoreCase))
+                {
+                    stat.SetAttributeValue("value", "innate speed");
+                }
+            }
+            foreach (var correction in byId[(string?)element.Attribute("id") ?? string.Empty])
+            {
+                foreach (var stat in (element.Element("rules")?.Elements("stat") ?? []).Where(s => (string?)s.Attribute("name") == correction.Stat).ToList())
+                {
+                    foreach (var (attribute, value) in correction.Set)
+                    {
+                        stat.SetAttributeValue(attribute, value);
+                    }
+                }
+            }
+        }
+    }
+
+    private const string Dmg2014Belts = "ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_HILL_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_STONE_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_FROST_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_FIRE_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_CLOUD_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_STORM_GIANT_STRENGTH";
+
+    /// <summary>A rule of an item, by the item's id and the statistic's name, and the attributes to set on it (null removes one).</summary>
+    private static readonly (string Id, string Stat, (string Attribute, string? Value)[] Set)[] RuleCorrections =
+    [
+        // "While you wear this helm, you gain a +1 bonus to AC": any AC, not a magic armor's (which needs armor worn)
+        ("ID_WOTC_CM_MAGIC_ITEM_WATCHFUL_HELM", "ac:armored:enhancement", [("name", "ac:misc"), ("bonus", null)]),
+        // the 2014 Hammer of Thunderbolts: Strength +4 (to at most 30) only with a giant strength belt and gauntlets of
+        // ogre power on, which its attunement needs; upstream gives it always (the 2024 hammer names the items)
+        ("ID_WOTC_DMG_MAGIC_ITEM_HAMMER_OF_THUNDERBOLTS", "strength", [("requirements", $"ID_WOTC_DMG_MAGIC_ITEM_GAUNTLETS_OF_OGRE_POWER,({Dmg2014Belts})")]),
+        ("ID_WOTC_DMG_MAGIC_ITEM_HAMMER_OF_THUNDERBOLTS", "strength:max:extra", [("requirements", $"ID_WOTC_DMG_MAGIC_ITEM_GAUNTLETS_OF_OGRE_POWER,({Dmg2014Belts})")]),
+    ];
+
     private static XElement Stat(string name, int value, string? bonus = null) =>
         new("stat", new XAttribute("name", name), new XAttribute("value", value), bonus is null ? null : new XAttribute("bonus", bonus));
 
