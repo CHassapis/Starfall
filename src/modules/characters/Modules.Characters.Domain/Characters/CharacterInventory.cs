@@ -140,13 +140,13 @@ public static partial class CustomItemBonuses
     }
 
     /// <summary>
-    /// Whether the entry's bonuses count now: a homebrew item (no element), not stored away, attuned when it needs
-    /// attunement and otherwise equipped. The same rule as an item element's rules (the inventory endpoint registers
-    /// those while they are active), so a homebrew item behaves like one from the books.
+    /// Whether the entry's bonuses count now: a homebrew item (no element), not stored away, equipped, and attuned too
+    /// when it needs attunement. The same rule as an item element's rules (AttachedRegistrations.ShouldRegister), so a
+    /// homebrew item behaves like one from the books.
     /// </summary>
     public static bool Apply(InventoryItem entry) =>
         entry is { ElementId: null, Stored: false, Custom: { Bonuses.Count: > 0 } custom }
-        && (custom.Attunement ? entry.Attuned : entry.Equipped is not null);
+        && entry.Equipped is not null && (!custom.Attunement || entry.Attuned);
 
     /// <summary>The bonuses that count now, each with the name of the item it comes from.</summary>
     public static IEnumerable<(string Source, string Stat, int Value)> Active(CharacterInventory inventory) =>

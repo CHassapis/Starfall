@@ -103,6 +103,35 @@ public sealed class CalculationTraceTests
     });
 
     [TestMethod]
+    public void TwoOfTheSameMagicItem_DoNotStack_DifferentItemsDo()
+    {
+        var (character, registrations) = Build();
+        void Item(string name, params (string Statistic, string Value)[] rules)
+        {
+            Thread.Sleep(2);
+            var registration = Registration.Create(character.Id, new ElementId(Guid.NewGuid()), name, "Magic Item");
+            foreach (var (statistic, value) in rules)
+            {
+                registration.CreateStatisticRule(new ElementComponentId(Guid.NewGuid()), statistic, value);
+            }
+            registrations.Add(registration);
+        }
+        Item("Ring of Protection", ("ac:misc", "1"), ("wisdom-saving-throw:misc", "1"));
+        Item("Ring of Protection", ("ac:misc", "1"), ("wisdom-saving-throw:misc", "1"));
+        Item("Wand of the War Mage, +1", ("spellcasting:attack", "1"));
+        Item("Wand of the War Mage, +2", ("spellcasting:attack", "2"));
+        Item("Rod of the Pact Keeper, +1", ("spellcasting:attack", "1"));
+
+        var statistics = Calculator().Calculate(character, registrations).Statistics;
+
+        // warding 2 (the higher of Ring and Amulet of Warding) + Cloak 1 + one Ring of Protection
+        statistics.GetValue("ac:misc").Should().Be(4);
+        statistics.GetValue("wisdom-saving-throw:misc").Should().Be(1);
+        // the +2 wand only, and the rod: a different item
+        statistics.GetValue("spellcasting:attack").Should().Be(3);
+    }
+
+    [TestMethod]
     public void ATracedCalculation_GivesTheSameFiguresAsAnUntracedOne()
     {
         var (character, registrations) = Build();
@@ -189,7 +218,8 @@ public sealed class CalculationTraceTests
         proficiency.Excluded.Should().ContainSingle().Which.Should().Match<TraceExclusion>(e => e.Reason == TraceExclusionReason.Stacking && e.Value == 2);
 
         var misc = builder.Build("statistic:ac:misc").Trace!;
-        misc.Steps.Select(s => (s.Label, s.Value)).Should().Equal(("Cloak", 1m), ("Amulet of Warding", 2m));
+        // the Cloak is a carried item's own rule, in a stacking group of its own (the item), so the order may vary
+        misc.Steps.Select(s => (s.Label, s.Value)).Should().BeEquivalentTo([("Cloak", 1m), ("Amulet of Warding", 2m)]);
         misc.Excluded.Should().ContainSingle().Which.Should().Match<TraceExclusion>(e => e.Reason == TraceExclusionReason.Stacking && e.Value == 1 && e.Label == "Ring of Warding");
 
         // a skill proficiency from two places counts once

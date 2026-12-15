@@ -78,7 +78,7 @@ public class CustomItemBonusesTests
         var harkon = Homebrew("Harkon's Bite", attunement: true, ("strength-saving-throw:misc", 1));
         CustomItemBonuses.Apply(harkon).Should().BeFalse("it needs attunement");
         CustomItemBonuses.Apply(harkon with { Attuned = true }).Should().BeTrue();
-        CustomItemBonuses.Apply(harkon with { Attuned = true, Equipped = null }).Should().BeTrue("attuned, like an item element's rules");
+        CustomItemBonuses.Apply(harkon with { Attuned = true, Equipped = null }).Should().BeFalse("attuned but not worn, like an item element's rules");
         CustomItemBonuses.Apply(harkon with { Attuned = true, Stored = true }).Should().BeFalse();
 
         CustomItemBonuses.Apply(Homebrew()).Should().BeFalse("no bonuses");

@@ -37,7 +37,7 @@ export function CustomBonusesEditor({ value, onChange, attunement }: { value: Cu
   return (
     <div className="space-y-2 text-sm" aria-label="Bonuses">
       <p className="text-xs text-muted-foreground">
-        What it adds to the sheet {attunement ? "while attuned" : "while equipped or worn"}, the same way an item from the books does. Ability checks without a skill (a plain Strength check) are not on the sheet: "all ability checks" covers every skill and initiative.
+        What it adds to the sheet {attunement ? "while worn and attuned" : "while equipped or worn"}, the same way an item from the books does. Ability checks without a skill (a plain Strength check) are not on the sheet: "all ability checks" covers every skill and initiative.
       </p>
       {bonuses.length > 0 && (
         <ul className="space-y-1">

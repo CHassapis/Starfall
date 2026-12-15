@@ -149,5 +149,5 @@ const order = (list: CustomItemBonus[]) => [...list].sort((a, b) => (rank.get(a.
 
 /** When an entry's bonuses count, in words for its card. */
 export function bonusesApplyWhen(attunement: boolean | undefined): string {
-  return attunement ? "while attuned" : "while equipped or worn";
+  return attunement ? "while worn and attuned" : "while equipped or worn";
 }

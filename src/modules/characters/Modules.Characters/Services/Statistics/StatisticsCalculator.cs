@@ -53,7 +53,7 @@ public class StatisticsCalculator
         }
 
         // split into direct value rules (numeric value) and reference rules (reference to another statistic by name)        
-        var valueRules = characterStatisticRules.Where(r => !r.HasReferenceValue() && !r.HasStackingBonus()).ToList();
+        var valueRules = characterStatisticRules.Where(r => !r.HasReferenceValue() && context.StackingOf(r) is null).ToList();
         var pendingGroups = GetPendingGroups([.. characterStatisticRules.Except(valueRules)]);
 
         // process all value rules that only set direct numeric values
@@ -282,7 +282,7 @@ public class StatisticsCalculator
         // process rules without stacking bonus first
         var pendingRules = new List<RegistrationStatisticRule>(group.Rules);
 
-        var rulesWithoutBonus = pendingRules.Where(r => !r.HasStackingBonus()).ToList();
+        var rulesWithoutBonus = pendingRules.Where(r => context.StackingOf(r) is null).ToList();
         var rulesWithBonus = pendingRules.Except(rulesWithoutBonus).ToList();
 
         // process rules without stacking bonus
@@ -312,7 +312,7 @@ public class StatisticsCalculator
         }
 
         // process rules with stacking bonus
-        var bonusGroups = rulesWithBonus.GroupBy(r => r.StackingBonus);
+        var bonusGroups = rulesWithBonus.GroupBy(r => context.StackingOf(r));
 
         foreach (var bonusGroup in bonusGroups)
         {
