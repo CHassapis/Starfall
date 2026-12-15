@@ -159,6 +159,44 @@ public class AuroraImporterAppendTests
             .Select(s => (s.Name, s.Value, s.StackingBonus)).Should().Equal(("ac:shield", "2", "enhancement"));
     }
 
+    [TestMethod]
+    public async Task AppendedSetters_FillWhatIsMissing_AndKeepWhatIsThere()
+    {
+        File.WriteAllText(Path.Combine(_root, "homebrew", "d-weapons.xml"), """
+            <elements>
+              <element name="Plain Mace" type="Magic Item" source="Test" id="ID_TEST_MACE"><setters><set name="type">Weapon</set></setters></element>
+              <element name="Already Plus Two" type="Magic Item" source="Test" id="ID_TEST_PLUS_TWO"><setters><set name="enhancement">2</set></setters></element>
+              <element name="No Setters" type="Magic Item" source="Test" id="ID_TEST_BARE" />
+              <append id="ID_TEST_MACE"><setters><set name="enhancement">1</set></setters></append>
+              <append id="ID_TEST_PLUS_TWO"><setters><set name="enhancement">5</set></setters></append>
+              <append id="ID_TEST_BARE"><setters><set name="enhancement">3</set></setters></append>
+            </elements>
+            """);
+
+        var elements = await ImportAsync();
+
+        string Xml(string id) => elements[id].GetRequiredComponent<AuroraSourceComponent>().RawXml;
+        Xml("ID_TEST_MACE").Should().Contain("<set name=\"enhancement\">1</set>").And.Contain("<set name=\"type\">Weapon</set>");
+        Xml("ID_TEST_PLUS_TWO").Should().Contain("<set name=\"enhancement\">2</set>").And.NotContain(">5<");
+        Xml("ID_TEST_BARE").Should().Contain("<set name=\"enhancement\">3</set>");
+    }
+
+    [TestMethod]
+    public void BuiltInFixes_CoverEveryTextOnlyBonus()
+    {
+        var fixes = Services.BuiltIn.BuiltInContent.FixesDocument().Descendants("append").ToDictionary(a => (string)a.Attribute("id")!);
+
+        string? Enhancement(string id) => (string?)fixes[id].Element("setters")?.Elements("set").Single(s => (string?)s.Attribute("name") == "enhancement");
+        Enhancement("ID_WOTC_DMG24_MAGIC_ITEM_MACE_OF_SMITING").Should().Be("1");
+        Enhancement("ID_WOTC_CM_MAGIC_ITEM_STAFF_OF_FATE").Should().Be("3");
+        BuiltInContentFixes()["ID_WOTC_AUD_MAGIC_ITEM_EYES_OF_DECEIT"].Should().Equal(("deception:misc", "5", null));
+        BuiltInContentFixes()["ID_WOTC_AUD_MAGIC_ITEM_RING_OF_CANDOR"].Should().Equal(("insight:misc", "5", null));
+        BuiltInContentFixes()["ID_WOTC_CM_MAGIC_ITEM_RADIANCE"].Should().Equal(("spellcasting:attack", "1", null));
+        BuiltInContentFixes()["ID_LLOK_MAGIC_ITEM_IOUN_STONE_SUPREME_INTELLECT"].Select(s => s.Name).Should()
+            .BeEquivalentTo("arcana:misc", "history:misc", "investigation:misc", "nature:misc", "religion:misc");
+        BuiltInContentFixes()["ID_LLOK_MAGIC_ITEM_IOUN_STONE_SELF_PRESERVATION"].Should().Equal(("intelligence:save:misc", "1", null));
+    }
+
     private static Dictionary<string, List<(string Name, string Value, string? Bonus)>> BuiltInContentFixes() =>
         Services.BuiltIn.BuiltInContent.FixesDocument().Descendants("append")
             .Where(a => a.Element("rules") is not null)

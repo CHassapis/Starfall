@@ -40,6 +40,21 @@ public class EquippedConditionTests
     }
 
     [TestMethod]
+    public void AMagicShieldIsAShieldThroughItsBase()
+    {
+        // Shield of the Cavalier, Shield (+2): magic items with no armor of their own, made from the Shield the player picks
+        var cavalier = Item("Shield of the Cavalier") with { ElementType = "Magic Item" };
+        var catalog = new ItemCatalogSnapshot(1, [Shield, cavalier]);
+        Func<string, bool> Holding(Guid? baseId) =>
+            EquippedState.From(new CharacterInventory { Items = [new InventoryItem { Id = "s", ElementId = cavalier.Id, BaseElementId = baseId, Equipped = "Off Hand" }] }, catalog).Holds;
+
+        const string condition = "[equipped:armor:none],[equipped:shield:none]";
+        Holds(condition, Holding(Shield.Id)).Should().BeFalse();
+        // before a base is picked it is not known to be a shield, so the inventory save that picks one has to reprocess
+        Holds(condition, Holding(null)).Should().BeTrue();
+    }
+
+    [TestMethod]
     public void FastMovementIsLostInHeavyArmorOnly()
     {
         const string condition = "![equipped:armor:heavy]";
