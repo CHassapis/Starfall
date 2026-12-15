@@ -1,6 +1,7 @@
 # Claude handoff
 
-Updated 2026-12-15 (unarmed strike bonuses #40, encounter calculator in the top bar #41; web live f1f2af92). Keep under ~80 lines; replace stale lines.
+Updated 2026-12-15 (unarmed strike bonuses #40, encounter calculator in the top bar #41, Shield of the Cavalier and
+Jester's Mask #43; API + web live 858ea384, rollback images `rollback-f1f2af92`, backup `…-pre-item-bonus-appends.bak`). Keep under ~80 lines; replace stale lines.
 
 ## Task (open): warnings and errors (`fix/warnings-and-errors`, `~/starfall-warnings`, from cf3eb56)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
@@ -35,10 +36,11 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - `--skip-content` install + manual `./admin.sh import` needs `/api/elements/initialize` first (the Content page /
   content update does it). Homebrew Mystic Arcanum/third-casters: not built.
 - Character files exported before #18 can't move between servers; export again (#18 is live since 2026-10-20).
-- Item bonuses written only in an item's text are not applied (except unarmed strikes, #40): Shield of the Cavalier
-  (+2 AC), Jester's Mask (+3 Charisma spell attack/DC), weapons with no `enhancement` (Mace of Smiting 2024, Staff of
-  Fate, Hammer of Runic Focus, Baba Yaga's Mortar and Pestle, Korolnor Scepter, Warrior's Passkey, Infiltrator's Key).
-  No live character carried one on 2026-12-15; situational bonuses (vs ranged, 1 minute, cards) stay text by design.
+- Item bonuses written only in an item's text are not applied for weapons with no `enhancement` (Mace of Smiting
+  2024, Staff of Fate, Hammer of Runic Focus, Baba Yaga's Mortar and Pestle, Korolnor Scepter, Warrior's Passkey,
+  Infiltrator's Key); no live character carried one on 2026-12-15. Unarmed strikes (#40, web), Shield of the Cavalier
+  and Jester's Mask (#43, appends in `BuiltInContent.FixesDocument`, live 858ea384) are fixed. Situational bonuses
+  (vs ranged, 1 minute, cards) stay text by design. 2024 Dazzling Footwork AC still applies while holding a shield.
 - The printed and interactive sheets still have no Unarmed Strike row (Battle view only).
 
 ## Coordination (shared files touched)
