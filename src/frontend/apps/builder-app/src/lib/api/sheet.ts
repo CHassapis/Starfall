@@ -4,6 +4,7 @@ import type { BuilderChoice } from "@/lib/api/builder";
 import { useItemCatalog } from "@/lib/api/items";
 import { unarmedBonus, type UnarmedBonus } from "@/lib/rules/unarmed";
 import { useSpellIndex, type SpellFigures } from "@/lib/api/magic";
+import { describeBonuses } from "@/lib/rules/custom-bonuses";
 import { generatedNameOf, isActive, isCarried, resolve, type AttackMode, type Inventory, type Resolved } from "@/lib/rules/items";
 import { spellMechanicsOf, type SpellMechanics } from "@/lib/rules/battle";
 import { itemSpells, type ItemSpellRef } from "@/lib/rules/item-spells";
@@ -245,7 +246,8 @@ function sheetItems(inventory: Inventory, catalog: Parameters<typeof resolve>[1]
       quantity: r.entry.quantity,
       consumable: CONSUMABLE.test(`${r.categories.join(" ")} ${r.item?.name ?? ""}`) && !r.weapon && !r.armor,
       weaponDamageType: r.weapon?.damageType ?? null,
-      bonuses: r.item?.effects ?? [],
+      // a homebrew item's own bonuses (custom.bonuses), which the server applies like an item's rules
+      bonuses: r.entry.elementId ? (r.item?.effects ?? []) : describeBonuses(r.entry.custom?.bonuses),
       html: r.entry.custom?.description ?? texts.get(r.item?.id ?? "")?.description ?? "",
     }));
 }
