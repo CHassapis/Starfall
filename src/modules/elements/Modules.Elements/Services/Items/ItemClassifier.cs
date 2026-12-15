@@ -192,7 +192,9 @@ public static partial class ItemClassifier
             return null;
         }
 
-        var category = supports.FirstOrDefault(s => s.StartsWith("ID_INTERNAL_WEAPON_CATEGORY_", StringComparison.Ordinal));
+        // firearms name their own category first ("FIREARM, MARTIAL_RANGED"): the simple/martial melee/ranged one decides
+        var category = supports.FirstOrDefault(s => s.StartsWith("ID_INTERNAL_WEAPON_CATEGORY_SIMPLE_", StringComparison.Ordinal) || s.StartsWith("ID_INTERNAL_WEAPON_CATEGORY_MARTIAL_", StringComparison.Ordinal))
+            ?? supports.FirstOrDefault(s => s.StartsWith("ID_INTERNAL_WEAPON_CATEGORY_", StringComparison.Ordinal));
         var properties = supports
             .Select(s => WeaponPropertyRegex().Match(s))
             .Where(m => m.Success)
@@ -201,6 +203,10 @@ public static partial class ItemClassifier
                 "TWOHANDED" => "Two-Handed",
                 var p => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(p.Replace('_', ' ').ToLowerInvariant()),
             })
+            // the Dungeon Master's Guide firearms' own properties: Ammunition, and Reload with its shots
+            .Concat(supports.Select(s => FirearmPropertyRegex().Match(s)).Where(m => m.Success)
+                .Select(m => m.Groups[2].Success ? $"Reload ({m.Groups[2].Value} shots)" : "Ammunition"))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var range = set("range");
         return new WeaponInfo(
@@ -391,8 +397,12 @@ public static partial class ItemClassifier
     [GeneratedRegex(@"^ID_INTERNAL_WEAPON_PROPERTY_([A-Z_]+)$")]
     private static partial Regex WeaponPropertyRegex();
 
-    [GeneratedRegex(@"^ID_(?!INTERNAL_)[A-Z0-9_]*_WEAPON_PROPERTY_([A-Z_]+)$")]
+    // a 2024 mastery (Vex, Sap…); a book's own weapon properties (the DMG firearms', the Hoopak's) are not masteries
+    [GeneratedRegex(@"^ID_(?!INTERNAL_)[A-Z0-9_]*_WEAPON_PROPERTY_(?!FIREARM_|SPECIAL_)([A-Z_]+)$")]
     private static partial Regex MasteryRegex();
+
+    [GeneratedRegex(@"^ID_[A-Z0-9_]*_WEAPON_PROPERTY_FIREARM_(AMMUNITION|RELOAD_(\d+)_SHOTS)$")]
+    private static partial Regex FirearmPropertyRegex();
 
     [GeneratedRegex(@"^ID_INTERNAL_DAMAGE_TYPE_([A-Z]+)$")]
     private static partial Regex DamageTypeRegex();
