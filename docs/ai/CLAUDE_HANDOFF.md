@@ -1,6 +1,6 @@
 # Claude handoff
 
-Updated 2026-12-08 (monk weapons #37, feature replacement #38). Keep under ~80 lines; replace stale lines.
+Updated 2026-12-15 (unarmed strike bonuses #40, encounter calculator in the top bar #41; web live f1f2af92). Keep under ~80 lines; replace stale lines.
 
 ## Task (open): warnings and errors (`fix/warnings-and-errors`, `~/starfall-warnings`, from cf3eb56)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
@@ -35,6 +35,11 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - `--skip-content` install + manual `./admin.sh import` needs `/api/elements/initialize` first (the Content page /
   content update does it). Homebrew Mystic Arcanum/third-casters: not built.
 - Character files exported before #18 can't move between servers; export again (#18 is live since 2026-10-20).
+- Item bonuses written only in an item's text are not applied (except unarmed strikes, #40): Shield of the Cavalier
+  (+2 AC), Jester's Mask (+3 Charisma spell attack/DC), weapons with no `enhancement` (Mace of Smiting 2024, Staff of
+  Fate, Hammer of Runic Focus, Baba Yaga's Mortar and Pestle, Korolnor Scepter, Warrior's Passkey, Infiltrator's Key).
+  No live character carried one on 2026-12-15; situational bonuses (vs ranged, 1 minute, cards) stay text by design.
+- The printed and interactive sheets still have no Unarmed Strike row (Battle view only).
 
 ## Coordination (shared files touched)
 - Encounter calculator (`feature/encounter-calculator-page`). **Request for Codex:** a link from the battle
@@ -45,6 +50,13 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   `public/art/encounters.webp` (the owner's picture; no grant on record, like the other bundled pictures); `main.tsx`
   route `encounters` (lazy). Nothing else of the battle simulator changed: it already shows a party its campaign's
   running fights, which is where the calculator's creatures go.
+  #41 (owner's choice: too prominent for a small tool): the home tile is removed again; `pages/layouts/default-layout.tsx`
+  has a calculator icon in the top bar (lg and up) and an "Encounter calculator" entry in the phone menu.
+- Unarmed strike bonuses (#40): new `lib/rules/unarmed.ts` (server statistics `unarmed:*` / `unarmed-strike:*`, else an
+  item's `enhancement`, else its text; each active item once); `lib/api/sheet.ts` `unarmedBonus`, `unarmedFightingDie`;
+  `lib/battle-model.ts` adds them to Unarmed Strike (notes name the sources) and `bonusStrikes`;
+  `pages/battle/battle-page.tsx` (Codex's) Bonus action tab: an "Unarmed strikes" panel for Martial Arts and Flurry
+  of Blows (2, or 3 with Heightened Focus).
 - Sheet Dueling (`fix/sheet-dueling-2024`): `lib/rules/items.ts` `attacks()` adds 2024 Dueling's +2 to the sheet's
   row of a one-handed melee weapon held alone (the Equipment tab's attack modes already did); `otherHeldWeapons` shared.
 - Monk weapons (#37): `lib/rules/items.ts` `weaponLine` takes the Martial Arts die and the
