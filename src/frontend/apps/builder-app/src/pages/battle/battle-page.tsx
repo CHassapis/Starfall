@@ -1199,7 +1199,7 @@ function Choices({ ctx, speed }: { ctx: Ctx; speed: number }) {
           </div>
           {model.weapons.some((w) => w.equipped === false) && (
             <details className="mt-2">
-              <summary className="cursor-pointer text-sm text-muted-foreground">Weapons in your pack ({new Set(model.weapons.filter((w) => w.equipped === false).map((w) => w.name)).size}): drawing one is your free object interaction</summary>
+              <summary className="cursor-pointer text-sm text-muted-foreground">Weapons in your pack ({new Set(model.weapons.filter((w) => w.equipped === false).map((w) => w.entryId ?? w.name)).size}): drawing one is your free object interaction</summary>
               <div className="mt-2 grid gap-2 md:grid-cols-2">
                 {[...model.weapons, ...model.offHand].filter((w) => w.equipped === false).map((w) => (
                   <WeaponCard key={`${w.name}|${w.mode ?? ""}`} ctx={ctx} weapon={w} slot="Attack" attacks={data.attacksPerAction} />
@@ -1386,7 +1386,7 @@ function WeaponCard({ ctx, weapon, slot, attacks }: { ctx: Ctx; weapon: WeaponAt
   const critAvg = avgOf(critical(weapon.roll)) + extraCrit;
   const expected = (hit - crit) * avg + crit * critAvg;
   const [lo, hi] = rollRange(weapon.roll);
-  const itemKey = weapon.kind === "item" ? lookup("items", weapon.name, ctx.model.edition) : null;
+  const itemKey = weapon.kind === "item" ? lookup("items", weapon.itemName ?? weapon.name, ctx.model.edition) : null;
   const field = SLOT_FIELD[slot];
   const spent = field ? ctx.turn[field] : false;
   return (

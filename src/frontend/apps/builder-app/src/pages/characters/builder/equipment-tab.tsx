@@ -307,14 +307,14 @@ function AttackModes({ modes }: { modes: AttackMode[] }) {
     <ul className="flex flex-wrap gap-1.5 text-xs" aria-label="Ways to attack with it">
       {sorted.map((m) => (
         <li
-          key={m.mode}
+          key={`${m.mode}|${m.name}`}
           title={m.notes.join(". ") || undefined}
           className={cn("rounded-full border px-2 py-0.5", m.current ? "border-primary/50 bg-primary/10 text-foreground" : "text-muted-foreground")}
         >
-          <span className="font-medium">{m.mode}</span>
+          <span className="font-medium">{m.mode}{m.ammunition ? ` · ${m.ammunition.name}` : ""}</span>
           {m.action === "Bonus Action" ? " (bonus action)" : ""} {m.attack.replace(" vs AC", "")} · {m.damage}
           {m.mode === "Thrown" || m.mode === "Ranged" ? ` · ${u.range(m.range)}` : ""}
-          {m.notes.some((n) => /\+2/.test(n) && !/when it is/.test(n)) ? " ✦" : ""}
+          {!m.ammunition && m.notes.some((n) => /\+2/.test(n) && !/when it is/.test(n)) ? " ✦" : ""}
         </li>
       ))}
     </ul>
