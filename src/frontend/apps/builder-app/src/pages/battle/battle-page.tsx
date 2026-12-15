@@ -1237,6 +1237,17 @@ function Choices({ ctx, speed }: { ctx: Ctx; speed: number }) {
             </div>
           </Panel>
         )}
+        {model.bonusStrikes.martialArts && (
+          <Panel title="Unarmed strikes" icon={<SwordIcon className="size-4 text-[var(--warning)]" />}>
+            <p className="mb-2 text-sm text-muted-foreground">
+              Martial Arts: after the Attack action, one Unarmed Strike as a bonus action
+              {model.bonusStrikes.flurry ? `. Flurry of Blows: ${model.bonusStrikes.flurry} Unarmed Strikes instead, for its cost (see the feature below)` : ""}. Same to hit and damage as your Unarmed Strike, item bonuses included.
+            </p>
+            <div className="grid gap-2 md:grid-cols-2">
+              <WeaponCard key="unarmed|bonus" ctx={ctx} weapon={model.unarmed} slot="Bonus Action" attacks={model.bonusStrikes.flurry || 1} />
+            </div>
+          </Panel>
+        )}
         <SlotSection ctx={ctx} features={bySlot("Bonus Action")} spells={spellsBy("Bonus Action")} empty="Nothing on the sheet uses a bonus action. Some spells and features may still give you one." />
         {itemUsesFor("Bonus Action")}
       </TabsContent>
@@ -1403,7 +1414,7 @@ function WeaponCard({ ctx, weapon, slot, attacks }: { ctx: Ctx; weapon: WeaponAt
       <RollNote roll={roll} />
       <p className="mt-1.5 text-sm text-muted-foreground">
         {weapon.roll.type}
-        {attacks > 1 ? ` · ${attacks} attacks: about ${(expected * attacks).toFixed(1)} damage per Attack action` : ""}
+        {attacks > 1 ? ` · ${attacks} attacks: about ${(expected * attacks).toFixed(1)} damage per ${slot === "Bonus Action" ? "Flurry of Blows" : "Attack action"}` : ""}
         {crit > 0.05 ? ` · critical ${percent(crit)}` : ""}
       </p>
       {on.map((p) => (

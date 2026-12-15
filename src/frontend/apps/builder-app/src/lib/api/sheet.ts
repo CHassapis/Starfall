@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import type { BuilderChoice } from "@/lib/api/builder";
 import { useItemCatalog } from "@/lib/api/items";
+import { unarmedBonus, type UnarmedBonus } from "@/lib/rules/unarmed";
 import { useSpellIndex, type SpellFigures } from "@/lib/api/magic";
 import { generatedNameOf, isActive, isCarried, resolve, type AttackMode, type Inventory, type Resolved } from "@/lib/rules/items";
 import { spellMechanicsOf, type SpellMechanics } from "@/lib/rules/battle";
@@ -138,6 +139,10 @@ export interface SheetData {
   items: SheetItem[];
   /** the barbarian's Rage damage bonus (Aurora's "barbarian rage:damage"), 0 without Rage */
   rageDamage: number;
+  /** what worn items and features add to Unarmed Strikes (lib/rules/unarmed) */
+  unarmedBonus?: UnarmedBonus;
+  /** the Unarmed Fighting style's damage die (6, or 8 with no weapon or shield in hand), when the character has it */
+  unarmedFightingDie?: number;
   equipment: SheetEquipment;
   itemCards: SheetItemCard[];
   spellPages: SheetSpellPage[];
@@ -649,6 +654,14 @@ export function useSheetData(characterId: string): {
         }),
       })),
       rageDamage: stat("barbarian-rage:damage") ?? 0,
+      unarmedBonus: unarmedBonus(
+        stats.data.statistics,
+        sheetItems(inventory.data, catalog.data.byId, itemTexts).map((i) => {
+          const r = resolve(inventory.data!.items.find((e) => e.id === i.entryId)!, catalog.data!.byId);
+          return { ...i, enhancement: r.item?.magic?.enhancement ?? null, weaponOrArmor: !!(r.weapon || r.armor) };
+        }),
+      ),
+      unarmedFightingDie: stat("unarmed-fighting:size") || undefined,
       spellPages,
       cardSpells,
       proficiencySummary: owned,
