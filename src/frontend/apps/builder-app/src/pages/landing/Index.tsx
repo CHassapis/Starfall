@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Link } from "react-router-dom";
 import { BookOpenIcon, ChevronRightIcon, SwordsIcon, UsersIcon } from "lucide-react";
 import { HourlyBackdrop } from "@/components/hourly-backdrop";
-import { BATTLE_BACKGROUND, ENCOUNTER_ART, HOMEBREW_TILE, LORE_BACKGROUND } from "@/lib/art";
+import { BATTLE_BACKGROUND, HOMEBREW_TILE, LORE_BACKGROUND } from "@/lib/art";
 import { CelestialDivider, OrnamentalCorner } from "@/components/ornaments";
 
 function LandingTile({
@@ -125,15 +125,6 @@ const tiles = [
     image: HOMEBREW_TILE,
     imagePosition: "object-top" as const,
   },
-  {
-    title: "Encounter Calculator",
-    description: "How hard a fight is, a monster's challenge rating and what the party's magic items add, straight into your campaign's encounters.",
-    url: "/encounters",
-    image: ENCOUNTER_ART,
-    fallbackImage: BATTLE_BACKGROUND,
-    // a wide strip: keep the creature's face and hands in view
-    imagePosition: "object-[50%_28%]" as const,
-  },
 ];
 
 const SUPPORT = [
@@ -174,9 +165,6 @@ export function LandingPage2() {
         <div className="h-44 lg:h-auto">
           <LandingTile {...tiles[3]} size="sm" />
         </div>
-      </div>
-      <div className="mt-4 h-44 sm:h-52 lg:h-56">
-        <LandingTile {...tiles[5]} />
       </div>
 
       <CelestialDivider className="my-2.5" />
