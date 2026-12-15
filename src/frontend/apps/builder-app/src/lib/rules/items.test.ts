@@ -486,6 +486,27 @@ describe("attacks", () => {
     expect(sword).toMatchObject({ name: "Longsword +1", attack: "+7 vs AC", damage: "1d8+4 slashing" });
   });
 
+  // Homebrew page items with a "Magic bonus", as the server catalogs them (HomebrewItemXml + ItemClassifier): a weapon
+  // made from a named base, a whole shield whose rules put its own +2 and its +N in ac:shield, armor made from a base
+  const homebrew = new Map(catalog);
+  homebrew.set("firstwound", { id: "firstwound", name: "The First Wound", elementType: "Magic Item", auroraId: "ID_HB_FIRST_WOUND", categories: ["Magic Weapons", "Weapons"],
+    magic: { rarity: "Artifact", attunement: true, enhancement: 3 }, base: { kind: "Weapon", rule: "Longsword" } });
+  homebrew.set("hbshield", { id: "hbshield", name: "Shield of Dawn", elementType: "Magic Item", auroraId: "ID_HB_SHIELD", categories: ["Magic Armor", "Armor"],
+    magic: { rarity: "Rare", enhancement: 2 }, armor: { kind: "Shield", armorClass: 2 }, hasRules: true });
+  homebrew.set("hbshirt", { id: "hbshirt", name: "Mail of Dusk", elementType: "Magic Item", auroraId: "ID_HB_SHIRT", categories: ["Magic Armor", "Armor"],
+    magic: { rarity: "Rare", enhancement: 1 }, base: { kind: "Armor", rule: "Chain Shirt" }, hasRules: true });
+
+  it("adds a homebrew weapon's magic bonus (The First Wound +3) to attack and damage", () => {
+    const [sword] = attacks(inv(entry("m", "firstwound", { equipped: "Main Hand" })), homebrew, facts({ STR: 16 }, {}, proficient));
+    expect(sword).toMatchObject({ attack: "+9 vs AC", damage: "1d8+6 slashing" });
+  });
+
+  it("counts a homebrew shield's and armor's magic bonus once (ac:shield 2 + 2, ac:armored:enhancement 1)", () => {
+    const ac = armorClass(inv(entry("a", "hbshirt", { equipped: "Armor" }), entry("s", "hbshield", { equipped: "Off Hand" })), homebrew, facts({ DEX: 12 }, { "ac:shield": 4, "ac:armored:enhancement": 1 }));
+    expect(ac.total).toBe(13 + 1 + 1 + 2 + 2);
+    expect(ac.parts.map((p) => [p.label, p.value])).toEqual([["Mail of Dusk", 13], ["Dexterity (max 2)", 1], ["Magic armor", 1], ["Shield of Dawn", 2], ["Magic shield", 2]]);
+  });
+
   it("lists equipped weapons first and leaves out stored ones", () => {
     const list = attacks(inv(entry("a", "dagger"), entry("b", "longsword", { equipped: "Main Hand" }), entry("c", "rapier", { stored: true })), catalog, facts({}));
     expect(list.map((a) => a.name)).toEqual(["Longsword", "Dagger"]);
