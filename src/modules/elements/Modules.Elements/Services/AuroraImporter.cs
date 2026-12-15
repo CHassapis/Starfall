@@ -620,7 +620,8 @@ internal sealed class AuroraImporter : IAuroraImporter
     /// "Artificer" on the skills it may choose and the spells on its list; a subclass adds a choice to a class feature
     /// (the Armorer's extra plan, the Thief's Cunning Strike option); a book puts its weapons under a proficiency group
     /// (the musket and pistol under martial ranged weapons). Supports and rules are merged into every copy of the
-    /// element, in file order, so the merged XML, which an update compares, is the same on every run.
+    /// element, in file order, so the merged XML, which an update compares, is the same on every run. A setter the
+    /// element lacks is added (Starlights' fixes give a magic weapon the +N its text states); one it has is kept.
     /// </summary>
     private static (int Applied, int Unmatched) ApplyAppends(List<(string File, XDocument Document)> documents)
     {
@@ -642,6 +643,7 @@ internal sealed class AuroraImporter : IAuroraImporter
 
             var supports = SupportsTokens((string?)append.Element("supports"));
             var appendedRules = append.Element("rules")?.Elements().ToList() ?? [];
+            var appendedSetters = append.Element("setters")?.Elements("set").ToList() ?? [];
             foreach (var target in targets)
             {
                 if (file.StartsWith(HomebrewPrefix, StringComparison.Ordinal))
@@ -660,6 +662,19 @@ internal sealed class AuroraImporter : IAuroraImporter
                     else
                     {
                         target.Add(new XElement("supports", string.Join(",", supports)));
+                    }
+                }
+
+                if (appendedSetters.Count > 0)
+                {
+                    var setters = target.Element("setters");
+                    if (setters is null)
+                    {
+                        target.Add(setters = new XElement("setters"));
+                    }
+                    foreach (var set in appendedSetters.Where(a => !setters.Elements("set").Any(x => string.Equals((string?)x.Attribute("name"), (string?)a.Attribute("name"), StringComparison.OrdinalIgnoreCase))))
+                    {
+                        setters.Add(new XElement(set));
                     }
                 }
 

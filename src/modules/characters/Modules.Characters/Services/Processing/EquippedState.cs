@@ -36,7 +36,8 @@ internal sealed class EquippedState
         {
             var info = item.ElementId is { } id ? catalog?.Find(id) : null;
             var baseInfo = item.BaseElementId is { } baseId ? catalog?.Find(baseId) : null;
-            var itemArmor = baseInfo?.Armor ?? info?.Armor;
+            // a whole magic shield or armor with no base picked (Spellguard Shield, Dragon Scale Mail): its base rule says what it is
+            var itemArmor = baseInfo?.Armor ?? info?.Armor ?? (baseInfo is null ? ArmorOfBaseRule(info?.Base, catalog) : null);
             var weapon = baseInfo?.Weapon ?? info?.Weapon;
             var name = (baseInfo ?? info)?.Name ?? item.Name ?? string.Empty;
             if (itemArmor?.Kind == "Shield")
@@ -64,6 +65,34 @@ internal sealed class EquippedState
             }
         }
         return new EquippedState(armor, armorName, shield, primary, secondary);
+    }
+
+    /// <summary>
+    /// The armor a magic item is made from when the player has not picked it: the Shield for the shield group, the
+    /// named armor ("Scale Mail"), or, for a group of armor kinds, armor of that kind (or of a kind not known yet).
+    /// </summary>
+    private static ArmorInfo? ArmorOfBaseRule(BaseItemInfo? baseRule, ItemCatalogSnapshot? catalog)
+    {
+        if (baseRule is not { Kind: "Armor" } || catalog is null)
+        {
+            return null;
+        }
+        if (baseRule.Rule.Trim() == "ID_INTERNAL_ARMOR_GROUP_SHIELD")
+        {
+            return catalog.Items.FirstOrDefault(i => i.Armor?.Kind == "Shield")?.Armor;
+        }
+        if (catalog.Items.FirstOrDefault(i => i.Armor is not null && string.Equals(i.Name, baseRule.Rule.Trim(), StringComparison.OrdinalIgnoreCase)) is { Armor: { } named })
+        {
+            return named;
+        }
+        var kinds = System.Text.RegularExpressions.Regex.Matches(baseRule.Rule, "ARMOR_GROUP_(LIGHT|MEDIUM|HEAVY)")
+            .Select(m => m.Groups[1].Value).Distinct().ToList();
+        return kinds.Count switch
+        {
+            0 => null,
+            1 => new ArmorInfo(kinds[0][..1] + kinds[0][1..].ToLowerInvariant(), 0, null, false, null),
+            _ => new ArmorInfo("Armor", 0, null, false, null),
+        };
     }
 
     /// <summary>Whether a term holds ("armor:none", "armor:heavy", "shield:any", "primary:versatile").</summary>

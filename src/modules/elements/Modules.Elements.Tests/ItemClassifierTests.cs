@@ -12,6 +12,32 @@ public class ItemClassifierTests
         ItemClassifier.Classify(Guid.NewGuid(), name, type, "ID_TEST", "Test", $"<element name=\"{name}\" type=\"{type}\">{body}</element>", names ?? (_ => null));
 
     [TestMethod]
+    public void Firearms_AreMartialRanged_WithTheirPropertiesAndMastery()
+    {
+        // the 2024 Musket: its own category first, then the martial ranged one; its mastery is Slow
+        var musket = Classify("Weapon", "Musket", """
+            <supports>ID_INTERNAL_WEAPON_CATEGORY_FIREARM, ID_INTERNAL_WEAPON_CATEGORY_MARTIAL_RANGED, ID_INTERNAL_DAMAGE_TYPE_PIERCING, ID_INTERNAL_WEAPON_PROPERTY_AMMUNITION, ID_INTERNAL_WEAPON_PROPERTY_LOADING, ID_INTERNAL_WEAPON_PROPERTY_TWOHANDED, ID_WOTC_PHB24_WEAPON_PROPERTY_SLOW</supports>
+            <setters><set name="category">Weapons</set><set name="damage" type="piercing">1d12</set><set name="range">40/120; Bullet</set></setters>
+            """).Weapon!;
+        (musket.Martial, musket.Ranged, musket.Mastery).Should().Be((true, true, "Slow"));
+        musket.Properties.Should().Equal("Ammunition", "Loading", "Two-Handed");
+
+        // the 2014 DMG Revolver: the book's own firearm properties, not masteries
+        var revolver = Classify("Weapon", "Revolver", """
+            <supports>ID_INTERNAL_WEAPON_CATEGORY_FIREARM, ID_INTERNAL_WEAPON_CATEGORY_MARTIAL_RANGED, ID_INTERNAL_DAMAGE_TYPE_PIERCING, ID_WOTC_DMG_WEAPON_PROPERTY_FIREARM_AMMUNITION, ID_WOTC_DMG_WEAPON_PROPERTY_FIREARM_RELOAD_6_SHOTS</supports>
+            <setters><set name="category">Weapons</set><set name="damage" type="piercing">2d8</set><set name="range">40/120</set></setters>
+            """).Weapon!;
+        (revolver.Martial, revolver.Ranged, revolver.Mastery).Should().Be((true, true, null));
+        revolver.Properties.Should().Equal("Ammunition", "Reload (6 shots)");
+
+        // Dragonlance's Hoopak: a special property, not a mastery
+        Classify("Weapon", "Hoopak", """
+            <supports>ID_INTERNAL_WEAPON_CATEGORY_MARTIAL_MELEE, ID_INTERNAL_DAMAGE_TYPE_PIERCING, ID_WOTC_DSDQ_WEAPON_PROPERTY_SPECIAL_HOOPAK</supports>
+            <setters><set name="damage" type="piercing">1d6</set></setters>
+            """).Weapon!.Mastery.Should().BeNull();
+    }
+
+    [TestMethod]
     public void Longsword_IsAWeaponWithItsFigures()
     {
         var item = Classify("Weapon", "Longsword", """
