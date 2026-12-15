@@ -246,8 +246,11 @@ public static partial class ItemClassifier
             effects.Add($"+{bonus} to attack and damage rolls");
         }
 
+        // a magic shield's own +2 (a homebrew shield writes it as the Player's Handbook's Shield does) is the shield, not
+        // what its magic adds
         var stats = rules
             .Where(r => r.Name.LocalName == "stat" && r.Attribute("requirements") is null && r.Attribute("equipped") is null)
+            .Where(r => magic is null || (string?)r.Attribute("bonus") != "shield")
             .Select(r => (Name: ((string?)r.Attribute("name") ?? string.Empty).ToLowerInvariant(), Value: (string?)r.Attribute("value") ?? string.Empty))
             .ToList();
         int? Numeric(string value) => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;

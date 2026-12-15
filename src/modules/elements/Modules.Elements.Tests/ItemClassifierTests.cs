@@ -93,6 +93,32 @@ public class ItemClassifierTests
     }
 
     [TestMethod]
+    public void WholeMagicShield_SaysOnlyWhatItsMagicAdds()
+    {
+        // a homebrew shield +1: its own +2 written as the Player's Handbook's Shield writes it, then its +1
+        var item = Classify("Magic Item", "Shield of Dawn", """
+            <setters><set name="category">Magic Armor</set><set name="type" addition="Shield">Armor</set><set name="rarity">Uncommon</set>
+            <set name="armor">Shield</set><set name="enhancement">1</set></setters>
+            <rules><stat name="ac:shield" value="2" bonus="shield" /><stat name="ac:shield" value="1" bonus="enhancement" /></rules>
+            """);
+
+        item.Armor!.Kind.Should().Be("Shield");
+        item.Magic!.Enhancement.Should().Be(1);
+        item.Effects.Should().Equal("+1 AC");
+    }
+
+    [TestMethod]
+    public void PlainShield_StillSaysItsTwo()
+    {
+        var item = Classify("Armor", "Shield", """
+            <setters><set name="category">Armor</set><set name="type">Shield</set><set name="armor">Shield</set><set name="armorClass">+2</set></setters>
+            <rules><stat name="ac:shield" value="2" bonus="shield" /></rules>
+            """);
+
+        item.Effects.Should().Equal("+2 AC");
+    }
+
+    [TestMethod]
     public void CloakOfProtection_SaysWhatItDoes()
     {
         var item = Classify("Magic Item", "Cloak of Protection", """
