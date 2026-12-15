@@ -4,12 +4,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { CustomBonusesEditor } from "@/components/custom-bonuses-editor";
 import { ItemPicker } from "@/components/item-picker";
 import { RichText } from "@/components/rich-text";
 import { unlockCampaign, useCampaignActions, type CampaignEntry, type EntryInput, type EntryKind, type PartyMember } from "@/lib/api/campaigns";
 import { shrinkImage } from "@/lib/image";
 import { creatureDetails, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
+import type { CustomItemBonus } from "@/lib/rules/custom-bonuses";
 import { COIN_KINDS, formatCoins, isEmpty, shareOut, type Coins } from "@/lib/rules/ledger";
 import { cn } from "@/lib/utils";
 import { CODEX_KINDS, KIND_NAMES, textareaClass, useCampaignRestricted, WHEREABOUTS } from "./campaign-shared";
@@ -66,6 +68,9 @@ export function DmNotes({ text }: { text?: string | null }) {
     </div>
   );
 }
+
+/** As the server reads a campaign item's attunement when giving it: anything but empty or "no". */
+const needsAttunement = (attunement: unknown) => typeof attunement === "string" && attunement.trim() !== "" && attunement.trim().toLowerCase() !== "no";
 
 const blank = (kind: EntryKind, sort: number, number?: number): EntryInput => ({
   kind,
@@ -306,6 +311,15 @@ export function EntryDialog({
                 <WeightInput pounds={form.data.weight as number | undefined} onPounds={(weight) => setData({ weight })} />
               </Field>
             </div>
+          )}
+          {k === "magicitem" && !form.data.elementId && (
+            <Field group label="Bonuses (optional)" hint="Go with the item when you give it: the sheet counts them while it is worn, or attuned when it needs attunement. Items given before keep theirs; the player sets those under the item's menu, Bonuses….">
+              <CustomBonusesEditor
+                value={form.data.bonuses as CustomItemBonus[] | null | undefined}
+                attunement={needsAttunement(form.data.attunement)}
+                onChange={(bonuses) => setData({ bonuses: bonuses.length ? bonuses : null })}
+              />
+            </Field>
           )}
           {k === "quest" && (
             <Field label="Status">

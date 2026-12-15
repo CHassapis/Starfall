@@ -9,6 +9,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useBaseCandidates, useItemCatalog } from "@/lib/api/items";
 import type { CustomItem, ItemInfo } from "@/lib/rules/items";
+import { cleanBonuses } from "@/lib/rules/custom-bonuses";
+import { CustomBonusesEditor } from "@/components/custom-bonuses-editor";
 import { ITEM_CATEGORIES, NO_FILTERS, RARITIES, categoryCounts, rarityOf, searchItems, type ItemFilters } from "@/lib/rules/picker";
 import { cn } from "@/lib/utils";
 
@@ -447,7 +449,8 @@ function CustomItemForm({ onAdd, onCancel }: { onAdd: (add: AddItem) => void; on
       className="space-y-3 p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) onAdd({ name: name.trim(), quantity: 1, custom });
+        const bonuses = cleanBonuses(custom.bonuses);
+        if (name.trim()) onAdd({ name: name.trim(), quantity: 1, custom: { ...custom, bonuses: bonuses.length ? bonuses : null } });
       }}
     >
       <button type="button" onClick={onCancel} className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -506,6 +509,10 @@ function CustomItemForm({ onAdd, onCancel }: { onAdd: (add: AddItem) => void; on
           className="w-full rounded-md border bg-background px-3 py-2 text-sm"
         />
       </label>
+      <div className="space-y-1">
+        <span className="text-sm text-muted-foreground">Bonuses (optional)</span>
+        <CustomBonusesEditor value={custom.bonuses} attunement={!!custom.attunement} onChange={(bonuses) => set({ bonuses })} />
+      </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={!name.trim()}>
           <PlusIcon /> Add to inventory
