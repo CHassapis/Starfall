@@ -21,6 +21,8 @@ export interface HomebrewItem {
   base?: string | null;
   /** a magic weapon's own damage dice ("1d6"), instead of its base weapon's */
   damage?: string | null;
+  /** a magic weapon's or armor's +N (1 to 3): to attack and damage rolls, or to AC; only with a base */
+  enhancement?: number | null;
   weight?: number | null;
   cost?: number | null;
   description: string;

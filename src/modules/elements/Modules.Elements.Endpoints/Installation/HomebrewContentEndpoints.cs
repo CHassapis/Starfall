@@ -77,6 +77,11 @@ public sealed record HomebrewItemModel
     public string? Damage { get; init; }
     public decimal? Weight { get; init; }
     public int? Cost { get; init; }
+    /// <summary>
+    /// A magic weapon's or armor's +N (0 to 3; none when null or 0), as Aurora's "Weapon, +1" writes it: on attack
+    /// and damage rolls for a weapon, on AC for armor or a shield. Only for a weapon or armor made from a base.
+    /// </summary>
+    public int? Enhancement { get; init; }
     /// <summary>What it does: plain text, paragraphs separated by blank lines.</summary>
     public string Description { get; init; } = string.Empty;
 }
@@ -96,7 +101,12 @@ internal static class HomebrewItemXml
             new XElement("set", new XAttribute("name", "rarity"), m.Rarity));
         if (kind == "Weapon" && !string.IsNullOrWhiteSpace(m.Base)) setters.Add(new XElement("set", new XAttribute("name", "weapon"), m.Base.Trim()));
         if (kind == "Weapon" && !string.IsNullOrWhiteSpace(m.Damage)) setters.Add(new XElement("set", new XAttribute("name", "damage"), m.Damage.Trim()));
-        if (kind == "Armor" && !string.IsNullOrWhiteSpace(m.Base)) setters.Add(new XElement("set", new XAttribute("name", "armor"), m.Base.Trim()));
+        // a shield is the armor kind "Shield" (a whole shield, as the Player's Handbook writes it), whatever its case
+        var shield = kind == "Armor" && string.Equals(m.Base?.Trim(), "Shield", StringComparison.OrdinalIgnoreCase);
+        if (kind == "Armor" && !string.IsNullOrWhiteSpace(m.Base)) setters.Add(new XElement("set", new XAttribute("name", "armor"), shield ? "Shield" : m.Base.Trim()));
+        // the +N of a magic weapon or armor made from a base ("Weapon, +1", "Armor, +1", "Shield (+2)")
+        var enhancement = kind is "Weapon" or "Armor" && !string.IsNullOrWhiteSpace(m.Base) && m.Enhancement is > 0 ? m.Enhancement.Value : 0;
+        if (enhancement > 0) setters.Add(new XElement("set", new XAttribute("name", "enhancement"), enhancement));
         if (m.Attunement)
         {
             var attunement = new XElement("set", new XAttribute("name", "attunement"), "true");
@@ -110,6 +120,16 @@ internal static class HomebrewItemXml
             setters.Add(new XElement("set", new XAttribute("name", "weight"), new XAttribute("lb", lb), $"{lb} lb."));
         }
         setters.Add(new XElement("set", new XAttribute("name", "cost"), new XAttribute("currency", "gp"), m.Cost ?? 0));
+        // armor's +N reaches AC through the rules, as the books' magic armor writes it. A whole shield also writes its
+        // own +2 as the Player's Handbook's Shield does: the sheet counts as magic what ac:shield holds above the
+        // shield's +2, so the +N is counted once.
+        XElement? rules = null;
+        if (enhancement > 0 && kind == "Armor")
+        {
+            rules = shield
+                ? new XElement("rules", Stat("ac:shield", 2, "shield"), Stat("ac:shield", enhancement, "enhancement"))
+                : new XElement("rules", Stat("ac:armored:enhancement", enhancement, "enhancement"));
+        }
         var paragraphs = m.Description.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return new XElement("element",
             new XAttribute("name", m.Name.Trim()),
@@ -117,8 +137,12 @@ internal static class HomebrewItemXml
             new XAttribute("source", string.IsNullOrWhiteSpace(m.Source) ? "Homebrew" : m.Source.Trim()),
             new XAttribute("id", id),
             new XElement("description", paragraphs.Length == 0 ? [new XElement("p", m.Name.Trim())] : paragraphs.Select(p => new XElement("p", p))),
-            setters);
+            setters,
+            rules);
     }
+
+    private static XElement Stat(string name, int value, string bonus) =>
+        new("stat", new XAttribute("name", name), new XAttribute("value", value), new XAttribute("bonus", bonus));
 
     public static HomebrewItemModel FromXml(XElement e)
     {
@@ -139,6 +163,7 @@ internal static class HomebrewItemXml
             Damage = Set("damage")?.Value.Trim(),
             Weight = decimal.TryParse((string?)Set("weight")?.Attribute("lb"), NumberStyles.Number, CultureInfo.InvariantCulture, out var w) ? w : null,
             Cost = int.TryParse(Set("cost")?.Value, out var cost) ? cost : null,
+            Enhancement = int.TryParse(Set("enhancement")?.Value, out var enhancement) ? enhancement : null,
             Description = string.Join("\n\n", e.Element("description")?.Elements("p").Select(p => p.Value.Trim()) ?? []),
         };
     }
@@ -177,10 +202,10 @@ public sealed class SaveHomebrewItemEndpoint : Endpoint<HomebrewItemModel, Homeb
     public override async Task HandleAsync(HomebrewItemModel req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length > 100 || req.Description.Length > 20_000 || (req.Source?.Length ?? 0) > 100
-            || !HomebrewContent.Rarities.Contains(req.Rarity) || req.Charges is < 0 or > 100 || req.Weight is < 0 or > 10_000 || req.Cost is < 0
+            || !HomebrewContent.Rarities.Contains(req.Rarity) || req.Charges is < 0 or > 100 || req.Weight is < 0 or > 10_000 || req.Cost is < 0 || req.Enhancement is < 0 or > 3
             || (!string.IsNullOrWhiteSpace(req.Damage) && !Regex.IsMatch(req.Damage.Trim(), @"^\d{1,2}d\d{1,3}$")))
         {
-            AddError("A homebrew item needs a name (100 characters at most), a rarity, and sensible numbers (damage like 1d6).");
+            AddError("A homebrew item needs a name (100 characters at most), a rarity, and sensible numbers (damage like 1d6, a magic bonus from +0 to +3).");
             await Send.ErrorsAsync(cancellation: ct);
             return;
         }

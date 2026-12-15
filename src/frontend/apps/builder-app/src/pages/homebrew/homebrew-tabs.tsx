@@ -75,6 +75,7 @@ export function HomebrewItems({ startNew }: { startNew?: boolean } = {}) {
                     <span className="text-xs text-muted-foreground">
                       {i.kind}
                       {i.base ? ` (${i.base})` : ""}
+                      {i.enhancement ? ` · +${i.enhancement}` : ""}
                       {i.damage ? ` · ${i.damage} damage` : ""}
                       {i.attunement ? ` · requires attunement${i.attunementBy ? ` ${i.attunementBy}` : ""}` : ""}
                       {i.charges ? ` · ${i.charges} charges` : ""}
@@ -166,6 +167,21 @@ function ItemDialog({ item, busy, onClose, onSave }: { item: HomebrewItem; busy:
           {f.kind === "Weapon" && (
             <Field label="Damage (optional)" hint="Only if it differs from the weapon it's made from, e.g. 1d6">
               <Input value={f.damage ?? ""} onChange={(e) => set({ damage: e.target.value.replace(/[^\dd]/gi, "").toLowerCase() || null })} maxLength={6} placeholder="as the weapon" />
+            </Field>
+          )}
+          {(f.kind === "Weapon" || f.kind === "Armor") && (
+            <Field
+              label="Magic bonus (+N to attack and damage, or to AC)"
+              hint={f.base?.trim() ? (f.kind === "Weapon" ? "Added to attack and damage rolls with it" : "Added to AC while it is worn or held") : `Needs the ${f.kind === "Weapon" ? "weapon" : "armor"} it is made from`}
+            >
+              <select className={select} value={f.enhancement ?? 0} onChange={(e) => set({ enhancement: Number(e.target.value) || null })}>
+                <option value={0}>None</option>
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    +{n}
+                  </option>
+                ))}
+              </select>
             </Field>
           )}
           <Field label="Attunement">
