@@ -3,7 +3,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { BookOpenIcon, CrownIcon, DatabaseIcon, DownloadIcon, FlaskConicalIcon, LibraryBigIcon, MenuIcon, ScrollTextIcon, SwordsIcon, UserIcon } from "lucide-react";
+import { BookOpenIcon, CalculatorIcon, CrownIcon, DatabaseIcon, DownloadIcon, FlaskConicalIcon, LibraryBigIcon, MenuIcon, ScrollTextIcon, SwordsIcon, UserIcon } from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { ModeToggle } from "@/components/mode-toggle";
 import { GitHubIconButton } from "@/components/navigation/github-icon-button";
@@ -124,6 +124,12 @@ export function MainNavigation() {
           <PlayerChip />
           <AdminButton />
           <div className="flex items-center justify-end gap-2">
+            {/* the Encounter calculator: a small tool, so an icon here rather than a place of its own */}
+            <Button variant="ghost" size="icon" asChild className="hidden lg:inline-flex">
+              <Link to="/encounters" aria-label="Encounter calculator" title="Encounter calculator: how hard a fight is">
+                <CalculatorIcon />
+              </Link>
+            </Button>
             <ModeToggle />
             {/* room for the menu icons on a phone */}
             <span className="hidden sm:contents">
@@ -168,6 +174,8 @@ function MobileNavigation() {
         <DropdownMenuTrigger asChild><Button variant="outline" aria-label="Open navigation"><MenuIcon /><span className="hidden min-[390px]:inline">Menu</span></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {links.map(({ to, label, icon: Icon }) => <DropdownMenuItem key={to} asChild><Link to={to} className="min-h-11"><Icon />{label}</Link></DropdownMenuItem>)}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild><Link to="/encounters" className="min-h-11"><CalculatorIcon />Encounter calculator</Link></DropdownMenuItem>
           {!installed && (
             <>
               <DropdownMenuSeparator />
