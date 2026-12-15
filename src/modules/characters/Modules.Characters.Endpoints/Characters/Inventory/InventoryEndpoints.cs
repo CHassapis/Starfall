@@ -108,8 +108,7 @@ public sealed class UpdateCharacterInventoryEndpoint : Endpoint<CharacterInvento
         foreach (var entry in req.Items)
         {
             var info = entry.ElementId is { } elementId ? catalog.Find(elementId) : null;
-            var active = info is { HasRules: true, BuildOption: false } && !entry.Stored
-                && (info.Magic?.Attunement == true ? entry.Attuned : entry.Equipped is not null);
+            var active = AttachedRegistrations.ShouldRegister(entry, info);
             var registration = await _attached.SyncAsync(character.Id, previous.GetValueOrDefault(entry.Id), entry.ElementId, active);
             items.Add(entry with
             {

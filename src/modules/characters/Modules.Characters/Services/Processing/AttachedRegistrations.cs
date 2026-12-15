@@ -67,6 +67,35 @@ public sealed class AttachedRegistrations
         return current?.Id.Value;
     }
 
+    /// <summary>
+    /// Whether an inventory entry's element is registered (its rules apply): an item whose element has rules, while
+    /// it is active, i.e. equipped, or attuned when it needs attunement (as Aurora applies them). Mundane weapons and
+    /// armor are not: the sheet works them out from the catalog.
+    /// </summary>
+    public static bool ShouldRegister(InventoryItem entry, ItemInfo? info) =>
+        info is { HasRules: true, BuildOption: false } && !entry.Stored
+        && (info.Magic?.Attunement == true ? entry.Attuned : entry.Equipped is not null);
+
+    /// <summary>
+    /// Brings every entry's registration in line with the catalog as it is now: an item whose content gained rules
+    /// since it was saved (a correction, an edited homebrew item) gets them, one that lost them gives them back.
+    /// Returns the inventory with the registrations to keep, or null when nothing changed. The caller holds the
+    /// character's lock and saves.
+    /// </summary>
+    public async Task<CharacterInventory?> SyncInventoryAsync(Character character, ItemCatalogSnapshot catalog)
+    {
+        var changed = false;
+        var items = new List<InventoryItem>(character.Inventory.Items.Count);
+        foreach (var entry in character.Inventory.Items)
+        {
+            var info = entry.ElementId is { } elementId ? catalog.Find(elementId) : null;
+            var registration = await SyncAsync(character.Id, entry.RegistrationId, entry.ElementId, ShouldRegister(entry, info));
+            changed |= registration != entry.RegistrationId;
+            items.Add(entry with { RegistrationId = registration });
+        }
+        return changed ? character.Inventory with { Items = items } : null;
+    }
+
     /// <summary>Removes an attached registration (and everything it brought), if it still exists.</summary>
     public async Task RemoveAsync(CharacterId characterId, Guid registrationId)
     {
