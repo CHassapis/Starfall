@@ -881,6 +881,7 @@ public sealed class GiveEndpoint : Endpoint<GiveRequest, GiveResponse>
                         Weight = data.RootElement.TryGetProperty("weight", out var w) && w.ValueKind == JsonValueKind.Number ? w.GetDecimal() : null,
                         ImageUrl = pictureToGive,
                         Source = campaign.Name,
+                        Bonuses = Domain.Characters.CustomItemBonuses.FromCampaignItem(data.RootElement),
                     },
                 };
             }
