@@ -48,15 +48,35 @@ public static class BuiltInContent
                 new XElement("sheet", new XAttribute("display", "false"))))));
     }
 
+    /// <summary>The classes that cast with Charisma, by the statistic names of their spellcasting ("bard:spellcasting:attack").</summary>
+    private static readonly string[] CharismaCasters = ["bard", "paladin", "sorcerer", "warlock"];
+
     /// <summary>
-    /// Corrections to upstream content, as Aurora appends: harmless once upstream fixes them. Greater Mark of
-    /// Hospitality (Eberron: Forge of the Artificer) asks for "Inpsired Hospitality Ability" while its options say "Inspired".
+    /// Corrections to upstream content, as Aurora appends: harmless once upstream fixes them.
+    /// <list type="bullet">
+    /// <item>Greater Mark of Hospitality (Eberron: Forge of the Artificer) asks for "Inpsired Hospitality Ability" while
+    /// its options say "Inspired".</item>
+    /// <item>Item bonuses written only in the item's text: Shield of the Cavalier (Dungeon Master's Guide 2024) gives
+    /// +2 AC on top of the Shield's own, written as Shield (+2) writes it; Jester's Mask (The Book of Many Things) gives
+    /// +3 to the spell attack rolls and save DCs of spells cast with Charisma, as the class statistics the server and
+    /// the sheet read (Rod of the Pact Keeper's pattern). An append applies once; one that upstream also adds again
+    /// is not repeated.</item>
+    /// </list>
     /// </summary>
     public static XDocument FixesDocument() =>
         new(new XElement("elements",
             new[] { "INTELLIGENCE", "WISDOM", "CHARISMA" }.Select(ability => new XElement("append",
                 new XAttribute("id", $"ID_WOTC_EFOTA_FEAT_GREATER_MARK_OF_HOSPITALITY_INSPIRED_HOSPITALITY_{ability}"),
-                new XElement("supports", "Inpsired Hospitality Ability")))));
+                new XElement("supports", "Inpsired Hospitality Ability"))),
+            new XElement("append",
+                new XAttribute("id", "ID_WOTC_DMG24_MAGIC_ITEM_SHIELD_OF_THE_CAVALIER"),
+                new XElement("rules", Stat("ac:shield", 2, bonus: "enhancement"))),
+            new XElement("append",
+                new XAttribute("id", "ID_WOTC_BOMT_MAGIC_ITEM_JESTERS_MASK"),
+                new XElement("rules", CharismaCasters.SelectMany(c => new[] { Stat($"{c}:spellcasting:attack", 3), Stat($"{c}:spellcasting:dc", 3) })))));
+
+    private static XElement Stat(string name, int value, string? bonus = null) =>
+        new("stat", new XAttribute("name", name), new XAttribute("value", value), bonus is null ? null : new XAttribute("bonus", bonus));
 
     public static XDocument ExtrasDocument() =>
         new(new XElement("elements",
