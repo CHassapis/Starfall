@@ -4,7 +4,7 @@
  * 20 arrows" in the 2014 ones, and the items that come with no choice. Each item is matched to an item of the
  * builder's catalog, so the picks go into the Equipment tab as real items.
  */
-import type { ItemInfo } from "./items";
+import { isRangedWeapon, type ItemInfo } from "./items";
 
 /** A kind of item to pick ("a martial weapon", "an artisan's tool"), from 5etools' equipmentType. */
 export type EquipmentKind =
@@ -175,11 +175,11 @@ export function itemsOfKind(catalog: ItemInfo[], kind: EquipmentKind, revised: b
       case "weaponMartial":
         return !!w && !!w.martial;
       case "weaponMartialMelee":
-        return !!w && !!w.martial && !w.ranged;
+        return !!w && !!w.martial && !isRangedWeapon(w);
       case "weaponSimple":
         return !!w && !w.martial;
       case "weaponSimpleMelee":
-        return !!w && !w.martial && !w.ranged;
+        return !!w && !w.martial && !isRangedWeapon(w);
       case "instrumentMusical":
         return i.categories.some((c) => c.startsWith("Musical Instruments"));
       case "toolArtisan":

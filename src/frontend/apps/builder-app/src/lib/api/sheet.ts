@@ -139,6 +139,9 @@ export interface SheetData {
   items: SheetItem[];
   /** the barbarian's Rage damage bonus (Aurora's "barbarian rage:damage"), 0 without Rage */
   rageDamage: number;
+  /** what items add to every caster's spell attacks and save DCs (spellcasting:attack, spellcasting:dc), for spells
+   * cast with no class spellcasting (a feat's, a species') */
+  spellBonus?: { attack: number; dc: number };
   /** what worn items and features add to Unarmed Strikes (lib/rules/unarmed) */
   unarmedBonus?: UnarmedBonus;
   /** the Unarmed Fighting style's damage die (6, or 8 with no weapon or shield in hand), when the character has it */
@@ -394,6 +397,8 @@ export function useSheetData(characterId: string): {
   const level = details.data.character.level || 1;
   const byRegistration = new Map(all.map((r) => [r.registrationId, r]));
 
+  // what every caster's spells get from items (Wand of the War Mage, Robe of the Archmagi): Aurora's generic statistics
+  const spellBonus = { attack: stat("spellcasting:attack") ?? 0, dc: stat("spellcasting:dc") ?? 0 };
   // spellcasting: every registered element that carries Aurora's <spellcasting> (a class's or subclass's feature)
   const casters = all
     .map((r) => ({ registration: r, entry: entries.get(r.associatedElementId) }))
@@ -403,7 +408,7 @@ export function useSheetData(characterId: string): {
       const slug = statisticName(name);
       const castingMod = mod(entry!.spellcasting!.ability.slice(0, 3).toUpperCase());
       // the server's figures: they include item bonuses ("<class>:spellcasting:attack", "spellcasting:dc")
-      const figures = spellcastingFigures(name, castingMod, proficiencyBonus, casting.data.casters);
+      const figures = spellcastingFigures(name, castingMod, proficiencyBonus, casting.data.casters, spellBonus);
       const slots: Record<number, number> = {};
       for (let l = 1; l <= 9; l++) {
         const n = stat(`${slug}:spellcasting:slots:${l}`);
@@ -654,6 +659,7 @@ export function useSheetData(characterId: string): {
         }),
       })),
       rageDamage: stat("barbarian-rage:damage") ?? 0,
+      spellBonus,
       unarmedBonus: unarmedBonus(
         stats.data.statistics,
         sheetItems(inventory.data, catalog.data.byId, itemTexts).map((i) => {

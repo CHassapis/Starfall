@@ -160,6 +160,19 @@ export interface Resolved {
   container: { capacity: number | null; weightless: boolean; detached: boolean } | null;
 }
 
+/**
+ * Whether a weapon is used at range: the catalog says so, or it shoots something and is not thrown. Firearms come
+ * without the flag (their first Aurora category is ID_INTERNAL_WEAPON_CATEGORY_FIREARM, not …_MARTIAL_RANGED), the
+ * 2024 Musket and Pistol with the Ammunition property, the Dungeon Master's Guide's with only a range. The hoopak, a
+ * finesse melee stick with a sling at one end, has a range too and stays a melee weapon.
+ */
+export function isRangedWeapon(w: WeaponInfo): boolean {
+  const p = w.properties ?? [];
+  return !!w.ranged || ((p.includes("Ammunition") || !!w.range) && !p.includes("Thrown") && !p.includes("Finesse"));
+}
+
+const withRanged = (w: WeaponInfo | null | undefined) => (w && !w.ranged && isRangedWeapon(w) ? { ...w, ranged: true } : w);
+
 export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
   const item = entry.elementId ? catalog.get(entry.elementId) : undefined;
   const chosen = entry.baseElementId ? catalog.get(entry.baseElementId) : undefined;
@@ -185,7 +198,7 @@ export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
     magic: !!item?.magic || !!custom?.magic,
     requiresAttunement: !!item?.magic?.attunement || !!custom?.attunement,
     // a magic weapon with dice of its own (a homebrew "Dagger of the Unbodied" doing 1d6) keeps its base's other figures
-    weapon: base?.weapon && item?.weapon ? { ...base.weapon, damage: item.weapon.damage, damageType: item.weapon.damageType ?? base.weapon.damageType } : (base?.weapon ?? item?.weapon),
+    weapon: withRanged(base?.weapon && item?.weapon ? { ...base.weapon, damage: item.weapon.damage, damageType: item.weapon.damageType ?? base.weapon.damageType } : (base?.weapon ?? item?.weapon)),
     armor: base?.armor ?? item?.armor,
     container,
   };
@@ -198,15 +211,24 @@ const namedBases = new WeakMap<Catalog, Map<string, ItemInfo | undefined>>();
 
 /**
  * The plain weapon or armor a magic item names outright ("Dagger", "Plate"), as the server's base candidates match it;
- * the 2024 book's when both books have it (the same figures, and its mastery). None for a rule over categories (ID_…).
+ * the 2024 book's when both books have it (the same figures, and its mastery). A magic shield's rule names Aurora's
+ * shield group (ID_INTERNAL_ARMOR_GROUP_SHIELD), which holds one shield: that Shield. None for any other rule over
+ * categories (ID_…: "Weapon, +1", "Armor of Resistance"), where the player picks one.
  */
 export function namedBase(item: ItemInfo | undefined, catalog: Catalog): ItemInfo | undefined {
   const rule = item?.base?.rule?.trim();
-  if (!item?.base || !rule || rule.includes("ID_")) return undefined;
+  const shieldGroup = item?.base?.kind === "Armor" && rule === "ID_INTERNAL_ARMOR_GROUP_SHIELD";
+  if (!item?.base || !rule || (rule.includes("ID_") && !shieldGroup)) return undefined;
   const key = `${item.base.kind}:${rule.toLowerCase()}`;
   let cache = namedBases.get(catalog);
   if (!cache) namedBases.set(catalog, (cache = new Map()));
   if (cache.has(key)) return cache.get(key);
+  if (shieldGroup) {
+    const shields = [...catalog.values()].filter((i) => !i.magic && i.armor?.kind === "Shield" && i.name.trim().toLowerCase() === "shield");
+    const shield = shields.find((i) => i.source === "Player’s Handbook (2024)") ?? shields[0];
+    cache.set(key, shield);
+    return shield;
+  }
   const name = rule.toLowerCase();
   const found = [...catalog.values()].filter((i) => {
     if (i.magic || (item.base!.kind === "Weapon" ? !i.weapon : !i.armor)) return false;
@@ -321,11 +343,12 @@ export function equipSlots(r: Resolved): string[] {
 }
 
 /**
- * Whether an item is active: equipped, and attuned when it needs attunement (Aurora applies an item's rules only
- * then). Items that need attunement but have no place to be worn are active when attuned.
+ * Whether an item is active: equipped (worn or held), and attuned when it needs attunement (Aurora applies an item's
+ * rules only then): an attuned cloak in the pack does nothing. Only an item with no place to be worn at all (no
+ * equip slot) is active once attuned; every magic item has one ("Worn"), so in practice attuned items are equipped.
  */
 export function isActive(r: Resolved): boolean {
-  if (r.requiresAttunement) return !!r.entry.attuned;
+  if (r.requiresAttunement) return !!r.entry.attuned && (!!r.entry.equipped || equipSlots(r).length === 0);
   return !!r.entry.equipped;
 }
 
@@ -501,11 +524,9 @@ const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 /** Fighting styles that change an attack by how the weapon is held (Aurora gives these no numbers to add). */
 const STYLES = {
-  // 2014 Dueling has a rule (melee:damage +2 while one weapon is held), which the server applies to the grip in use
-  dueling2014: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_DUELING"],
+  // Dueling's +2 is added here for both: the 2024 feat has no rule of its own, and the 2014 fighting style's rule
+  // (melee:damage +2) is commented out in Aurora's content (class-fighter.xml), so the server never adds it
   dueling: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_DUELING", "ID_WOTC_PHB24_FEAT_DUELING"],
-  // 2024 Dueling is a feat with no rule of its own: its +2 is added here
-  dueling2024: ["ID_WOTC_PHB24_FEAT_DUELING"],
   greatWeapon2014: ["ID_WOTC_PHB_CLASS_FEATURE_FIGHTINGSTYLE_GREAT_WEAPON_FIGHTING"],
   greatWeapon2024: ["ID_WOTC_PHB24_FEAT_GREAT_WEAPON_FIGHTING"],
   thrown: ["ID_WOTC_TCOE_CLASS_FEATURE_FIGHTING_STYLE_THROWN_WEAPON_FIGHTING", "ID_WOTC_PHB24_FEAT_THROWN_WEAPON_FIGHTING"],
@@ -580,6 +601,16 @@ interface WeaponLineOptions {
   extraDamage?: number;
   /** leave a positive ability modifier off the damage (the Light property's extra attack) */
   noAbilityDamage?: boolean;
+  /** magic ammunition shot from it: its +N on attack and damage, on top of the weapon's own */
+  ammunition?: AmmunitionBonus;
+}
+
+/** Magic ammunition ("Ammunition, +1") a ranged weapon can shoot, and the +N it adds to attack and damage rolls. */
+export interface AmmunitionBonus {
+  entryId: string;
+  name: string;
+  enhancement: number;
+  itemId?: string;
 }
 
 /**
@@ -601,13 +632,20 @@ function weaponLine(r: Resolved, c: CharacterFacts, o: WeaponLineOptions, trace?
     (!!w.proficiencyId && c.has.has(w.proficiencyId)) ||
     c.has.has(`ID_PROFICIENCY_WEAPON_PROFICIENCY_${group}_WEAPONS`) ||
     c.has.has(`ID_PROFICIENCY_WEAPON_PROFICIENCY_${group}_${w.ranged ? "RANGED" : "MELEE"}_WEAPONS`);
-  const enhancement = r.base ? (r.item?.magic?.enhancement ?? 0) : 0;
-  const kind = o.ranged ? "ranged" : "melee";
+  // the magic item's own +N, whether its weapon comes from a base (picked, or named outright: Ruby Rod of Asmodeus's
+  // Morningstar) or from the item itself; only ever the item's, so a base is never counted as well. An item that
+  // needs attunement gives it only while attuned (a Defender not attuned is a plain longsword).
+  const attuned = !r.requiresAttunement || !!r.entry.attuned;
+  const enhancement = attuned ? (r.item?.magic?.enhancement ?? 0) : 0;
+  const ammunition = o.ammunition?.enhancement ?? 0;
+  // the attack roll's bonuses go by the weapon (Archery's ranged:attack is for ranged weapons, not a thrown dagger);
+  // the damage's by the attack (a thrown weapon takes ranged:damage)
+  const kinds = { attack: w.ranged ? "ranged" : "melee", damage: o.ranged ? "ranged" : "melee" } as const;
   const weaponName = (r.base?.name ?? r.item?.name ?? "").toLowerCase().trim().replace(/ /g, "-");
-  const statBonus = (what: "attack" | "damage") => (c.stat(`${kind}:${what}`) ?? 0) + (weaponName ? (c.stat(`${weaponName}:${what}`) ?? 0) : 0);
-  const toHit = ability + (proficient ? c.proficiencyBonus : 0) + enhancement + statBonus("attack");
-  const damageBonus = (o.noAbilityDamage && ability > 0 ? 0 : ability) + enhancement + statBonus("damage") + (o.extraDamage ?? 0);
-  if (trace) recordWeaponLine(trace, r, c, { ...o, dice }, { ability, proficient, enhancement, kind, weaponName, toHit, damageBonus });
+  const statBonus = (what: "attack" | "damage") => (c.stat(`${kinds[what]}:${what}`) ?? 0) + (weaponName ? (c.stat(`${weaponName}:${what}`) ?? 0) : 0);
+  const toHit = ability + (proficient ? c.proficiencyBonus : 0) + enhancement + ammunition + statBonus("attack");
+  const damageBonus = (o.noAbilityDamage && ability > 0 ? 0 : ability) + enhancement + ammunition + statBonus("damage") + (o.extraDamage ?? 0);
+  if (trace) recordWeaponLine(trace, r, c, { ...o, dice }, { ability, proficient, enhancement, kinds, weaponName, toHit, damageBonus });
   return {
     entryId: r.entry.id,
     name: r.name,
@@ -627,7 +665,7 @@ function recordWeaponLine(
   r: Resolved,
   c: CharacterFacts,
   o: WeaponLineOptions,
-  f: { ability: number; proficient: boolean; enhancement: number; kind: string; weaponName: string; toHit: number; damageBonus: number },
+  f: { ability: number; proficient: boolean; enhancement: number; kinds: { attack: string; damage: string }; weaponName: string; toHit: number; damageBonus: number },
 ) {
   const w = r.weapon!;
   // Finesse and Martial Arts both let the better of Strength and Dexterity count
@@ -643,12 +681,18 @@ function recordWeaponLine(
     else if (why) b.note(`${why}: Strength and Dexterity are both ${sign(str)}.`);
   };
   const bonuses = (b: TraceBuilder, what: "attack" | "damage") => {
-    for (const statistic of [`${f.kind}:${what}`, ...(f.weaponName ? [`${f.weaponName}:${what}`] : [])]) {
+    for (const statistic of [`${f.kinds[what]}:${what}`, ...(f.weaponName ? [`${f.weaponName}:${what}`] : [])]) {
       const value = c.stat(statistic);
       if (value) b.add(value, c.statSource?.(statistic) ?? `Bonus (${statistic})`, calculated(statistic));
     }
   };
-  const magic = (b: TraceBuilder) => f.enhancement && b.add(f.enhancement, `${r.item?.name ?? r.name} (magic weapon)`, fromContent(r.item?.name ?? r.name, "Magic Item", r.item?.id));
+  const magic = (b: TraceBuilder) => {
+    if (f.enhancement) b.add(f.enhancement, `${r.item?.name ?? r.name} (magic weapon)`, fromContent(r.item?.name ?? r.name, "Magic Item", r.item?.id));
+    else if (r.item?.magic?.enhancement && r.requiresAttunement && !r.entry.attuned)
+      b.exclude("condition-not-met", r.item.magic.enhancement, `${r.item.name} (magic weapon)`, "It needs attunement, and the character is not attuned to it.", fromContent(r.item.name, "Magic Item", r.item.id));
+    const a = o.ammunition;
+    if (a?.enhancement) b.add(a.enhancement, `${a.name} (magic ammunition)`, fromContent(a.name, "Magic Item", a.itemId));
+  };
 
   const hit = trace.begin(attackKey(r.entry.id, "to-hit"), `${r.name} attack bonus`);
   ability(hit);
@@ -674,8 +718,8 @@ const reachOf = (r: Resolved) => ((r.weapon?.properties ?? []).includes("Reach")
 /**
  * Attack lines for the weapons as they are held now, equipped ones first (Aurora's sheet: versatile dice when
  * wielded two-handed; the damage always shows its modifier, "1d8+0"; an off-hand weapon its full one). A melee
- * weapon held in one hand as the only weapon gets 2024 Dueling's +2, as on the Equipment tab; 2014 Dueling's +2
- * is already in the server's melee:damage.
+ * weapon held in one hand as the only weapon gets Dueling's +2 (either edition; a shield is fine), as on the
+ * Equipment tab.
  */
 export function attacks(inventory: Inventory, catalog: Catalog, c: CharacterFacts, trace?: TraceRecorder): Attack[] {
   const entries = new Map(inventory.items.map((e) => [e.id, resolve(e, catalog)]));
@@ -686,8 +730,7 @@ export function attacks(inventory: Inventory, catalog: Catalog, c: CharacterFact
     const properties = w.properties ?? [];
     const oneHanded = r.entry.equipped === "Main Hand" || r.entry.equipped === "Off Hand";
     const duel =
-      !w.ranged && oneHanded && !properties.includes("Two-Handed") && otherHeldWeapons(resolved, r) === 0 &&
-      hasAny(c, STYLES.dueling2024) && !hasAny(c, STYLES.dueling2014);
+      !w.ranged && oneHanded && !properties.includes("Two-Handed") && otherHeldWeapons(resolved, r) === 0 && hasAny(c, STYLES.dueling);
     return weaponLine(r, c, {
       dice: r.entry.equipped === "Two-Handed" && w.versatile ? w.versatile : w.damage,
       martialArts: martialArtsDie(r, c, entries),
@@ -713,11 +756,68 @@ export interface AttackMode extends Attack {
   greatWeapon?: "2014" | "2024";
   /** the character has picked this weapon's mastery (2024), so it applies */
   masteryKnown: boolean;
+  /** shooting this magic ammunition (a line of its own, next to the weapon's plain "Ranged" one) */
+  ammunition?: AmmunitionBonus;
+  /** the weapon's own name, when the line's name says more ("Longbow" of "Longbow · Ammunition, +1") */
+  itemName?: string;
+}
+
+type AmmunitionKind = "arrow" | "bolt" | "sling" | "needle" | "firearm";
+
+/** What kind of ammunition a name speaks of ("Crossbow Bolt", "Bullets, Sling", "Arrows +1"), or nothing. */
+function ammunitionKindOf(name: string): AmmunitionKind | undefined {
+  const n = name.toLowerCase();
+  if (/\bneedles?\b/.test(n)) return "needle";
+  if (/\bbolts?\b/.test(n)) return "bolt";
+  if (/\barrows?\b/.test(n)) return "arrow";
+  if (/\bsling\b/.test(n)) return "sling";
+  if (/\bbullets?\b|\benergy cells?\b/.test(n)) return "firearm";
+  return undefined;
+}
+
+/** The ammunition a weapon with the Ammunition property shoots: its own setting (Aurora's ammunition), else its kind. */
+function ammunitionKindFor(r: Resolved, catalog: Catalog): AmmunitionKind | undefined {
+  const id = r.weapon?.ammunitionId;
+  const named = id ? [...catalog.values()].find((i) => i.auroraId === id || i.id === id) : undefined;
+  if (named) return ammunitionKindOf(named.name);
+  const n = (r.base ?? r.item)?.name.toLowerCase() ?? "";
+  if (n.includes("crossbow")) return "bolt";
+  if (/bow\b/.test(n)) return "arrow";
+  if (n.includes("sling")) return "sling";
+  if (n.includes("blowgun")) return "needle";
+  if (/pistol|musket|rifle|revolver|shotgun/.test(n)) return "firearm";
+  return undefined;
+}
+
+/**
+ * The carried magic ammunition with a +N ("Ammunition, +1" of either Dungeon Master's Guide) this weapon can shoot,
+ * one per name. The +N adds to attack and damage rolls made with that ammunition, on top of the weapon's own +N.
+ * The books' "Ammunition, +N" is any ammunition and comes with no base, so as it is it goes with every weapon that
+ * shoots (a longbow and a crossbow both get a line for it), on purpose: only the name the player gave it ("Bolts +2")
+ * or a base (Aurora's import names one: "Arrow") narrows it to its kind.
+ * A weapon that shoots is ranged and not thrown; the Dungeon Master's Guide's firearms have no Ammunition property.
+ */
+function magicAmmunitionFor(r: Resolved, entries: ReadonlyMap<string, Resolved>, catalog: Catalog): AmmunitionBonus[] {
+  if (!r.weapon?.ranged || (r.weapon.properties ?? []).includes("Thrown")) return [];
+  const shoots = ammunitionKindFor(r, catalog);
+  const seen = new Set<string>();
+  const out: AmmunitionBonus[] = [];
+  for (const a of entries.values()) {
+    const enhancement = a.item?.magic?.enhancement ?? 0;
+    if (enhancement <= 0 || a.weapon || !a.categories.includes("Ammunition") || a.entry.quantity <= 0 || !isCarried(a.entry, entries)) continue;
+    const kind = ammunitionKindOf([a.entry.name, a.base?.name, a.item?.name].filter(Boolean).join(" "));
+    if (kind && shoots && kind !== shoots) continue;
+    if (seen.has(a.name)) continue;
+    seen.add(a.name);
+    out.push({ entryId: a.entry.id, name: a.name, enhancement, itemId: a.item?.id });
+  }
+  return out;
 }
 
 /**
  * Every way each carried weapon can attack: one-handed, two-handed (versatile or two-handed weapons), thrown,
- * ranged, and the off-hand attack of a light weapon, with the fighting styles that depend on the grip:
+ * ranged (once more for each magic ammunition carried for it, with its +N), and the off-hand attack of a light
+ * weapon, with the fighting styles that depend on the grip:
  * Dueling (+2 damage, one hand, no other weapon held), Great Weapon Fighting (two hands), Thrown Weapon Fighting
  * (+2 damage thrown), Two-Weapon Fighting (the off-hand attack keeps the ability modifier). Equipped weapons first.
  */
@@ -730,12 +830,6 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
   const thrownStyle = hasAny(c, STYLES.thrown);
   const twoWeapon = hasAny(c, STYLES.twoWeapon);
   const heldWeapons = (except: Resolved) => otherHeldWeapons(resolved, except);
-  // 2014 Dueling's +2 is already in melee:damage while its condition holds now (a weapon in the main hand, nothing
-  // but a shield in the other): take it out, so each way of holding gets it only when that way qualifies
-  const held = [...entries.values()].filter((x) => x.entry.equipped && !x.entry.stored);
-  const mainHand = held.find((x) => x.weapon && (x.entry.equipped === "Main Hand" || x.entry.equipped === "Two-Handed"));
-  const offHand = held.find((x) => x.entry.equipped === "Off Hand" && x.armor?.kind !== "Shield") ?? held.find((x) => x.entry.equipped === "Two-Handed");
-  const dueling2014Counted = hasAny(c, STYLES.dueling2014) && !!mainHand && !offHand ? 2 : 0;
 
   const seen = new Set<string>();
   const out: AttackMode[] = [];
@@ -757,6 +851,14 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
 
     if (w.ranged) {
       push("Ranged", equipped, { dice: w.damage, ranged: true, range: w.range ?? "" });
+      // magic ammunition: a line of its own per kind carried, keeping the weapon's entry (its magic item's powers)
+      for (const ammunition of magicAmmunitionFor(r, entries, catalog)) {
+        const line = weaponLine(r, c, { dice: w.damage, ranged: true, range: w.range ?? "", martialArts, ammunition });
+        out.push({
+          ...line, name: `${line.name} · ${ammunition.name}`, itemName: line.name, mode: "Ranged", action: "Attack", current: equipped, equipped, masteryKnown, ammunition,
+          notes: [`${ammunition.name}: +${ammunition.enhancement} to attack and damage rolls; once it hits a target it is no longer magical`],
+        });
+      }
       continue;
     }
     if (!p.includes("Two-Handed")) {
@@ -765,7 +867,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
       push(
         "One hand",
         heldAs === "Main Hand" || heldAs === "Off Hand",
-        { dice: w.damage, ranged: false, range: reachOf(r), extraDamage: (duel ? 2 : 0) - dueling2014Counted },
+        { dice: w.damage, ranged: false, range: reachOf(r), extraDamage: duel ? 2 : 0 },
         dueling ? [alone ? "Dueling +2 damage (no other weapon held)" : "Dueling: +2 damage when it is the only weapon you hold"] : [],
       );
     }
@@ -773,7 +875,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
       push(
         "Two hands",
         heldAs === "Two-Handed",
-        { dice: p.includes("Versatile") && w.versatile ? w.versatile : w.damage, ranged: false, range: reachOf(r), extraDamage: -dueling2014Counted },
+        { dice: p.includes("Versatile") && w.versatile ? w.versatile : w.damage, ranged: false, range: reachOf(r) },
         greatWeapon ? [greatWeapon === "2024" ? "Great Weapon Fighting: damage dice of 1 or 2 count as 3" : "Great Weapon Fighting: reroll damage dice of 1 or 2 once"] : [],
         greatWeapon ? { greatWeapon } : {},
       );
@@ -786,7 +888,7 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
       push(
         "Off hand",
         false,
-        { dice: w.damage, ranged: false, range: reachOf(r), noAbilityDamage: !twoWeapon, extraDamage: -dueling2014Counted },
+        { dice: w.damage, ranged: false, range: reachOf(r), noAbilityDamage: !twoWeapon },
         [
           "After attacking with a different Light weapon",
           twoWeapon ? "Two-Weapon Fighting: keeps the ability modifier" : "No ability modifier to its damage unless it is negative",

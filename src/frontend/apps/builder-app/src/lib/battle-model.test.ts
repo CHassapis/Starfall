@@ -67,6 +67,51 @@ it("uses edited custom figures in the sheet/PDF data and battle, then removes de
   expect(buildBattleModel(sheet(removed)).weapons.some((a) => a.name === "Frost Gauntlets")).toBe(false);
 });
 
+describe("magic ammunition in the Battle Action Simulator", () => {
+  it("is a ranged weapon line of its own, with the ammunition's +N, next to the plain one", () => {
+    const longbow: ItemInfo = { id: "longbow", name: "Longbow", elementType: "Weapon", auroraId: "ID_LONGBOW", categories: ["Weapons"], weight: 2,
+      weapon: { damage: "1d8", damageType: "piercing", range: "150/600", properties: ["Ammunition", "Heavy", "Two-Handed"], martial: true, ranged: true } };
+    const arrows: ItemInfo = { id: "ammo+1", name: "Ammunition, +1", elementType: "Magic Item", auroraId: "ID_AMMUNITION_1", categories: ["Ammunition", "Magic Weapons", "Weapons"],
+      magic: { rarity: "Uncommon", enhancement: 1 }, stackable: true };
+    const withBow = new Map([[longbow.id, longbow], [arrows.id, arrows]]);
+    const inv: Inventory = { items: [{ id: "bow", elementId: "longbow", quantity: 1, equipped: "Two-Handed" }, { id: "a", elementId: "ammo+1", quantity: 20 }], coins: {} };
+    const model = buildBattleModel({ ...sheet({ items: [], coins: {} }), attackModes: attackModes(inv, withBow, facts) });
+    const bows = model.weapons.filter((w) => w.entryId === "bow");
+    expect(bows.map((w) => [w.name, w.mode, w.melee, w.bonus, w.roll.bonus])).toEqual([
+      ["Longbow", "Ranged", false, 3, 0],
+      ["Longbow · Ammunition, +1", "Ranged", false, 4, 1],
+    ]);
+    expect(bows.map((w) => w.itemName)).toEqual([undefined, "Longbow"]);
+    expect(model.opportunity?.name).toBe("Unarmed Strike");
+  });
+
+  it("firearms are ranged lines and never the opportunity attack, however strong the character", () => {
+    const musket: ItemInfo = { id: "musket", name: "Musket", elementType: "Weapon", auroraId: "ID_MUSKET", categories: ["Weapons"], weight: 10,
+      weapon: { damage: "1d12", damageType: "piercing", range: "40/120", properties: ["Ammunition", "Loading", "Two-Handed"] } };
+    const pistol: ItemInfo = { id: "pistol", name: "Pistol", elementType: "Weapon", auroraId: "ID_DMG_PISTOL", categories: ["Weapons"], weight: 3,
+      weapon: { damage: "1d10", damageType: "piercing", range: "30/90", properties: ["Loading"] } };
+    const guns = new Map([[musket.id, musket], [pistol.id, pistol]]);
+    const strong: CharacterFacts = { ...facts, mod: (a) => ({ STR: 5, DEX: 1 })[a as "STR" | "DEX"] ?? 0, has: new Set(["ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS"]) };
+    const inv: Inventory = { items: [{ id: "m", elementId: "musket", quantity: 1, equipped: "Two-Handed" }, { id: "p", elementId: "pistol", quantity: 1 }], coins: {} };
+    const model = buildBattleModel({ ...sheet({ items: [], coins: {} }), attackModes: attackModes(inv, guns, strong) });
+    expect(model.weapons.map((w) => [w.name, w.mode, w.melee, w.bonus])).toEqual([
+      ["Musket", undefined, false, 4],
+      ["Pistol", undefined, false, 4],
+    ]);
+    expect(model.opportunity?.name).toBe("Unarmed Strike");
+  });
+});
+
+describe("spells with no class spellcasting", () => {
+  it("add what items give every caster's spells (Wand of the War Mage +2) to a feat's spell", () => {
+    const spell = { name: "Ray of Sickness", level: 1, school: "Necromancy", time: "1 action", range: "60 feet", duration: "Instantaneous", components: "V, S",
+      concentration: false, ritual: false, description: "", origin: "Fey Touched (Intelligence)", source: "", ability: "Intelligence" };
+    const base = { ...sheet({ items: [], coins: {} }), spellcasting: [], cardSpells: [spell] } as SheetData;
+    expect(buildBattleModel(base).spells[0]).toMatchObject({ attackBonus: 6, saveDc: 14 });
+    expect(buildBattleModel({ ...base, spellBonus: { attack: 2, dc: 2 } }).spells[0]).toMatchObject({ attackBonus: 8, saveDc: 16 });
+  });
+});
+
 describe("the player's own resources", () => {
   // a made-up level 7 character: Paladin 5, Wizard 2, Charisma +2
   const data = { ...sheet({ ...inventory, items: [] }), level: 7, classLevels: [{ name: "Paladin", level: 5 }, { name: "Wizard", level: 2 }], abilities: [{ abbreviation: "CHA", calculatedModifier: 2 }], features: [{ title: "Lucky", usage: "3/Long Rest", text: "" }] } as SheetData;

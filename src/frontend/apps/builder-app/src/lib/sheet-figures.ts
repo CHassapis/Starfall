@@ -75,7 +75,7 @@ export function sheetFigures(input: SheetFigureInput, trace?: TraceRecorder): Sh
     proficiencyBonus,
     initiative: initiativeOf(mod, stat, trace),
     speeds: speedsOf(stat, trace),
-    passivePerception: passivePerceptionOf(input.perception, mod("WIS"), trace),
+    passivePerception: passivePerceptionOf(input.perception, mod("WIS"), trace, stat("perception:passive"), input.statistics.find((s) => s.groupName === "perception:passive")?.values?.[0]),
     armorClass: armor.total,
     armor,
     attacks: sheetAttackLines(input.inventory, input.catalog, facts, trace),
@@ -107,14 +107,24 @@ export function initiativeOf(mod: (abbreviation: Ability) => number, stat: Stat,
   return value;
 }
 
-/** Passive Perception: 10 plus the Perception skill's bonus (the Wisdom modifier until the skills have loaded). */
-export function passivePerceptionOf(perception: number | undefined, wisdom: number, trace?: TraceRecorder): number {
-  const value = 10 + (perception ?? wisdom);
-  trace
+/**
+ * Passive Perception: 10 plus the Perception skill's bonus (the Wisdom modifier until the skills have loaded), plus
+ * Aurora's perception:passive statistic (2014 Observant +5, 2014 Sentinel Shield +5).
+ */
+export function passivePerceptionOf(
+  perception: number | undefined,
+  wisdom: number,
+  trace?: TraceRecorder,
+  bonus?: number,
+  bonusSource?: { source: string; displayName?: string | null },
+): number {
+  const value = 10 + (perception ?? wisdom) + (bonus ?? 0);
+  const t = trace
     ?.begin("passive-perception", "Passive Perception")
     .start(10, "Base", fixed("Passive Perception"))
-    .add(perception ?? wisdom, perception === undefined ? "Wisdom modifier" : "Perception", perception === undefined ? abilityModifier("WIS") : calculated("skill:perception"))
-    .finish(value);
+    .add(perception ?? wisdom, perception === undefined ? "Wisdom modifier" : "Perception", perception === undefined ? abilityModifier("WIS") : calculated("skill:perception"));
+  if (bonus) t?.add(bonus, bonusSource?.displayName ?? bonusSource?.source ?? "Passive Perception bonuses", calculated("perception:passive"));
+  t?.finish(value);
   return value;
 }
 
@@ -250,10 +260,19 @@ function recordHitPoints(t: TraceBuilder, classes: { level: number; die: number;
 
 /**
  * A spellcasting's attack bonus and save DC as the server works them out (with item bonuses such as a rod's,
- * "<class>:spellcasting:attack" and "spellcasting:dc"), found by the spellcasting's name; proficiency plus the ability
- * modifier only for a spellcasting the server has not worked out.
+ * "<class>:spellcasting:attack" and "spellcasting:dc"), found by the spellcasting's name; for a spellcasting the
+ * server has not worked out, proficiency plus the ability modifier plus the bonuses every caster gets from items
+ * (the generic spellcasting:attack and spellcasting:dc: Wand of the War Mage, Robe of the Archmagi).
  */
-export function spellcastingFigures(name: string, abilityModifier: number, proficiencyBonus: number, server: readonly Pick<Caster, "name" | "attack" | "dc">[] | undefined): { attackBonus: number; saveDc: number } {
+export function spellcastingFigures(
+  name: string,
+  abilityModifier: number,
+  proficiencyBonus: number,
+  server: readonly Pick<Caster, "name" | "attack" | "dc">[] | undefined,
+  generic: { attack: number; dc: number } = { attack: 0, dc: 0 },
+): { attackBonus: number; saveDc: number } {
   const own = server?.find((c) => c.name.toLowerCase() === name.toLowerCase());
-  return own ? { attackBonus: own.attack, saveDc: own.dc } : { attackBonus: proficiencyBonus + abilityModifier, saveDc: 8 + proficiencyBonus + abilityModifier };
+  return own
+    ? { attackBonus: own.attack, saveDc: own.dc }
+    : { attackBonus: proficiencyBonus + abilityModifier + generic.attack, saveDc: 8 + proficiencyBonus + abilityModifier + generic.dc };
 }
