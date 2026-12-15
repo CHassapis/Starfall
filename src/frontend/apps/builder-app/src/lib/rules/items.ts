@@ -580,6 +580,16 @@ interface WeaponLineOptions {
   extraDamage?: number;
   /** leave a positive ability modifier off the damage (the Light property's extra attack) */
   noAbilityDamage?: boolean;
+  /** magic ammunition shot from it: its +N on attack and damage, on top of the weapon's own */
+  ammunition?: AmmunitionBonus;
+}
+
+/** Magic ammunition ("Ammunition, +1") a ranged weapon can shoot, and the +N it adds to attack and damage rolls. */
+export interface AmmunitionBonus {
+  entryId: string;
+  name: string;
+  enhancement: number;
+  itemId?: string;
 }
 
 /**
@@ -601,12 +611,15 @@ function weaponLine(r: Resolved, c: CharacterFacts, o: WeaponLineOptions, trace?
     (!!w.proficiencyId && c.has.has(w.proficiencyId)) ||
     c.has.has(`ID_PROFICIENCY_WEAPON_PROFICIENCY_${group}_WEAPONS`) ||
     c.has.has(`ID_PROFICIENCY_WEAPON_PROFICIENCY_${group}_${w.ranged ? "RANGED" : "MELEE"}_WEAPONS`);
-  const enhancement = r.base ? (r.item?.magic?.enhancement ?? 0) : 0;
+  // the magic item's own +N, whether its weapon comes from a base (picked, or named outright: Ruby Rod of Asmodeus's
+  // Morningstar) or from the item itself; only ever the item's, so a base is never counted as well
+  const enhancement = r.item?.magic?.enhancement ?? 0;
+  const ammunition = o.ammunition?.enhancement ?? 0;
   const kind = o.ranged ? "ranged" : "melee";
   const weaponName = (r.base?.name ?? r.item?.name ?? "").toLowerCase().trim().replace(/ /g, "-");
   const statBonus = (what: "attack" | "damage") => (c.stat(`${kind}:${what}`) ?? 0) + (weaponName ? (c.stat(`${weaponName}:${what}`) ?? 0) : 0);
-  const toHit = ability + (proficient ? c.proficiencyBonus : 0) + enhancement + statBonus("attack");
-  const damageBonus = (o.noAbilityDamage && ability > 0 ? 0 : ability) + enhancement + statBonus("damage") + (o.extraDamage ?? 0);
+  const toHit = ability + (proficient ? c.proficiencyBonus : 0) + enhancement + ammunition + statBonus("attack");
+  const damageBonus = (o.noAbilityDamage && ability > 0 ? 0 : ability) + enhancement + ammunition + statBonus("damage") + (o.extraDamage ?? 0);
   if (trace) recordWeaponLine(trace, r, c, { ...o, dice }, { ability, proficient, enhancement, kind, weaponName, toHit, damageBonus });
   return {
     entryId: r.entry.id,
@@ -648,7 +661,11 @@ function recordWeaponLine(
       if (value) b.add(value, c.statSource?.(statistic) ?? `Bonus (${statistic})`, calculated(statistic));
     }
   };
-  const magic = (b: TraceBuilder) => f.enhancement && b.add(f.enhancement, `${r.item?.name ?? r.name} (magic weapon)`, fromContent(r.item?.name ?? r.name, "Magic Item", r.item?.id));
+  const magic = (b: TraceBuilder) => {
+    if (f.enhancement) b.add(f.enhancement, `${r.item?.name ?? r.name} (magic weapon)`, fromContent(r.item?.name ?? r.name, "Magic Item", r.item?.id));
+    const a = o.ammunition;
+    if (a?.enhancement) b.add(a.enhancement, `${a.name} (magic ammunition)`, fromContent(a.name, "Magic Item", a.itemId));
+  };
 
   const hit = trace.begin(attackKey(r.entry.id, "to-hit"), `${r.name} attack bonus`);
   ability(hit);
@@ -713,11 +730,63 @@ export interface AttackMode extends Attack {
   greatWeapon?: "2014" | "2024";
   /** the character has picked this weapon's mastery (2024), so it applies */
   masteryKnown: boolean;
+  /** shooting this magic ammunition (a line of its own, next to the weapon's plain "Ranged" one) */
+  ammunition?: AmmunitionBonus;
+}
+
+type AmmunitionKind = "arrow" | "bolt" | "sling" | "needle" | "firearm";
+
+/** What kind of ammunition a name speaks of ("Crossbow Bolt", "Bullets, Sling", "Arrows +1"), or nothing. */
+function ammunitionKindOf(name: string): AmmunitionKind | undefined {
+  const n = name.toLowerCase();
+  if (/\bneedles?\b/.test(n)) return "needle";
+  if (/\bbolts?\b/.test(n)) return "bolt";
+  if (/\barrows?\b/.test(n)) return "arrow";
+  if (/\bsling\b/.test(n)) return "sling";
+  if (/\bbullets?\b|\benergy cells?\b/.test(n)) return "firearm";
+  return undefined;
+}
+
+/** The ammunition a weapon with the Ammunition property shoots: its own setting (Aurora's ammunition), else its kind. */
+function ammunitionKindFor(r: Resolved, catalog: Catalog): AmmunitionKind | undefined {
+  const id = r.weapon?.ammunitionId;
+  const named = id ? [...catalog.values()].find((i) => i.auroraId === id || i.id === id) : undefined;
+  if (named) return ammunitionKindOf(named.name);
+  const n = (r.base ?? r.item)?.name.toLowerCase() ?? "";
+  if (n.includes("crossbow")) return "bolt";
+  if (/bow\b/.test(n)) return "arrow";
+  if (n.includes("sling")) return "sling";
+  if (n.includes("blowgun")) return "needle";
+  if (/pistol|musket|rifle|revolver|shotgun/.test(n)) return "firearm";
+  return undefined;
+}
+
+/**
+ * The carried magic ammunition with a +N ("Ammunition, +1" of either Dungeon Master's Guide) this weapon can shoot,
+ * one per name. The +N adds to attack and damage rolls made with that ammunition, on top of the weapon's own +N.
+ * The books' "Ammunition, +N" is any ammunition; the name it was given or its base (Aurora's "Arrow") narrows it.
+ */
+function magicAmmunitionFor(r: Resolved, entries: ReadonlyMap<string, Resolved>, catalog: Catalog): AmmunitionBonus[] {
+  if (!r.weapon?.ranged || !(r.weapon.properties ?? []).includes("Ammunition")) return [];
+  const shoots = ammunitionKindFor(r, catalog);
+  const seen = new Set<string>();
+  const out: AmmunitionBonus[] = [];
+  for (const a of entries.values()) {
+    const enhancement = a.item?.magic?.enhancement ?? 0;
+    if (enhancement <= 0 || a.weapon || !a.categories.includes("Ammunition") || a.entry.quantity <= 0 || !isCarried(a.entry, entries)) continue;
+    const kind = ammunitionKindOf([a.entry.name, a.base?.name, a.item?.name].filter(Boolean).join(" "));
+    if (kind && shoots && kind !== shoots) continue;
+    if (seen.has(a.name)) continue;
+    seen.add(a.name);
+    out.push({ entryId: a.entry.id, name: a.name, enhancement, itemId: a.item?.id });
+  }
+  return out;
 }
 
 /**
  * Every way each carried weapon can attack: one-handed, two-handed (versatile or two-handed weapons), thrown,
- * ranged, and the off-hand attack of a light weapon, with the fighting styles that depend on the grip:
+ * ranged (once more for each magic ammunition carried for it, with its +N), and the off-hand attack of a light
+ * weapon, with the fighting styles that depend on the grip:
  * Dueling (+2 damage, one hand, no other weapon held), Great Weapon Fighting (two hands), Thrown Weapon Fighting
  * (+2 damage thrown), Two-Weapon Fighting (the off-hand attack keeps the ability modifier). Equipped weapons first.
  */
@@ -757,6 +826,14 @@ export function attackModes(inventory: Inventory, catalog: Catalog, c: Character
 
     if (w.ranged) {
       push("Ranged", equipped, { dice: w.damage, ranged: true, range: w.range ?? "" });
+      // magic ammunition: a line of its own per kind carried, keeping the weapon's entry (its magic item's powers)
+      for (const ammunition of magicAmmunitionFor(r, entries, catalog)) {
+        const line = weaponLine(r, c, { dice: w.damage, ranged: true, range: w.range ?? "", martialArts, ammunition });
+        out.push({
+          ...line, name: `${line.name} · ${ammunition.name}`, mode: "Ranged", action: "Attack", current: equipped, equipped, masteryKnown, ammunition,
+          notes: [`${ammunition.name}: +${ammunition.enhancement} to attack and damage rolls; once it hits a target it is no longer magical`],
+        });
+      }
       continue;
     }
     if (!p.includes("Two-Handed")) {

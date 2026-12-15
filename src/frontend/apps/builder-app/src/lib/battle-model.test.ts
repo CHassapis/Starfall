@@ -67,6 +67,24 @@ it("uses edited custom figures in the sheet/PDF data and battle, then removes de
   expect(buildBattleModel(sheet(removed)).weapons.some((a) => a.name === "Frost Gauntlets")).toBe(false);
 });
 
+describe("magic ammunition in the Battle Action Simulator", () => {
+  it("is a ranged weapon line of its own, with the ammunition's +N, next to the plain one", () => {
+    const longbow: ItemInfo = { id: "longbow", name: "Longbow", elementType: "Weapon", auroraId: "ID_LONGBOW", categories: ["Weapons"], weight: 2,
+      weapon: { damage: "1d8", damageType: "piercing", range: "150/600", properties: ["Ammunition", "Heavy", "Two-Handed"], martial: true, ranged: true } };
+    const arrows: ItemInfo = { id: "ammo+1", name: "Ammunition, +1", elementType: "Magic Item", auroraId: "ID_AMMUNITION_1", categories: ["Ammunition", "Magic Weapons", "Weapons"],
+      magic: { rarity: "Uncommon", enhancement: 1 }, stackable: true };
+    const withBow = new Map([[longbow.id, longbow], [arrows.id, arrows]]);
+    const inv: Inventory = { items: [{ id: "bow", elementId: "longbow", quantity: 1, equipped: "Two-Handed" }, { id: "a", elementId: "ammo+1", quantity: 20 }], coins: {} };
+    const model = buildBattleModel({ ...sheet({ items: [], coins: {} }), attackModes: attackModes(inv, withBow, facts) });
+    const bows = model.weapons.filter((w) => w.entryId === "bow");
+    expect(bows.map((w) => [w.name, w.mode, w.melee, w.bonus, w.roll.bonus])).toEqual([
+      ["Longbow", "Ranged", false, 3, 0],
+      ["Longbow · Ammunition, +1", "Ranged", false, 4, 1],
+    ]);
+    expect(model.opportunity?.name).toBe("Unarmed Strike");
+  });
+});
+
 describe("the player's own resources", () => {
   // a made-up level 7 character: Paladin 5, Wizard 2, Charisma +2
   const data = { ...sheet({ ...inventory, items: [] }), level: 7, classLevels: [{ name: "Paladin", level: 5 }, { name: "Wizard", level: 2 }], abilities: [{ abbreviation: "CHA", calculatedModifier: 2 }], features: [{ title: "Lucky", usage: "3/Long Rest", text: "" }] } as SheetData;

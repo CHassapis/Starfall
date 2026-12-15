@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { attackKey, TraceRecorder } from "./trace";
 import {
   attackModes,
   armorClass,
@@ -146,6 +147,96 @@ describe("magic weapons with dice of their own", () => {
 
   it("imply no base when their rule is a category of weapons (+1 Weapon)", () => {
     expect(resolve(entry("w", "weapon+1"), catalog).base).toBeUndefined();
+  });
+});
+
+describe("a magic weapon's +N", () => {
+  const proficient = ["ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS", "ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS"];
+  const morningstar: ItemInfo = { id: "morningstar", name: "Morningstar", elementType: "Weapon", auroraId: "ID_MORNINGSTAR", categories: ["Weapons"], weight: 4,
+    weapon: { damage: "1d8", damageType: "piercing", properties: [], martial: true } };
+  // Aurora: <set name="weapon">Morningstar</set> and <set name="enhancement">3</set>, a rod rather than a weapon
+  const rubyRod: ItemInfo = { id: "rubyrod", name: "Ruby Rod of Asmodeus", elementType: "Magic Item", auroraId: "ID_RUBY_ROD", categories: ["Rods"], weight: 2,
+    magic: { rarity: "Artifact", attunement: true, charges: 66, enhancement: 3 }, base: { kind: "Weapon", rule: "Morningstar" } };
+  // a magic weapon with a weapon of its own and no base at all (a homebrew or third-party one)
+  const boomerang: ItemInfo = { id: "boomerang", name: "Hunter's Boomerang", elementType: "Magic Item", auroraId: "ID_BOOMERANG", categories: ["Magic Weapons"],
+    magic: { rarity: "Rare", enhancement: 2 }, weapon: { damage: "1d4", damageType: "bludgeoning", range: "60/120", properties: ["Thrown"], ranged: true } };
+  const magicBase: ItemInfo = { ...catalog.get("longsword")!, id: "oathsword", name: "Oath Sword", elementType: "Magic Item", magic: { rarity: "Rare", enhancement: 2 } };
+  const withThem = new Map(catalog).set("morningstar", morningstar).set("rubyrod", rubyRod).set("boomerang", boomerang).set("oathsword", magicBase);
+  const line = (e: InventoryEntry, scores = { STR: 16 }) => attacks(inv(e), withThem, facts(scores, {}, proficient))[0];
+
+  it("counts when the weapon is the one it names outright, with no base picked (Ruby Rod of Asmodeus)", () => {
+    expect(line(entry("r", "rubyrod", { equipped: "Main Hand" }))).toMatchObject({ name: "Ruby Rod of Asmodeus", attack: "+9 vs AC", damage: "1d8+6 piercing" });
+  });
+
+  it("counts once with that weapon picked as its base", () => {
+    expect(line(entry("r", "rubyrod", { baseElementId: "morningstar" }))).toMatchObject({ attack: "+9 vs AC", damage: "1d8+6 piercing" });
+  });
+
+  it("counts for a magic item that is a weapon itself, with no base", () => {
+    expect(line(entry("b", "boomerang"), { STR: 10, DEX: 16 } as { STR: number })).toMatchObject({ attack: "+8 vs AC", damage: "1d4+5 bludgeoning" });
+  });
+
+  it("is the item's own, never its base's as well, and a plain weapon adds nothing", () => {
+    expect(line(entry("w", "weapon+1", { baseElementId: "oathsword" }))).toMatchObject({ attack: "+7 vs AC", damage: "1d8+4 slashing" });
+    expect(line(entry("s", "longsword"))).toMatchObject({ attack: "+6 vs AC", damage: "1d8+3 slashing" });
+  });
+
+  it("shows in the trace as the magic weapon", () => {
+    const trace = new TraceRecorder();
+    attacks(inv(entry("r", "rubyrod")), withThem, facts({ STR: 16 }, {}, proficient), trace);
+    const hit = trace.get(attackKey("r", "to-hit"));
+    expect(hit?.final).toBe(9);
+    expect(JSON.stringify(hit)).toContain("Ruby Rod of Asmodeus (magic weapon)");
+  });
+});
+
+describe("magic ammunition", () => {
+  const proficient = ["ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS", "ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS"];
+  // as the server sends the Dungeon Master's Guide's: any ammunition, no base, no weapon of its own
+  const ammo = (n: number): ItemInfo => ({ id: `ammo+${n}`, name: `Ammunition, +${n}`, elementType: "Magic Item", auroraId: `ID_AMMUNITION_${n}`,
+    categories: ["Ammunition", "Magic Weapons", "Weapons"], magic: { rarity: "Uncommon", enhancement: n }, stackable: true });
+  const arrow: ItemInfo = { id: "arrow", name: "Arrow", elementType: "Item", auroraId: "ID_ARROW", categories: ["Ammunition"], weight: 0.05, stackable: true };
+  const crossbow: ItemInfo = { id: "crossbow", name: "Crossbow, Light", elementType: "Weapon", auroraId: "ID_LIGHT_CROSSBOW", categories: ["Weapons"], weight: 5,
+    weapon: { damage: "1d8", damageType: "piercing", range: "80/320", properties: ["Ammunition", "Loading", "Two-Handed"], ranged: true } };
+  const withAmmo = new Map(catalog).set("ammo+1", ammo(1)).set("ammo+2", ammo(2)).set("arrow", arrow).set("crossbow", crossbow);
+  const modesOf = (...entries: InventoryEntry[]) => attackModes(inv(...entries), withAmmo, facts({ DEX: 16 }, {}, proficient));
+
+  it("adds a line of its own with its +N to attack and damage, and keeps the plain one", () => {
+    const list = modesOf(entry("b", "longbow", { equipped: "Two-Handed" }), entry("a", "ammo+1", { quantity: 20 }));
+    expect(list.map((m) => [m.name, m.mode, m.attack, m.damage])).toEqual([
+      ["Longbow", "Ranged", "+6 vs AC", "1d8+3 piercing"],
+      ["Longbow · Ammunition, +1", "Ranged", "+7 vs AC", "1d8+4 piercing"],
+    ]);
+    expect(list[1]).toMatchObject({ entryId: "b", current: true, ammunition: { entryId: "a", enhancement: 1 } });
+  });
+
+  it("stacks with the weapon's own +N", () => {
+    const list = modesOf(entry("b", "weapon+1", { baseElementId: "longbow" }), entry("a", "ammo+2", { quantity: 10 }));
+    expect(list.map((m) => [m.name, m.attack, m.damage])).toEqual([
+      ["Longbow +1", "+7 vs AC", "1d8+4 piercing"],
+      ["Longbow +1 · Ammunition, +2", "+9 vs AC", "1d8+6 piercing"],
+    ]);
+  });
+
+  it("is only for what is carried, and each kind once", () => {
+    expect(modesOf(entry("b", "longbow"), entry("a", "ammo+1", { stored: true }))).toHaveLength(1);
+    expect(modesOf(entry("b", "longbow"), entry("a", "ammo+1", { quantity: 0 }))).toHaveLength(1);
+    expect(modesOf(entry("b", "longbow"), entry("a", "ammo+1"), entry("c", "ammo+1"), entry("d", "ammo+2")).map((m) => m.name)).toEqual([
+      "Longbow", "Longbow · Ammunition, +1", "Longbow · Ammunition, +2",
+    ]);
+  });
+
+  it("goes with the weapon that shoots it when it says which (its base or its name), and with none that do not", () => {
+    const list = modesOf(entry("b", "longbow"), entry("c", "crossbow"), entry("a", "ammo+1", { baseElementId: "arrow" }), entry("x", "ammo+2", { name: "Bolts +2" }));
+    expect(list.map((m) => m.name)).toEqual(["Longbow", "Longbow · Ammunition, +1 (Arrow)", "Crossbow, Light", "Crossbow, Light · Bolts +2"]);
+    // plain ammunition and melee or thrown weapons get nothing
+    expect(modesOf(entry("d", "dagger"), entry("p", "arrow"), entry("a", "ammo+1")).map((m) => m.name)).toEqual(["Dagger", "Dagger", "Dagger"]);
+  });
+
+  it("follows the weapon's own ammunition setting when it has one", () => {
+    const odd = new Map(withAmmo).set("bow", { ...catalog.get("longbow")!, id: "bow", name: "Siege Bow", weapon: { ...catalog.get("longbow")!.weapon!, ammunitionId: "ID_ARROW" } });
+    const list = attackModes(inv(entry("b", "bow"), entry("a", "ammo+1", { name: "Bolts +1" }), entry("x", "ammo+2", { name: "Arrows +2" })), odd, facts({ DEX: 16 }, {}, proficient));
+    expect(list.map((m) => m.name)).toEqual(["Siege Bow", "Siege Bow · Arrows +2"]);
   });
 });
 
