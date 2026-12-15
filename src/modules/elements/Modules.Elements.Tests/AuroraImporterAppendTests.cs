@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using System.Transactions;
+using System.Xml.Linq;
 using Starlights.Modules.Elements.Data;
 using Starlights.Modules.Elements.Domain;
 using Starlights.Modules.Elements.Domain.Components;
@@ -129,6 +130,40 @@ public class AuroraImporterAppendTests
         feature.GetComponents<SelectionRuleComponent>().Select(s => (s.Name, s.LevelRequirement)).Should().Equal(("Plans", 0), ("Extra Plan", 9));
         feature.GetComponents<IncludeRuleComponent>().Should().ContainSingle();
     }
+
+    [TestMethod]
+    public void BuiltInFixes_AddTheTextOnlyItemBonuses()
+    {
+        var appends = BuiltInContentFixes();
+
+        appends["ID_WOTC_DMG24_MAGIC_ITEM_SHIELD_OF_THE_CAVALIER"].Should().Equal(("ac:shield", "2", "enhancement"));
+        appends["ID_WOTC_BOMT_MAGIC_ITEM_JESTERS_MASK"].Should().BeEquivalentTo(new[] { "bard", "paladin", "sorcerer", "warlock" }
+            .SelectMany(c => new (string, string, string?)[] { ($"{c}:spellcasting:attack", "3", null), ($"{c}:spellcasting:dc", "3", null) }));
+    }
+
+    [TestMethod]
+    public async Task BuiltInFixes_ReachTheElementTheyAppendTo()
+    {
+        // the real Shield of the Cavalier's id, defined in the imported files: the built-in append gives it the +2
+        File.WriteAllText(Path.Combine(_root, "homebrew", "d-shield.xml"), """
+            <elements>
+              <element name="Shield of the Cavalier" type="Magic Item" source="Test" id="ID_WOTC_DMG24_MAGIC_ITEM_SHIELD_OF_THE_CAVALIER">
+                <setters><set name="armor">ID_INTERNAL_ARMOR_GROUP_SHIELD</set></setters>
+              </element>
+            </elements>
+            """);
+
+        var elements = await ImportAsync();
+
+        elements["ID_WOTC_DMG24_MAGIC_ITEM_SHIELD_OF_THE_CAVALIER"].GetComponents<StatisticRuleComponent>()
+            .Select(s => (s.Name, s.Value, s.StackingBonus)).Should().Equal(("ac:shield", "2", "enhancement"));
+    }
+
+    private static Dictionary<string, List<(string Name, string Value, string? Bonus)>> BuiltInContentFixes() =>
+        Services.BuiltIn.BuiltInContent.FixesDocument().Descendants("append")
+            .Where(a => a.Element("rules") is not null)
+            .ToDictionary(a => (string)a.Attribute("id")!, a => a.Element("rules")!.Elements("stat")
+                .Select(s => ((string)s.Attribute("name")!, (string)s.Attribute("value")!, (string?)s.Attribute("bonus"))).ToList());
 
     [TestMethod]
     public async Task Prerequisites_AreKeptForEveryElement()
