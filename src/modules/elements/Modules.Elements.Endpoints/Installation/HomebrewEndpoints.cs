@@ -120,8 +120,8 @@ public sealed class UploadHomebrewEndpoint : Endpoint<UploadHomebrewRequest, Upl
         XDocument document;
         try
         {
-            // XDocument.Parse refuses DTDs, so no entity tricks
-            document = XDocument.Parse(req.Content);
+            // no DTD (so no entity expansion) and nothing read from outside the file
+            document = HomebrewUploadXml.Parse(req.Content);
         }
         catch (XmlException ex)
         {
