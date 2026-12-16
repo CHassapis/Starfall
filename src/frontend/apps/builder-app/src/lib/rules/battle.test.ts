@@ -23,6 +23,7 @@ import {
   parseUsage,
   poolFromText,
   regainsOneOnShortRest,
+  restOfRegain,
   shortRest,
   spellEffect,
   spellMechanicsOf,
@@ -464,6 +465,31 @@ describe("active effects", () => {
     expect(effectFor("Aid@2", ctx("2024"))!.maxHpBonus).toBe(5);
     expect(effectFor("Aid@4", ctx("2024"))!.maxHpBonus).toBe(15);
     expect(effectFor("Fireball", ctx("2024"))).toBeNull();
+  });
+});
+
+describe("pools whose sheet text names no rest (Phase 1, G3)", () => {
+  it("reads the rest from the feature's full description", () => {
+    expect(restOfRegain("When you expend a Focus Point, it is unavailable until you finish a Short or Long Rest, at the end of which you regain all your expended points.")).toBe("short");
+    expect(restOfRegain("When you spend a ki point, it is unavailable until you finish a short or long rest, at the end of which you draw all of your expended ki back into yourself.")).toBe("short");
+    expect(restOfRegain("You regain all of your expended superiority dice when you finish a short or long rest.")).toBe("short");
+    expect(restOfRegain("You regain all spent sorcery points when you finish a long rest. Any spell slot you create with this feature vanishes when you finish a long rest.")).toBe("long");
+    expect(restOfRegain("You regain one expended use when you finish a Short Rest, and you regain all expended uses when you finish a Long Rest.")).toBe("long");
+    expect(restOfRegain("You learn maneuvers that are fueled by special dice.")).toBeUndefined();
+  });
+
+  it("a Focus Point or superiority die pool comes back on a short rest though its sheet text says nothing", () => {
+    expect(poolFromText([{ text: "You have 5 Focus Points.", regain: "short" }], "Focus Point")).toEqual({ max: 5, recharge: "short" });
+    expect(poolFromText([{ text: "You have 4 superiority dice which are d8s.", regain: "short" }], "Superiority Die")).toEqual({ max: 4, recharge: "short" });
+    // Sorcery Points stay a long rest's
+    expect(poolFromText([{ text: "You have 6 Sorcery Points.", regain: "long" }], "Sorcery Point")).toEqual({ max: 6, recharge: "long" });
+    // without a description the short text decides, as before
+    expect(poolFromText([{ text: "You have 5 Focus Points." }], "Focus Point")).toEqual({ max: 5, recharge: "long" });
+  });
+
+  it("a short rest brings the pool back in the Battle view", () => {
+    const focus = [{ title: "Focus Points", usage: "5/Short Rest" }];
+    expect(shortRest({ ...EMPTY_COMBAT, uses: { "Focus Points": 3 } }, focus, 0, 0).uses).toEqual({});
   });
 });
 

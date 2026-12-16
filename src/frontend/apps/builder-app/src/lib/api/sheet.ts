@@ -6,7 +6,7 @@ import { unarmedBonus, unarmedStrike, unarmedStrikeLeads, unarmedStrikeRow, type
 import { useSpellIndex, type SpellFigures } from "@/lib/api/magic";
 import { describeBonuses } from "@/lib/rules/custom-bonuses";
 import { generatedNameOf, isActive, isCarried, resolve, type AttackMode, type Inventory, type Resolved } from "@/lib/rules/items";
-import { spellMechanicsOf, type SpellMechanics } from "@/lib/rules/battle";
+import { restOfRegain, spellMechanicsOf, type SpellMechanics } from "@/lib/rules/battle";
 import { itemSpells, type ItemSpellRef } from "@/lib/rules/item-spells";
 import { EMPTY_MAGIC, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import { proficiencyLevel, summarizeProficiencies, type Proficiencies, type ProficiencyRegistration } from "@/lib/rules/proficiencies";
@@ -80,6 +80,8 @@ export interface SheetFeature {
   action?: string | null;
   usage?: string | null;
   text: string;
+  /** the rest that brings back all its spent points or dice, from its full description (lib/rules/battle restOfRegain) */
+  regain?: "short" | "long";
 }
 
 export interface SheetSpell {
@@ -457,6 +459,7 @@ export function useSheetData(characterId: string): {
       action: entry?.sheet?.action,
       usage: described?.usage ? fill(described.usage) : entry?.sheet?.usage ? fill(entry.sheet.usage) : null,
       text: fill(text),
+      regain: restOfRegain(plainText(entry?.description ?? "")),
     };
   }
 
