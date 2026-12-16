@@ -7,6 +7,7 @@
  */
 import { calculated, fixed, fromContent, slugOf, userSupplied, type TraceRecorder } from "./trace";
 import type { FavoriteRoll } from "./favorite-rolls";
+import { randomToken } from "@/lib/id";
 
 // ---- dice
 
@@ -671,7 +672,7 @@ function customEffect(key: string, resources: CustomResource[] | null | undefine
 }
 
 /** A new resource's id: stable for its life, so renaming it keeps what was spent. */
-export const newResourceId = () => `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+export const newResourceId = () => `r${Date.now().toString(36)}${randomToken(5)}`;
 
 /** A resource added or changed: its id stays, so what was spent stays. */
 export function saveResource(state: CombatState, r: CustomResource): CombatState {
