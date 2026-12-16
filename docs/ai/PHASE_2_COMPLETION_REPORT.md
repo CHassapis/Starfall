@@ -1,6 +1,6 @@
 # Phase 2: live tabletop improvements and automatic content compatibility
 
-Status: **gap analysis done, decisions made; mission 05 in progress** (2026-12-16). Baseline `aurora-server` 582fa39a (= live 1ed505ee
+Status: **mission 05 done (local, awaiting go-ahead to ship); 06 next** (2026-12-16). Baseline `aurora-server` 582fa39a (= live 1ed505ee
 plus the #54 handoff notes). Phase 1 (rules fidelity) is **still in progress**: mission 1 is PR #55 (waiting on CI),
 mission 2 (Focus/Ki and superiority dice on a short rest) is being worked on. This file grows into the final report;
 sections marked *(later)* are filled in as missions finish.
@@ -117,8 +117,20 @@ for the recommended option on each open decision:
 Order in practice: 05 first, and 06's read-only audit alongside, since neither touches Phase 1's files. 01 starts
 after Phase 1.
 
-## 5. Missions completed *(later)*
-## 6. Tests and measured precision/recall *(later)*
+## 5. Missions completed
+
+| Mission | Branch / commit | What it does | State |
+|---|---|---|---|
+| 05 Encounter duplication | `feature/encounter-duplicate` 03414183 (from f6b0135f) | DM-only `POST …/entries/{e}/duplicate`, one save for entry + fight. `EncounterCopy` resets the run (revision 0, inactive, round 1, no turn or initiative, no conditions/uses/recharges/legendary actions/history; monsters and NPCs at max HP) and keeps the set-up. The copy is hidden and planned, titled "(copy)" or "(copy N)"; an uploaded picture is copied. Buttons on the encounter list and in the fight's header. | committed locally; push, pull request, merge and deploy wait for the owner's go-ahead in this session |
+
+## 6. Tests and measured precision/recall
+
+| Mission | Added | Server | Web | Build | End to end |
+|---|---|---|---|---|---|
+| 05 | `EncounterCopyTests` (12) | 419 passed (characters), OpenAPI check 3/3 (regenerated: +1 path) | 466 passed, 5 skipped | backend + frontend images built | Disposable SQL + API + web from the branch (no live, no test copy): 14/14 API checks (403 without DM token, reset, set-up kept, hidden archer back at full HP and still hidden, original untouched, players get 404 for the copy's fight, the copy's picture survives deleting the original, non-encounter 404). Browser at 1440 × 900 and 390 × 844: both buttons, copy opens not running at full HP, 0 page errors. |
+
+Precision/recall *(later, mission 06)*.
+
 ## 7. Character regression comparison *(later)*
 ## 8. Outstanding defects and manual adjudication *(later)*
 ## 9. Pull requests *(later)*
