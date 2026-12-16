@@ -545,6 +545,69 @@ public sealed class RegistrationProcessorTests
         _registrations.Verify(r => r.Add(It.Is<Registration>(x => x.AssociatedElementId.Value == featureId)), included ? Times.Once : Times.Never);
     }
 
+    // Adapted from AutomaticPotato/Starfall d1d797162fc1810e9dce5ef11acb19266f3a7370 (Jeroen Jonker, MIT): a feature the
+    // character already has is withdrawn once a later grant replaces it (Circle of the Moon's Circle Forms replacing
+    // Wild Shape), and what it brought in goes with it.
+    [TestMethod]
+    public async Task ProcessRegistration_RemovesAnIncludedElement_WhenItsOwnRequirementsStopBeingMet()
+    {
+        var processor = CreateProcessor();
+        var character = Character.Create("Test");
+        var characterId = character.Id;
+        var classId = Guid.NewGuid();
+        var includeRuleId = Guid.NewGuid();
+        var featureId = Guid.NewGuid();
+        var replacementId = Guid.NewGuid();
+        var registration = Registration.Create(characterId, new(classId), "Druid", "Class");
+        var includeRule = registration.CreateIncludeRule(new(includeRuleId), new(featureId), "Wild Shape");
+        var feature = Registration.Create(characterId, new(featureId), "Wild Shape", "Class Feature");
+        feature.SetParentRegistration(registration);
+        feature.SetOriginatingRule(includeRule.Id);
+        var replacement = Registration.Create(characterId, new(replacementId), "Wild Shape Feature Replacement", "Grants");
+        List<Registration> all = [registration, feature, replacement];
+
+        _registrations.Setup(r => r.GetRegistrationAsync(registration.Id)).ReturnsAsync(registration);
+        _registrations.Setup(r => r.GetRegistrationsAsync(characterId)).ReturnsAsync(all);
+        _registrations.Setup(r => r.GetRegistrationByOriginatingRuleAsync(includeRule.Id)).ReturnsAsync(feature);
+        _registrations.Setup(r => r.DeleteRegistrationAsync(feature.Id)).ReturnsAsync(true);
+        _characters.Setup(c => c.GetCharacterAsync(characterId.Value)).ReturnsAsync(character);
+        _elements.Setup(e => e.GetElementWithRules(classId)).ReturnsAsync(CreateBaseElementWithIncludeRule(classId, includeRuleId, featureId));
+        _elements.Setup(e => e.GetElementWithRules(featureId)).ReturnsAsync(CreateIncludedElement(featureId, "Wild Shape", "Class Feature"));
+        _elements.Setup(e => e.GetElementRequirements()).ReturnsAsync(new Dictionary<Guid, string> { [featureId] = $"!{replacementId}" });
+
+        _ = await processor.ProcessRegistration(registration.Id);
+
+        registration.IncludeRules.Should().BeEmpty();
+        _registrations.Verify(r => r.DeleteRegistrationAsync(feature.Id), Times.Once);
+    }
+
+    [TestMethod]
+    public async Task ProcessRegistration_KeepsAnIncludedElement_WhileItsOwnRequirementsAreMet()
+    {
+        var processor = CreateProcessor();
+        var character = Character.Create("Test");
+        var characterId = character.Id;
+        var classId = Guid.NewGuid();
+        var includeRuleId = Guid.NewGuid();
+        var featureId = Guid.NewGuid();
+        var registration = Registration.Create(characterId, new(classId), "Druid", "Class");
+        var includeRule = registration.CreateIncludeRule(new(includeRuleId), new(featureId), "Wild Shape");
+        var feature = Registration.Create(characterId, new(featureId), "Wild Shape", "Class Feature");
+        feature.SetParentRegistration(registration);
+        feature.SetOriginatingRule(includeRule.Id);
+
+        _registrations.Setup(r => r.GetRegistrationAsync(registration.Id)).ReturnsAsync(registration);
+        _registrations.Setup(r => r.GetRegistrationsAsync(characterId)).ReturnsAsync([registration, feature]);
+        _characters.Setup(c => c.GetCharacterAsync(characterId.Value)).ReturnsAsync(character);
+        _elements.Setup(e => e.GetElementWithRules(classId)).ReturnsAsync(CreateBaseElementWithIncludeRule(classId, includeRuleId, featureId));
+        _elements.Setup(e => e.GetElementRequirements()).ReturnsAsync(new Dictionary<Guid, string> { [featureId] = $"!{Guid.NewGuid()}" });
+
+        _ = await processor.ProcessRegistration(registration.Id);
+
+        registration.IncludeRules.Should().ContainSingle();
+        _registrations.Verify(r => r.DeleteRegistrationAsync(It.IsAny<RegistrationId>()), Times.Never);
+    }
+
     [TestMethod]
     public async Task ProcessRegistration_IncludesAnElement_WhenItsOwnRequirementsNameSomethingNotInTheContent()
     {
