@@ -37,6 +37,8 @@ import { useBaseCandidates, useItemCatalog } from "@/lib/api/items";
 import { useCharacterSources } from "@/lib/api/sources";
 import {
   COINS,
+  ABILITIES,
+  ABILITY_NAMES,
   COIN_NAMES,
   armorClass,
   attackModes,
@@ -47,6 +49,7 @@ import {
   equipSlots,
   groupInventory,
   weight,
+  type Ability,
   type Attack,
   type InventoryEntry,
   type Resolved,
@@ -321,6 +324,34 @@ function AttackModes({ modes }: { modes: AttackMode[] }) {
   );
 }
 
+/**
+ * The ability a weapon's attacks use: the rules' own (Strength; Dexterity for ranged weapons; the better of the two
+ * for finesse and monk weapons), or one the player picks for a feature that allows it (Pact of the Blade, Hex
+ * Warrior, Shillelagh, Battle Smith) or a ruling at the table.
+ */
+function AbilityChooser({ r, monk, onChange }: { r: Resolved; monk: boolean; onChange: (ability: Ability | null) => void }) {
+  const w = r.weapon!;
+  const rules = w.ranged ? "DEX" : monk || (w.properties ?? []).includes("Finesse") ? "STR or DEX" : "STR";
+  return (
+    <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+      Attacks with
+      <select
+        aria-label={`Ability for ${r.name}`}
+        value={r.entry.ability ?? ""}
+        onChange={(e) => onChange((e.target.value || null) as Ability | null)}
+        className={cn("h-7 rounded-md border bg-background px-1.5 text-xs", r.entry.ability && "border-primary text-primary-text")}
+      >
+        <option value="">{rules} (the rules)</option>
+        {ABILITIES.map((a) => (
+          <option key={a} value={a}>
+            {ABILITY_NAMES[a]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove, onGive, onBonuses }: RowProps & { r: Resolved }) {
   const u = useUnits();
   const { entry, item } = r;
@@ -399,6 +430,7 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
             {charges ? ` · ${charges - (entry.chargesUsed ?? 0)}/${charges} charges` : ""}
           </p>
           {modes.length > 1 && <AttackModes modes={modes} />}
+          {r.weapon && <AbilityChooser r={r} monk={modes.some((m) => m.notes.some((n) => n.startsWith("Martial Arts")))} onChange={(ability) => onChange(entry.id, { ability })} />}
           {needsBase && <BaseChooser r={r} onChange={(id) => onChange(entry.id, { baseElementId: id })} />}
         </div>
 

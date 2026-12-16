@@ -450,6 +450,29 @@ describe("attacks", () => {
     expect(list.find((a) => a.name === "Rapier")).toMatchObject({ attack: "+6 vs AC", damage: "1d8+3 piercing", range: "5 ft" });
   });
 
+  it("uses the ability the player chose for a weapon (a Pact of the Blade longsword with Charisma)", () => {
+    const pact = { STR: 8, DEX: 12, CHA: 18 } as const;
+    const [sword] = attacks(inv(entry("s", "longsword", { equipped: "Main Hand", ability: "CHA" })), catalog, facts(pact, {}, proficient));
+    expect(sword).toMatchObject({ attack: "+7 vs AC", damage: "1d8+4 slashing" });
+    const modes = attackModes(inv(entry("s", "longsword", { equipped: "Main Hand", ability: "CHA" })), catalog, facts(pact, {}, proficient));
+    expect(modes.find((m) => m.mode === "Two hands")).toMatchObject({ attack: "+7 vs AC", damage: "1d10+4 slashing" });
+    // left to the rules, it is Strength again
+    expect(attacks(inv(entry("s", "longsword", { equipped: "Main Hand" })), catalog, facts(pact, {}, proficient))[0].attack).toBe("+2 vs AC");
+  });
+
+  it("keeps a chosen ability even where the rules would pick the better one (Strength on a rapier)", () => {
+    const [rapier] = attacks(inv(entry("r", "rapier", { ability: "STR" })), catalog, facts({ STR: 12, DEX: 18 }, {}, proficient));
+    expect(rapier).toMatchObject({ attack: "+4 vs AC", damage: "1d8+1 piercing" });
+  });
+
+  it("explains a chosen ability in the attack's trace", () => {
+    const trace = new TraceRecorder();
+    attacks(inv(entry("s", "longsword", { ability: "WIS" })), catalog, facts({ WIS: 16 }, {}, proficient), trace);
+    const hit = trace.get("attack:s:to-hit")!;
+    expect(JSON.stringify(hit)).toContain("Wisdom modifier");
+    expect(JSON.stringify(hit)).toContain("Wisdom chosen for this weapon");
+  });
+
   it("leaves out proficiency the character does not have", () => {
     const [sword] = attacks(inv(entry("s", "longsword")), catalog, facts({ STR: 14 }));
     expect(sword.attack).toBe("+2 vs AC");

@@ -21,6 +21,24 @@ public class InventoryValidationTests
     }
 
     [TestMethod]
+    [DataRow("STR")]
+    [DataRow("CHA")]
+    [DataRow(null)]
+    public void AWeaponsChosenAbility_IsKept(string? ability)
+    {
+        new CharacterInventory { Items = [Item("sword") with { Ability = ability }] }.Validate().Should().BeNull();
+    }
+
+    [TestMethod]
+    [DataRow("Charisma")]
+    [DataRow("cha")]
+    [DataRow("")]
+    public void AnAbilityThatIsNotOneOfTheSix_IsRefused(string ability)
+    {
+        new CharacterInventory { Items = [Item("sword") with { Ability = ability }] }.Validate().Should().Contain("not STR, DEX, CON, INT, WIS or CHA");
+    }
+
+    [TestMethod]
     public void AHomebrewItem_NeedsAName()
     {
         new CharacterInventory { Items = [new() { Id = "x" }] }.Validate().Should().Be("A homebrew item needs a name.");
