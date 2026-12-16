@@ -168,6 +168,46 @@ public class HomebrewWorkshopXmlTests
     }
 
     [TestMethod]
+    public void AThirdCaster_UsesTheEldritchKnightsTable_FromLevel3()
+    {
+        var elements = HomebrewWorkshopXml.ClassToXml(Moonblade with { Casting = "Third", Cantrips = 2 }, "ID_STARLIGHTS_HOMEBREW_CLASS_MOONBLADE");
+        var casting = elements.Single(e => e.Attribute("id")!.Value.EndsWith("_F_SPELLCASTING"));
+        var rules = casting.Element("rules")!;
+        rules.Elements("grant").Select(g => g.Attribute("id")!.Value).Should().Contain("ID_INTERNAL_GRANT_MULTICLASS_SPELLCASTING_SLOTS_THIRD");
+        int Slots(int spellLevel, int atLevel) => rules.Elements("stat")
+            .Where(x => x.Attribute("name")!.Value == $"moonblade:spellcasting:slots:{spellLevel}" && ((int?)x.Attribute("level") ?? 1) <= atLevel)
+            .Sum(x => (int)x.Attribute("value")!);
+        // the 2024 Eldritch Knight: 2 first-level slots at 3; 4/2 at 7; 4/3/2 at 13; 4/3/3/1 at 19
+        (Slots(1, 2), Slots(1, 3), Slots(1, 7), Slots(2, 7)).Should().Be((0, 2, 4, 2));
+        (Slots(2, 13), Slots(3, 13), Slots(3, 19), Slots(4, 19)).Should().Be((3, 2, 3, 1));
+        var spells = rules.Elements("select").Where(x => x.Attribute("name")!.Value.StartsWith("Spell")).ToList();
+        spells.Sum(x => (int?)x.Attribute("number") ?? 1).Should().Be(13);
+        spells.Min(x => (int)x.Attribute("level")!).Should().Be(3);
+        rules.Elements("select").Where(x => x.Attribute("name")!.Value.StartsWith("Cantrip")).Select(x => ((int)x.Attribute("level")!, (int?)x.Attribute("number") ?? 1))
+            .Should().Equal((3, 2), (10, 1));
+        // round trip keeps the kind
+        var back = HomebrewWorkshopXml.ClassFromXml(new XElement("elements", elements), elements[0]);
+        back.Casting.Should().Be("Third");
+    }
+
+    [TestMethod]
+    public void APactCaster_GetsMysticArcanum_AsAFeatureOfItsOwn()
+    {
+        var elements = HomebrewWorkshopXml.ClassToXml(Moonblade with { Casting = "Pact", Cantrips = 2 }, "ID_STARLIGHTS_HOMEBREW_CLASS_MOONBLADE");
+        var arcanum = elements.Single(e => e.Attribute("id")!.Value.EndsWith("_F_MYSTIC_ARCANUM"));
+        arcanum.Attribute("name")!.Value.Should().Contain("Mystic Arcanum");
+        arcanum.Descendants("select").Select(x => ((int)x.Attribute("level")!, x.Attribute("supports")!.Value))
+            .Should().Equal((11, "$(spellcasting:list),6"), (13, "$(spellcasting:list),7"), (15, "$(spellcasting:list),8"), (17, "$(spellcasting:list),9"));
+        elements[0].Element("rules")!.Elements("grant").Where(g => g.Attribute("id")!.Value.EndsWith("_F_MYSTIC_ARCANUM")).Select(g => (string?)g.Attribute("level"))
+            .Should().Equal("11");
+        // the generated feature is not one of the class's own features when read back
+        HomebrewWorkshopXml.ClassFromXml(new XElement("elements", elements), elements[0]).Features.Select(f => f.Name).Should().NotContain("Mystic Arcanum");
+        // other kinds get no arcanum
+        HomebrewWorkshopXml.ClassToXml(Moonblade with { Casting = "Full", Cantrips = 3 }, "ID_STARLIGHTS_HOMEBREW_CLASS_MOONBLADE")
+            .Should().NotContain(e => e.Attribute("id")!.Value.EndsWith("_F_MYSTIC_ARCANUM"));
+    }
+
+    [TestMethod]
     public void SubclassTargets_AreReadFromTheContent()
     {
         var targets = HomebrewWorkshopXml.SubclassTargets(
