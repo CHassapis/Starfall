@@ -288,7 +288,7 @@ export function CharacterBattlePage() {
       ? (data.items ?? []).find((i) => i.entryId === spell.item!.entryId)
       : (data.items ?? []).find((i) => i.charges && spell.origin && (spell.origin.includes(i.elementName) || spell.origin.includes(i.name)));
 
-  const cast = (spell: BattleSpell, level: number, usePact: boolean, free = false) => {
+  const cast = (spell: BattleSpell, level: number, usePact: boolean, free = false, pool = false) => {
     const item = chargedItemOf(spell);
     // an item spell's charges for the level; a spell the item's rules gave (Enspelled Armor) one charge
     const charges = spell.item ? chargesFor(spell, level) : 1;
@@ -297,6 +297,13 @@ export function CharacterBattlePage() {
       const left = Math.max(0, (item.charges ?? 0) - item.chargesUsed);
       if (charges > left) return toast.error(left > 0 ? `${item.name} has only ${left} charge${left === 1 ? "" : "s"} left` : `${item.name} has no charges left`);
       if (charges > 0) saveInventory.updateEntry(item.entryId, { chargesUsed: item.chargesUsed + charges }, failed);
+    } else if (pool && spell.poolCast) {
+      // points of a pool instead of a slot (Shadow Arts' Darkness: 1 Focus Point)
+      const owner = findPool(model.features, spell.poolCast.pool);
+      if (!owner) return toast.error(`No ${spell.poolCast.pool} pool on the sheet`);
+      const key = usesKeyOf(owner);
+      if ((usesLeft(owner.parsedUsage, state.uses, key) ?? 0) < spell.poolCast.cost) return toast.error(`Not enough ${owner.title} left`);
+      updateCombat((c) => ({ ...c, uses: { ...c.uses, [key]: (c.uses[key] ?? 0) + spell.poolCast!.cost } }));
     } else if (free) {
       const key = freeCastKey(spell.name);
       if ((spell.free?.uses ?? 0) - (state.uses[key] ?? 0) <= 0) return toast.error(`No free casts of ${spell.name} left`);
@@ -320,7 +327,9 @@ export function CharacterBattlePage() {
     const effect = effectFor(key, { ...effectCtx, edition: /\(2024\)/.test(spell.source) ? "2024" : spell.source ? "2014" : edition });
     const done = spell.item
       ? `${spell.name} cast from ${spell.item.name}${level > 0 ? ` at ${ordinal(level)} level` : ""} (${charges ? `${charges} charge${charges === 1 ? "" : "s"}` : "no charges"})`
-      : free
+      : pool && spell.poolCast
+        ? `${spell.name} cast with ${spell.poolCast.cost} ${spell.poolCast.pool}${spell.poolCast.cost === 1 ? "" : "s"}`
+        : free
         ? `${spell.name} cast without a spell slot`
         : `${spell.name} cast${spell.level > 0 ? ` with a ${usePact ? `pact (${ordinal(level)}-level)` : `${ordinal(level)}-level`} slot` : ""}`;
     if (effect && SELF_SPELLS.has(spell.name.toLowerCase())) {
@@ -485,7 +494,7 @@ interface Ctx {
   use: (slot: Slot) => void;
   spendFeature: (f: BattleFeature, amount?: number) => void;
   /** `free`: without a spell slot, from the spell's free casts (a species' or feat's spell, Mystic Arcanum) */
-  cast: (spell: BattleSpell, level: number, usePact: boolean, free?: boolean) => void;
+  cast: (spell: BattleSpell, level: number, usePact: boolean, free?: boolean, pool?: boolean) => void;
   castable: (s: BattleSpell) => boolean;
   /** lets a spell the player forgot to prepare be cast anyway */
   castAnyway: (name: string) => void;
@@ -1671,12 +1680,24 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
         : Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).filter((l) => (ctx.slotTotals[l] ?? 0) > 0 || l === spell.level);
   const pactUsable = !spell.item && slotsAllowed && !!ctx.pact && spell.level > 0 && spell.level <= ctx.pact.level;
   const firstFree = levels.find((l) => ctx.slotsLeft(l) > 0);
+  // or with points of a pool (Shadow Arts' Darkness: 1 Focus Point)
+  const poolOwner = !spell.item && spell.level > 0 && spell.poolCast ? findPool(ctx.model.features, spell.poolCast.pool) : undefined;
+  const poolLeft = poolOwner ? (usesLeft(poolOwner.parsedUsage, ctx.state.uses, usesKeyOf(poolOwner)) ?? 0) : 0;
   const [choice, setChoice] = useState<string>(
-    spell.item ? String(spell.item.level) : freeCasts && (freeLeft > 0 || !slotsAllowed) ? "free" : pactUsable && ctx.pactLeft > 0 ? "pact" : String(firstFree ?? spell.level),
+    spell.item
+      ? String(spell.item.level)
+      : freeCasts && (freeLeft > 0 || !slotsAllowed)
+        ? "free"
+        : poolOwner && (poolLeft >= spell.poolCast!.cost || !firstFree)
+          ? "pool"
+          : pactUsable && ctx.pactLeft > 0
+            ? "pact"
+            : String(firstFree ?? spell.level),
   );
   const usePact = choice === "pact";
   const useFree = choice === "free" && !!freeCasts;
-  const castAt = useFree ? spell.level : usePact && ctx.pact ? ctx.pact.level : Number(choice);
+  const usePool = choice === "pool" && !!poolOwner;
+  const castAt = useFree || usePool ? spell.level : usePact && ctx.pact ? ctx.pact.level : Number(choice);
   const cast = { damageBonus: spell.damageBonus, damageBonusFrom: spell.damageBonusFrom };
   const effect = spellEffect(spell, castAt, ctx.data.level, spell.modifier, cast);
   // how the spell's growing term is worked out at this level, written down when asked for
@@ -1695,7 +1716,7 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
     ? chargesFor(spell, castAt) > chargesLeft
     : item
       ? item.chargesUsed >= (item.charges ?? 0)
-      : spell.level > 0 && (useFree ? freeLeft <= 0 : usePact ? ctx.pactLeft <= 0 : ctx.slotsLeft(castAt) <= 0);
+      : spell.level > 0 && (useFree ? freeLeft <= 0 : usePool ? poolLeft < spell.poolCast!.cost : usePact ? ctx.pactLeft <= 0 : ctx.slotsLeft(castAt) <= 0);
   const blocked = spell.slot === "Reaction" ? ctx.noReactions : ctx.incapacitated;
   const bonus = spell.attackBonus - ctx.d20Penalty + ctx.fx.attackBonus;
   // touch and melee spell attacks count as melee for the target's conditions (Prone)
@@ -1749,6 +1770,11 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
                 {freeCasts.arcanum ? "Arcanum" : "Free"} ({freeLeft}/{freeCasts.uses} left)
               </option>
             )}
+            {poolOwner && (
+              <option value="pool">
+                {spell.poolCast!.cost} {poolOwner.title} ({poolLeft} left)
+              </option>
+            )}
             {levels.map((l) => (
               <option key={l} value={l}>
                 {ordinal(l)} ({ctx.slotsLeft(l)} left)
@@ -1757,7 +1783,7 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
             {pactUsable && <option value="pact">Pact {ordinal(ctx.pact!.level)} ({ctx.pactLeft} left)</option>}
           </select>
         )}
-        <Button size="sm" className="h-9 min-w-16 bg-primary text-primary-foreground hover:bg-primary/90 sm:h-7" disabled={!ready || noSlot || spent || blocked || needsAttunement} onClick={() => ctx.cast(spell, castAt, usePact, useFree)}>
+        <Button size="sm" className="h-9 min-w-16 bg-primary text-primary-foreground hover:bg-primary/90 sm:h-7" disabled={!ready || noSlot || spent || blocked || needsAttunement} onClick={() => ctx.cast(spell, castAt, usePact, useFree, usePool)}>
           Cast
         </Button>
       </div>

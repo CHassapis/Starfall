@@ -11,7 +11,7 @@ import { itemSpells, type ItemSpellRef } from "@/lib/rules/item-spells";
 import { EMPTY_MAGIC, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import { proficiencyLevel, summarizeProficiencies, type Proficiencies, type ProficiencyRegistration } from "@/lib/rules/proficiencies";
 import type { CalculationTrace } from "@/lib/contracts/calculation-trace";
-import { ARCANUM, freeCastFrom, freeCastUsage, type FreeCast } from "@/lib/rules/free-casts";
+import { ARCANUM, freeCastFrom, freeCastUsage, poolCastFrom, type FreeCast, type PoolCast } from "@/lib/rules/free-casts";
 import { sheetFigures, spellcastingFigures, traceSheetFigure, type SheetFigureInput } from "@/lib/sheet-figures";
 import {
   sheetEquipment,
@@ -103,6 +103,8 @@ export interface SheetSpell {
   mechanics?: SpellMechanics | null;
   /** casts without a spell slot it has per rest: a species', feat's or background's spell, Mystic Arcanum (lib/rules/free-casts) */
   free?: FreeCast | null;
+  /** points of a pool it is cast with instead of a slot (Shadow Arts' Darkness: 1 Focus Point) */
+  poolCast?: PoolCast | null;
 }
 
 export interface SheetSpellcasting {
@@ -518,14 +520,14 @@ export function useSheetData(characterId: string): {
       const above: Registration[] = [];
       for (let a = parent; a && above.length < 4; a = a.parentRegistrationId ? byRegistration.get(a.parentRegistrationId) : undefined) above.push(a);
       if (above.some((a) => /Mystic Arcanum/i.test(a.name))) s.free = ARCANUM;
-      else if (!owner && !above.some((a) => a.type === "Class" || a.type === "SubClass" || a.type === "Magic Item" || a.type === "Item")) {
-        s.free = freeCastFrom(
-          above.map((a) => {
-            const e = entries.get(a.associatedElementId);
-            return [plainText(e?.description ?? ""), ...(e?.sheet?.descriptions ?? []).map((d) => d.text)].join(" ");
-          }),
-          proficiencyBonus,
-        );
+      else {
+        const texts = above.map((a) => {
+          const e = entries.get(a.associatedElementId);
+          return [plainText(e?.description ?? ""), ...(e?.sheet?.descriptions ?? []).map((d) => d.text)].join(" ");
+        });
+        if (!owner && !above.some((a) => a.type === "Class" || a.type === "SubClass" || a.type === "Magic Item" || a.type === "Item")) s.free = freeCastFrom(texts, proficiencyBonus);
+        // a spell a feature casts with points of a pool (Shadow Arts, the Four Elements' disciplines)
+        if (!owner && !s.free) s.poolCast = poolCastFrom(texts, s.name);
       }
     }
     (owner ? owner.casting.spells : otherSpells).push(s);
@@ -744,6 +746,7 @@ export function withUnarmedStrike(sheet: SheetData): SheetAttackLine[] {
     features: sheet.features,
     bonus: sheet.unarmedBonus,
     unarmedFightingDie: sheet.unarmedFightingDie,
+    unarmored: sheet.armor ? !sheet.armor.armorKind && !sheet.armor.hasShield : undefined,
   });
   const row = unarmedStrikeRow(strike);
   const weapons = sheet.attacks.filter((a) => !a.unarmed);

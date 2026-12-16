@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SheetData, SheetSpell } from "@/lib/api/sheet";
 import { buildBattleModel, restablesOf } from "@/lib/battle-model";
 import { longRest, shortRest, type CombatState } from "@/lib/rules/battle";
-import { ARCANUM, freeCastFrom, freeCastKey } from "./free-casts";
+import { ARCANUM, freeCastFrom, freeCastKey, poolCastFrom } from "./free-casts";
 
 describe("free casts read from the granting feature", () => {
   it("a 2024 species or feat spell: once per long rest, slots too", () => {
@@ -86,5 +86,17 @@ describe("free casts in the Battle view", () => {
     const spent = state({ [freeCastKey("Faerie Fire")]: 1, [freeCastKey("Detect Magic")]: 1, [freeCastKey("Mass Suggestion")]: 1 });
     expect(shortRest(spent, restablesOf(model), 0, 0).uses).toEqual({ [freeCastKey("Faerie Fire")]: 1, [freeCastKey("Mass Suggestion")]: 1 });
     expect(longRest(spent, restablesOf(model), 5, "2024").uses).toEqual({});
+  });
+});
+
+describe("spells cast with points of a pool (Phase 1, G5)", () => {
+  it("reads the pool and the cost for the spell the text names", () => {
+    expect(poolCastFrom(["Darkness. You can expend 1 Focus Point to cast the Darkness spell without spell components."], "Darkness")).toEqual({ pool: "Focus Point", cost: 1 });
+    expect(poolCastFrom(["You can spend 3 ki points to cast hold person."], "Hold Person")).toEqual({ pool: "Ki", cost: 3 });
+  });
+
+  it("gives nothing for another spell, or text that names no cost", () => {
+    expect(poolCastFrom(["You can expend 1 Focus Point to cast the Darkness spell."], "Minor Illusion")).toBeNull();
+    expect(poolCastFrom(["You know the Minor Illusion spell."], "Minor Illusion")).toBeNull();
   });
 });

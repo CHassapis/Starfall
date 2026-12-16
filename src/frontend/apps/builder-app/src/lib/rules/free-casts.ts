@@ -55,3 +55,30 @@ export function freeCastFrom(texts: readonly string[], proficiencyBonus: number)
   }
   return null;
 }
+
+/** A spell cast by spending points of a pool instead of a slot: "You can expend 1 Focus Point to cast the Darkness spell". */
+export interface PoolCast {
+  /** the pool, as the battle view finds it ("Focus Point", "Ki") */
+  pool: string;
+  cost: number;
+}
+
+const COUNT: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The points a granting feature's text says this spell costs, when it is cast from a pool rather than with a slot:
+ * 2024 Shadow Arts ("expend 1 Focus Point to cast the Darkness spell"), the 2014 Way of the Four Elements' disciplines
+ * ("You can spend 3 ki points to cast hold person"). Null when no text names the spell so.
+ */
+export function poolCastFrom(texts: readonly string[], spellName: string): PoolCast | null {
+  const re = new RegExp(`\\b(?:spend|expend)s? (\\d+|${Object.keys(COUNT).join("|")}) ([a-z’' ]+?) points? to cast (?:the |a |an )?${escapeRegex(spellName)}\\b`, "i");
+  for (const text of texts) {
+    const m = text?.match(re);
+    if (!m) continue;
+    const word = m[2].trim().toLowerCase();
+    const pool = word === "ki" ? "Ki" : `${word.replace(/\b\w/g, (c) => c.toUpperCase())} Point`;
+    return { pool, cost: COUNT[m[1].toLowerCase()] ?? Number(m[1]) };
+  }
+  return null;
+}

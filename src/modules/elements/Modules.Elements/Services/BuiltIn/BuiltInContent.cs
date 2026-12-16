@@ -89,7 +89,14 @@ public static class BuiltInContent
                 new XAttribute("id", f.Id),
                 new XElement("rules", new XElement("grant",
                     new XAttribute("type", "Condition"),
-                    new XAttribute("id", $"ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_{f.Damage.ToUpperInvariant()}")))))));
+                    new XAttribute("id", $"ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_{f.Damage.ToUpperInvariant()}"))))),
+            // Shadow Arts (Player's Handbook 2024, Warrior of Shadow): "You can expend 1 Focus Point to cast the Darkness
+            // spell"; the content grants only Minor Illusion and darkvision, so the spell never reached the character
+            new XElement("append",
+                new XAttribute("id", "ID_WOTC_PHB24_ARCHETYPE_FEATURE_MONK_SHADOW_SHADOW_ARTS"),
+                new XElement("rules", new XElement("grant",
+                    new XAttribute("type", "Spell"),
+                    new XAttribute("id", "ID_WOTC_PHB24_SPELL_DARKNESS"))))));
 
     /// <summary>
     /// Damage resistance an item gives while held or worn, written only in its 2014 text; the 2024 versions of the same

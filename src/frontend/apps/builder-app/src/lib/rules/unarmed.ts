@@ -113,6 +113,11 @@ export interface UnarmedStrikeInput {
   bonus?: UnarmedBonus;
   /** the Unarmed Fighting style's die (6 or 8), when the character has it */
   unarmedFightingDie?: number;
+  /**
+   * no armor worn and no shield held: Martial Arts and Dazzling Footwork need it. Left out: taken as true (callers
+   * that don't know the armor)
+   */
+  unarmored?: boolean;
 }
 
 export interface UnarmedStrike {
@@ -122,6 +127,8 @@ export interface UnarmedStrike {
   /** added to the die; without a die, the whole damage */
   damage: number;
   martialArts: boolean;
+  /** College of Dance's Bardic Damage (Dazzling Footwork): the Bardic Inspiration die plus Dexterity */
+  dance?: boolean;
   /** where item bonuses come from ("+2 to hit and damage: Wraps of Unarmed Power, +2") */
   notes: string[];
 }
@@ -134,19 +141,32 @@ const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
  * Unarmed Fighting style rolls its die instead of the 1; items add what lib/rules/unarmed reads.
  */
 export function unarmedStrike(i: UnarmedStrikeInput): UnarmedStrike {
-  const martialArts = i.features.find((f) => /^Martial Arts\b/i.test(f.title));
-  const martialDie = Number(martialArts?.text.match(/\b1?d(4|6|8|10|12)\b/)?.[1] ?? 0);
-  const die = Math.max(martialDie, i.unarmedFightingDie ?? 0);
-  const ability = martialArts ? Math.max(i.str, i.dex) : i.str;
+  const unarmored = i.unarmored ?? true;
+  const dieIn = (text: string | undefined) => Number(text?.match(/\b1?d(4|6|8|10|12)\b/)?.[1] ?? 0);
+  const martialArts = unarmored ? i.features.find((f) => /^Martial Arts\b/i.test(f.title)) : undefined;
+  const martialDie = dieIn(martialArts?.text);
+  // College of Dance (Player's Handbook 2024), Dazzling Footwork's Bardic Damage, without armor or a shield: Dexterity
+  // may replace Strength for the attack, and the damage may be the Bardic Inspiration die plus Dexterity
+  const footwork = unarmored ? i.features.find((f) => /^Dazzling Footwork\b/i.test(f.title)) : undefined;
+  const danceDie = dieIn(footwork?.text);
+  const die = Math.max(martialDie, danceDie, i.unarmedFightingDie ?? 0);
+  const ability = martialArts || footwork ? Math.max(i.str, i.dex) : i.str;
+  const dance = !!footwork && danceDie > 0 && die === danceDie && danceDie > martialDie;
+  // Bardic Damage adds Dexterity; Martial Arts the better of the two
+  const damageAbility = dance && !martialArts ? i.dex : ability;
   const items = i.bonus ?? { attack: 0, damage: 0, sources: [] };
   return {
     toHit: ability + i.proficiencyBonus + items.attack,
     die,
-    damage: (die ? 0 : 1) + ability + items.damage,
+    damage: (die ? 0 : 1) + damageAbility + items.damage,
     martialArts: !!martialArts,
-    notes: items.sources.map((s) =>
-      s.attack === s.damage ? `${signed(s.attack)} to hit and damage: ${s.name}` : `${signed(s.attack)} to hit, ${signed(s.damage)} damage: ${s.name}`,
-    ),
+    dance,
+    notes: [
+      ...(dance ? [`Bardic Damage: the Bardic Inspiration die (d${danceDie}) plus Dexterity, without armor or a shield`] : []),
+      ...items.sources.map((s) =>
+        s.attack === s.damage ? `${signed(s.attack)} to hit and damage: ${s.name}` : `${signed(s.attack)} to hit, ${signed(s.damage)} damage: ${s.name}`,
+      ),
+    ],
   };
 }
 
@@ -161,7 +181,7 @@ export function unarmedStrikeRow(s: UnarmedStrike) {
     range: "5 ft",
     attack: `${signed(s.toHit)} vs AC`,
     damage: `${s.die ? `1d${s.die}${signed(s.damage)}` : s.damage} bludgeoning`,
-    description: [...(s.martialArts ? ["Martial Arts"] : []), ...s.notes].join(", "),
+    description: [...(s.martialArts ? ["Martial Arts"] : []), ...(s.dance ? ["Dazzling Footwork"] : []), ...s.notes.filter((n) => !n.startsWith("Bardic Damage"))].join(", "),
     unarmed: true as const,
   };
 }
@@ -170,4 +190,4 @@ export function unarmedStrikeRow(s: UnarmedStrike) {
  * Whether the Unarmed Strike matters enough to lead the sheet's attack list (a monk, Unarmed Fighting, or an item
  * that improves it); otherwise it comes last, where the printed sheet's four rows may leave it out.
  */
-export const unarmedStrikeLeads = (s: UnarmedStrike) => s.martialArts || s.die > 0 || s.notes.length > 0;
+export const unarmedStrikeLeads = (s: UnarmedStrike) => s.martialArts || !!s.dance || s.die > 0 || s.notes.length > 0;
