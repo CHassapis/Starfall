@@ -1,0 +1,145 @@
+# Starfall development plan to v1.0 (authoritative, scope frozen)
+
+Created 2026-12-16. This file is the single plan and progress tracker for the owner's programme to v1.0: Phase 1
+(rules fidelity), Phase 2 (live tabletop and content compatibility, with the legality addendum), the Unearthed Arcana
+2025–2026 integration, Phase 3 (hardening), Phase 4 (regression gate, consolidation, final refinement) with 4B
+(community forks) and its external-reference addenda, and the final deliverables (maintenance skill, v1.0). The
+owner's briefs are the source; overlapping instructions are merged into one requirement each below.
+
+**Scope is frozen.** Nothing outside this file is authorised. A new idea becomes a "deferred" row, not work.
+
+## 1. Order of authority
+
+1. [DEVELOPMENT_DIRECTIVE.md](DEVELOPMENT_DIRECTIVE.md): permanent rules (one mission and branch at a time, owner
+   approval, reuse first, no new stack). It wins over everything here.
+2. This plan: what is authorised, in what order, and its status.
+3. Phase reports (evidence, filled as missions finish): `PHASE_1_RULES_FIDELITY_REPORT.md`,
+   `PHASE_2_COMPLETION_REPORT.md`, `PHASE_3_COMPLETION_REPORT.md`, `UA_2025_2026_INTEGRATION_REPORT.md`,
+   `PHASE_4_COMPLETION_REPORT.md` (with the 4B and external-reference sections), `V1_0_RELEASE_NOTES.md`.
+
+## 2. Rules that apply to every requirement (stated once)
+
+- **Approval.** Push, merge, deploy, production data changes and tags need the owner's go-ahead in the session doing
+  them. Standing go-ahead given 2026-12-16 ("ship everything when they are completed"): a finished, CI-green pull
+  request may be merged and deployed with the guarded routine (snapshot, verified backup, rollback images, build,
+  imports/reprocess only when content changed, snapshot compare, status, public door, error log, read-only browser
+  check). **v1.0.0 is tagged only after the owner reviews the final report and release notes** (the Phase 4 release
+  gate supersedes earlier release wording).
+- **Shared resources.** One repository checkout, one test copy and one live deploy are shared by all sessions: any
+  step that moves the main checkout, uses the test copy or deploys runs under the shared deploy lock (see the
+  deployment skill). Never test on production; real data only on the test copy or disposable installs.
+- **Stack.** Keep .NET / React / SQL Server / Docker Compose, the modular monolith, the Aurora rules engine, Aurora and
+  5etools compatibility, existing data, themes, sheets, units and access control. No new rules engine, database,
+  language, service, runtime AI, telemetry, native app or major dependency.
+- **Accuracy.** Deterministic logic only; an unsupported mechanic is shown as manual, never guessed. Expected values
+  are established independently of the code under test; a failing test is never fixed by accepting its new output.
+  Missing fixtures or skipped mandatory suites are failures, not passes.
+- **Privacy and licensing.** No book text, private content (UA PDFs and their conversions), character data, player
+  names, credentials or server details in git. Reused code keeps its licence notice, original author and source
+  commit (cherry-pick `-x`, or an adaptation commit with verified `Co-authored-by`); inspection alone earns an
+  acknowledgement, never a fabricated commit. No contact with other projects on the owner's behalf.
+- **External projects** (Starlights, Borealis, DaybreakBuilder, Incudo, Soul Forge, Aurora Lights, Heroquill, Aurora
+  Borealis, Tome & Table, Aurora XML Helper, 5e SRD API, community forks) are references, not checklists. A
+  disagreement between engines starts an investigation against the rules; no engine is authoritative. Each subject
+  is reviewed once and closed.
+
+## 3. Requirements and tracker
+
+Status: **done** (merged and live), **review** (pull request open), **active**, **next**, **outstanding**,
+**deferred**, **superseded**, **rejected**. "→" names the requirement that absorbed a duplicate.
+
+### Phase 1: rules fidelity (this programme's first phase)
+
+| Id | Requirement | Status |
+|---|---|---|
+| P1-G1/G2 | Free casts of species/feat/background spells; Mystic Arcanum | done (#55) |
+| P1-G3 | Focus/Ki and superiority dice recover on a short rest | done (#56, deploys with #57) |
+| P1-G4/G5 | College of Dance Bardic Damage; Shadow Arts' Darkness; spells cast with pool points | review (#57) |
+| P1-G6 | DM view shows stale max HP / AC / passive Perception | superseded → P2-A1 |
+| P1-G7 | Official features with missing or broken usage lines (content corrections) | next |
+| P1-G8 | Homebrew third-casters and arcanum-style picks | outstanding (feeds UA) |
+| P1-R | Reference characters at thresholds, all-character comparison, Phase 1 report | outstanding |
+
+### Phase 2: live tabletop, content compatibility, legality
+
+| Id | Requirement (merged sources) | Status |
+|---|---|---|
+| P2-A1 | Unified player/DM combat state: DM damage/heal/temp HP/conditions on PCs, resistances, 0 HP, per-write revision, fight row lock, idempotent operations, stale-tab protection (+ P1-G6, + Heroquill shared-state review, + P3 D-items for combat) | outstanding (after Phase 1) |
+| P2-A2 | Concentration prompts from any damage path | outstanding |
+| P2-A3 | Condition/effect durations | outstanding |
+| P2-A4 | Small encounter history with safe undo | outstanding |
+| P2-A5 | Encounter duplication with state reset | outstanding (can go first) |
+| P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | outstanding |
+| P2-C1 | Content interpretation audit, written source precedence, deterministic recognisers with conditions kept, Structured/Recognised/Partial/Manual/Conflict classification, duplicate-effect prevention, reason codes and Content Health section (+ P4.2 diagnostics, + Aurora XML Helper, + Heroquill conditional effects) | outstanding |
+| P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | outstanding |
+| P2-C3 | Validation on content update: changed ids, affected characters, before/after figures, compatibility report, hold-and-promote, known-good recovery (+ P4.6 import preview) | outstanding |
+
+### Unearthed Arcana 2025–2026
+
+| Id | Requirement | Status |
+|---|---|---|
+| UA-1 | Inventory of the supplied documents, upstream availability, revision map | active (5 of 9 documents supplied; 4 requested) |
+| UA-2 | Private content (outside git) through the homebrew/local pipeline, off by default, revisions distinct; reusable engine support where a pattern recurs | outstanding |
+| UA-3 | Integration report and verification | outstanding |
+
+### Phase 3: hardening
+
+| Id | Requirement | Status |
+|---|---|---|
+| P3-S | Security: dependency advisories (incl. Pkcs), web image/nginx refresh, access-matrix tests, XML/upload safety, deployment exposure (+ 4B.2 CORS review) | outstanding (web image refresh: next) |
+| P3-D | Data integrity and failure tests outside combat (builder, trades, gifts, Save/Discard, content updates) | outstanding |
+| P3-B | Backup and recovery: isolated off-site restore rehearsal with measured RTO/RPO, clean-install inputs, failure visibility, rollback matrix | outstanding (test-copy retention fix: done 2026-12-08) |
+| P3-P | Performance baseline and storage rules (measured, no speculative work) | outstanding |
+| P3-I | Linux kit on a disposable install; browsers/devices (physical vs emulated); Windows unverified unless really run (+ 4B.1 local development) | outstanding |
+
+### Phase 4: regression gate, consolidation, final refinement (with 4B and external references)
+
+| Id | Requirement (merged sources) | Status |
+|---|---|---|
+| P4-R | One mechanical regression gate: stable check ids, recorded outcomes, missing/disappeared checks fail, regressions block promotion, baseline changes need approval; public synthetic fixtures + private content-dependent data; differential checks against Aurora saves; bounded seeded generated and pairwise characters (Borealis gate, Incudo oracle and ADR 0042, Soul Forge, DaybreakBuilder and Aurora Borealis tests, Aurora Lights behaviours: reviewed once each) | outstanding |
+| P4-V | Content version grouping and preferred copies in pickers, never changing a character's selection | outstanding |
+| P4-U | Unified selection interface (search, edition/source filters, counts, version marks, Show all options with reasons) on the existing pickers (UI half of P2-L) | outstanding |
+| P4-K | Linked element descriptions (only if small) | outstanding (deferrable) |
+| P4-F | Combined feature presentation (only if small) | outstanding (deferrable) |
+| P4-C | Code consolidation with demonstrated equivalence (+ P3 technical debt) | outstanding |
+| P4-A | Attribution and licensing: third-party notices, bundled art/logos/sheet templates options for the owner (+ P3 licensing, + 4B.8) | outstanding |
+| P4-B1..B3 | Local/Windows development setup, CORS ordering, Aspire simplification (Giacomo Macrini's fork) | outstanding |
+| P4-B4 | Identifier generation without `crypto.randomUUID()` on plain-HTTP LAN origins (AutomaticPotato) | outstanding |
+| P4-B5 | Bestiary stat-block-only printing (AutomaticPotato) | outstanding |
+| P4-B6 | Deployment maintenance reconciliation (AutomaticPotato's custom-Compose backup) | likely done (#25, adapted with credit): verify |
+| P4-B7 | Moon Druid / feature replacement reconciliation | likely done (#38): add missing test cases |
+| P4-B9 | Community update awareness: release check in Server Status (opt-out, cached, no telemetry), fork/provenance awareness, safe fork-sync docs | outstanding |
+| P4-M12 | Metric units (DaybreakBuilder addendum) | done earlier (#24, Imperial/Metric display) |
+| P4-X | Remaining external-reference findings not covered above (Tome & Table permissions, Priority C repositories only on a specific question) | outstanding (bounded) |
+
+### Final deliverables
+
+| Id | Requirement | Status |
+|---|---|---|
+| F-V | Final integrated verification (full lifecycle, all suites, live-copy comparison) (+ P3 M7, + P4.11) | outstanding |
+| F-S | `.claude/skills/starfall-maintenance/` (SKILL.md + references: architecture map, mechanical index, troubleshooting, testing, operations), every path and command verified, public-safe; CLAUDE.md / AGENTS.md / directive reconciled | outstanding |
+| F-D | README, installation and maintenance docs, handover, architecture, OpenAPI accuracy, CHANGELOG, `V1_0_RELEASE_NOTES.md` | outstanding |
+| F-R | v1.0.0 tag and GitHub release after the owner's final review; directive updated to maintenance mode | outstanding |
+
+## 4. Execution order
+
+Dependencies decide it; sessions may work in parallel only on disjoint files and under the shared lock.
+
+1. Phase 1 to the end (P1-G4/G5 → G7 → G8 → R).
+2. In parallel, no shared files: P2-A5, the read-only part of P2-C1, UA-1/UA-2 content work, P3-B rehearsal,
+   P3-S web image refresh, P3-P baseline.
+3. After Phase 1: P2-A1 → A2 → A3 → A4; P2-L with P4-U; P2-C1 → C2 → C3 (with P4-V, P4-R groundwork).
+4. Phase 3 items that wait on Phase 2 (new endpoints' access tests, combat concurrency verification).
+5. Phase 4: P4-R gate, 4B items, P4-C, P4-A, then P4-K/P4-F only if small.
+6. Final: F-V, F-S, F-D, owner review, F-R. Then maintenance mode.
+
+## 5. Owner decisions pending
+
+- Pre-deploy backups: keep the newest past the Sunday cleanup, or keep today's rule. RPO 24 h or log backups;
+  recovery model SIMPLE or FULL with log backups. Where a missed nightly/off-site run should be noticed.
+- Licensing for v1.0: keep, replace or remove upstream pictures, portraits and the D&D logos on sheet templates.
+- Content updates: auto-promote when no character's figures change and hold otherwise (recommended), or keep
+  applying every night.
+- Lint in CI and "branch must be up to date" before merge.
+- The two unmerged 2026-10 fix branches: merge or close.
+- The four Unearthed Arcana documents not yet supplied.
