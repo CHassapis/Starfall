@@ -8,7 +8,8 @@ using Starlights.Platform.Data;
 namespace Starlights.Modules.Characters.Endpoints.Campaigns;
 
 /// <summary>A magic item's healing (Kind "heal") or temporary hit points ("tempHp"), rolled by the user, for another party member.</summary>
-public sealed record ItemEffectRequest(Guid FromCharacterId, Guid ToCharacterId, string? Kind, int Amount);
+/// <summary>RequestId (optional, a UUID): the same request sent again (a retry) changes nothing the second time.</summary>
+public sealed record ItemEffectRequest(Guid FromCharacterId, Guid ToCharacterId, string? Kind, int Amount, string? RequestId = null);
 
 /// <summary>Only who got it: players never see another character's hit points.</summary>
 public sealed record ItemEffectResponse(string Name);
@@ -52,7 +53,8 @@ public sealed class ItemEffectEndpoint : Endpoint<ItemEffectRequest, ItemEffectR
         }
         var characters = _persistence.GetRepository<ICharactersRepository>();
         await using var locked = await characters.LockAsync(req.FromCharacterId, req.ToCharacterId);
-        var problem = PartyItemEffect.Validate(campaign, req.FromCharacterId, req.ToCharacterId, req.Kind, req.Amount);
+        var problem = PartyItemEffect.Validate(campaign, req.FromCharacterId, req.ToCharacterId, req.Kind, req.Amount)
+            ?? (PartyItemEffect.ValidRequestId(req.RequestId) ? null : "A request id is letters, digits, - and _ (up to 64).");
         var to = problem is null ? await characters.GetCharacterAsync(req.ToCharacterId) : null;
         if (problem is not null || to is null || await characters.GetCharacterAsync(req.FromCharacterId) is null)
         {
@@ -61,7 +63,7 @@ public sealed class ItemEffectEndpoint : Endpoint<ItemEffectRequest, ItemEffectR
             return;
         }
 
-        to.UpdateCombat(PartyItemEffect.Apply(to.Combat, req.Kind!, req.Amount));
+        to.UpdateCombat(PartyItemEffect.Apply(to.Combat, req.Kind!, req.Amount, req.RequestId));
         await _persistence.SaveChangesAsync();
         await locked.CommitAsync();
         await Send.OkAsync(new ItemEffectResponse(to.Name), ct);

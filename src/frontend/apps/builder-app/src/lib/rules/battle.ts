@@ -729,6 +729,10 @@ export interface CombatState {
   favoriteRolls?: FavoriteRoll[] | null;
   /** how many times a party member changed this state (a potion they gave): kept by the server, sent back as loaded */
   received?: number;
+  /** how many times the state was written, by anyone: kept by the server, sent back as loaded (lib/api/combat-save.ts) */
+  revision?: number;
+  /** request ids of the latest changes from outside (kept by the server) */
+  applied?: string[] | null;
 }
 
 export const EMPTY_COMBAT: CombatState = {

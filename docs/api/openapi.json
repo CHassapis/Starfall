@@ -5689,6 +5689,24 @@
               "string"
             ],
             "format": "int32"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "applied": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -10584,6 +10602,12 @@
               "string"
             ],
             "format": "int32"
+          },
+          "requestId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

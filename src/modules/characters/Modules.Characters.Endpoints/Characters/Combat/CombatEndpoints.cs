@@ -38,8 +38,9 @@ public sealed class GetCharacterCombatEndpoint : EndpointWithoutRequest<Characte
 
 /// <summary>
 /// Replaces the character's state in a fight (the rules do not depend on it, so nothing is reprocessed). A state
-/// loaded before someone else changed it (Received is behind) is refused with 409 and the current state, so a
-/// simulator left open doesn't undo a party member's potion; Received itself is never taken from the request.
+/// made from an older one (its Revision is not the current one, or Received is behind) is refused with 409 and the
+/// current state, so a tab left open or a save overtaken by another doesn't undo what happened since; Received,
+/// Revision and Applied are never taken from the request.
 /// </summary>
 public sealed class UpdateCharacterCombatEndpoint : Endpoint<CharacterCombat>
 {
@@ -80,7 +81,10 @@ public sealed class UpdateCharacterCombatEndpoint : Endpoint<CharacterCombat>
             return;
         }
 
-        if (req.Received < character.Combat.Received)
+        // a save made from an older state: another tab, a save still on its way, a party member's potion. A save that
+        // names no revision (an API client that does not know them) is checked against Received only, as before.
+        var current = character.Combat;
+        if (req.Received < current.Received || (req.Revision is int revision && revision != (current.Revision ?? 0)))
         {
             HttpContext.Response.StatusCode = StatusCodes.Status409Conflict;
             await HttpContext.Response.WriteAsJsonAsync(character.Combat, ct);
@@ -91,9 +95,11 @@ public sealed class UpdateCharacterCombatEndpoint : Endpoint<CharacterCombat>
         character.UpdateCombat(req with
         {
             Version = 1,
-            Received = character.Combat.Received,
-            Resources = req.Resources ?? character.Combat.Resources,
-            FavoriteRolls = req.FavoriteRolls ?? character.Combat.FavoriteRolls,
+            Received = current.Received,
+            Revision = (current.Revision ?? 0) + 1,
+            Applied = current.Applied,
+            Resources = req.Resources ?? current.Resources,
+            FavoriteRolls = req.FavoriteRolls ?? current.FavoriteRolls,
         });
         await _persistence.SaveChangesAsync();
         await locked.CommitAsync();

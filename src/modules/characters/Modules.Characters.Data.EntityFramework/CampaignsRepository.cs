@@ -15,6 +15,8 @@ internal class CampaignsRepository : RepositoryBase<Campaign>, ICampaignsReposit
     public Task<List<CampaignEntry>> GetEntriesAsync(Guid campaignId) =>
         Entries.Where(e => e.CampaignId == campaignId).OrderBy(e => e.Kind).ThenBy(e => e.Number).ThenBy(e => e.Sort).ThenBy(e => e.CreatedAt).ToListAsync();
 
+    public Task<ICharacterLock> LockEntryAsync(Guid entryId) => RowLocks.LockAsync(Context, "characters.campaign_entry", [entryId]);
+
     public Task<CampaignEntry?> GetEntryAsync(Guid campaignId, Guid entryId) =>
         Entries.SingleOrDefaultAsync(e => e.CampaignId == campaignId && e.Id == entryId);
 

@@ -69,4 +69,53 @@ public class PartyItemEffectTests
         new CharacterCombat { Received = 3 }.Validate().Should().BeNull();
         new CharacterCombat { Received = -1 }.Validate().Should().NotBeNull();
     }
+
+    [TestMethod]
+    public void EachEffect_MovesTheRevisionOn()
+    {
+        var once = PartyItemEffect.Apply(new CharacterCombat { Revision = 4 }, PartyItemEffect.Heal, 2);
+        once.Revision.Should().Be(5);
+        PartyItemEffect.Apply(new CharacterCombat(), PartyItemEffect.Heal, 2).Revision.Should().Be(1, "a state from before revisions counts as 0");
+    }
+
+    [TestMethod]
+    public void TheSameRequestId_ChangesTheStateOnce()
+    {
+        var hurt = new CharacterCombat { Damage = 20, Revision = 1 };
+        var once = PartyItemEffect.Apply(hurt, PartyItemEffect.Heal, 5, "req-1");
+        var twice = PartyItemEffect.Apply(once, PartyItemEffect.Heal, 5, "req-1");
+        twice.Should().BeSameAs(once);
+        twice.Damage.Should().Be(15);
+        PartyItemEffect.Apply(twice, PartyItemEffect.Heal, 5, "req-2").Damage.Should().Be(10, "another request heals again");
+    }
+
+    [TestMethod]
+    public void RequestIds_AreRemembered_UpToAFixedNumber()
+    {
+        var state = new CharacterCombat();
+        for (var i = 0; i < CharacterCombat.AppliedKept + 5; i++)
+        {
+            state = PartyItemEffect.Apply(state, PartyItemEffect.TemporaryHitPoints, 1, $"r{i}");
+        }
+        state.Applied!.Count.Should().Be(CharacterCombat.AppliedKept);
+        state.Applied[^1].Should().Be($"r{CharacterCombat.AppliedKept + 4}");
+        state.HasApplied("r0").Should().BeFalse("the oldest ones are forgotten");
+    }
+
+    [TestMethod]
+    public void RequestIds_AreShortAndPlain()
+    {
+        PartyItemEffect.ValidRequestId(null).Should().BeTrue();
+        PartyItemEffect.ValidRequestId("0123456789abcdef0123456789abcdef").Should().BeTrue();
+        PartyItemEffect.ValidRequestId("").Should().BeFalse();
+        PartyItemEffect.ValidRequestId("not ok!").Should().BeFalse();
+        PartyItemEffect.ValidRequestId(new string('a', 65)).Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void ANegativeRevision_IsRefused()
+    {
+        new CharacterCombat { Revision = 2 }.Validate().Should().BeNull();
+        new CharacterCombat { Revision = -1 }.Validate().Should().NotBeNull();
+    }
 }
