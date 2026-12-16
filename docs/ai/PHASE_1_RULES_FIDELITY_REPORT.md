@@ -1,6 +1,6 @@
 # Phase 1: rules fidelity and mechanical completion
 
-Status: **gap analysis done, implementation not started** (2026-12-16). Baseline `aurora-server` 1ed505ee (live).
+Status: **mission 1 of 7 done, in review (#55)** (2026-12-16). Baseline `aurora-server` 1ed505ee (live).
 This file grows into the final report; sections marked *(later)* are filled in as missions finish.
 
 ## 1. Starting point
@@ -72,10 +72,28 @@ They stay as text, with custom resources and custom attacks for the table's own 
 Each mission: reproduce, expected behaviour from the book, smallest fix, tests, copy comparison, pull request for
 approval. Nothing is merged or deployed without the owner's go-ahead.
 
-## 4. Corrections completed *(later)*
-## 5. Tests *(later)*
-## 6. Character regression comparison *(later)*
+## 4. Corrections completed
+
+| Mission | Gap | Pull request | State |
+|---|---|---|---|
+| 1 | G1 free casts of species/feat/background spells; G2 Mystic Arcanum; plus a combat-save defect found while testing (two changes in a row lost the first) | #55 | in review |
+
+## 5. Tests
+
+| Mission | Added | Web | Server | Build | Browser (test copy) |
+|---|---|---|---|---|---|
+| 1 | `free-casts.test.ts` (9) | 466 passed, 5 skipped, 0 failed | no change | passed | 31 characters' Battle views; level 11 warlock arcanum cast + long rest; free concentration cast |
+
+## 6. Character regression comparison
+
+- Mission 1 changes only the web app (no statistics, no stored data): server snapshots unaffected. In the Battle view
+  the 17 characters with species/feat/background spells gain a free cast (1/Long Rest; a 2024 Forest Gnome 3); no
+  other spell card changed its slot options; 0 page errors.
+
 ## 7. Remaining upstream content deficiencies *(later)*
 ## 8. Outstanding defects *(later)*
-## 9. Pull requests *(later)*
+## 9. Pull requests
+
+- #55 mission 1 (free casts, Mystic Arcanum, combat save fix).
+
 ## 10. Recommendation *(later)*
