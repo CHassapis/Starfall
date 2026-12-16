@@ -23,6 +23,11 @@ describe("free casts read from the granting feature", () => {
     expect(freeCastFrom(["You can cast it without a spell slot a number of times equal to your proficiency bonus, and you regain all expended uses when you finish a long rest."], 4)?.uses).toBe(4);
   });
 
+  it("reads the sheet's {{proficiency}} placeholder as the proficiency bonus (2024 Forest Gnome)", () => {
+    expect(freeCastFrom(["You know the Minor Illusion cantrip, and you can cast the Speak with Animals spell {{proficiency}} times per Long Rest. Wisdom is your spellcasting ability for the spells you cast with this trait."], 3))
+      .toEqual({ uses: 3, recharge: "long", slots: true });
+  });
+
   it("gives nothing when no text speaks of casting without a slot (the slots stay the only way)", () => {
     expect(freeCastFrom(["You learn the light cantrip.", ""], 3)).toBeNull();
   });

@@ -46,9 +46,11 @@ export function freeCastFrom(texts: readonly string[], proficiencyBonus: number)
     const about = text.split(/(?<=[.!?])\s+/).filter((s) => /cast|regain|once|twice|times/i.test(s));
     const said = about.join(" ");
     const recharge = SHORT.test(said) ? "short" : "long";
-    const uses = /a number of times equal to your proficiency bonus/i.test(said)
+    // "a number of times equal to your Proficiency Bonus", or the sheet's "{{proficiency}} times per Long Rest"
+    const uses = /a number of times equal to your proficiency bonus|\{\{\s*proficiency\s*\}\}\s+times/i.test(said)
       ? Math.max(1, proficiencyBonus)
-      : (Object.entries(WORDS).find(([w]) => new RegExp(`\\b${w}\\b`, "i").test(said) && w !== "once")?.[1] ?? 1);
+      : Number(said.match(/\b([2-9]) times\b/)?.[1] ?? 0) ||
+        (Object.entries(WORDS).find(([w]) => new RegExp(`\\b${w}\\b`, "i").test(said) && w !== "once")?.[1] ?? 1);
     return { uses, recharge, slots: true };
   }
   return null;
