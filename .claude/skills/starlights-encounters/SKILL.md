@@ -9,6 +9,12 @@ description: Load before working on Starfall encounters — a campaign encounter
   kind pc/monster/npc, `characterId`, `link` {category bestiary|homebrew, key}). Server:
   `Modules.Characters.Endpoints/Campaigns/CampaignFightEndpoints.cs` (DM sees all; players get `FightView`
   without monster HP/notes/hidden). Party members' live HP/AC come from their simulators' combat state.
+- Duplicate (Phase 2 mission 05): `POST /api/campaigns/{c}/entries/{e}/duplicate` (DM only, encounters only;
+  `DuplicateEncounterEndpoint`) writes the copy and its fight in one save. `Services/Campaigns/EncounterCopy.cs`
+  resets the run: revision 0, inactive, round 1, no turn, no initiative, conditions, uses, recharges, legendary
+  actions or history; monsters and NPCs back to max HP; set-up kept. The copy is hidden, its status "planned", and
+  its title gets "(copy)" or "(copy N)". An uploaded picture is copied under a new name, because deleting an entry
+  deletes its picture. New fight or creature state fields (durations, history) must be added to its reset lists.
 - Page: `pages/campaigns/encounter-page.tsx` (set-up `<details>`: add party, Compendium creatures via
   `creatureStats`, homebrew monsters, own creatures, initiative), `monster-panel.tsx` (actions, recharges,
   `lib/rules/monster-actions.ts`), area damage. Stat blocks come from the Compendium build's bestiary chunks

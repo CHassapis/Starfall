@@ -5,9 +5,9 @@
  * conditions on creatures from their Battle Action Simulator, where the conditions then give advantage or
  * disadvantage on their attacks by themselves.
  */
-import { ArrowLeftIcon, DicesIcon, EyeIcon, EyeOffIcon, FlameIcon, HeartIcon, PlayIcon, PlusIcon, ShieldIcon, SkipForwardIcon, SquareIcon, SwordsIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, CopyIcon, DicesIcon, EyeIcon, EyeOffIcon, FlameIcon, HeartIcon, PlayIcon, PlusIcon, ShieldIcon, SkipForwardIcon, SquareIcon, SwordsIcon, Trash2Icon, XIcon } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CreaturePeek } from "@/components/creature-peek";
 import { HomebrewStatBlock } from "@/components/homebrew-stat-block";
@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { CampaignLockedError, useCampaign } from "@/lib/api/campaigns";
+import { CampaignLockedError, useCampaign, useCampaignActions } from "@/lib/api/campaigns";
 import { useChangeFight, useFight } from "@/lib/api/encounters";
 import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
@@ -38,6 +38,8 @@ export function EncounterPage() {
   const campaign = useCampaign(id, false);
   const fightQuery = useFight(id, entryId);
   const change = useChangeFight(id, entryId);
+  const { duplicateEncounter } = useCampaignActions(id);
+  const navigate = useNavigate();
   const lore = useLoreMeta();
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -124,6 +126,22 @@ export function EncounterPage() {
                 <PlayIcon /> Start the fight
               </Button>
             )}
+            <Button
+              variant="outline"
+              disabled={duplicateEncounter.isPending}
+              title="A copy to run again: hidden from players, the fight as it was set up"
+              onClick={() =>
+                duplicateEncounter.mutate(entryId, {
+                  onSuccess: (copy) => {
+                    toast.success(`${copy.title}: hidden from players until you reveal it`);
+                    navigate(`/campaigns/${id}/fight/${copy.id}`);
+                  },
+                  onError: (e) => toast.error(e.message),
+                })
+              }
+            >
+              <CopyIcon /> Duplicate
+            </Button>
           </div>
         )}
       </header>
