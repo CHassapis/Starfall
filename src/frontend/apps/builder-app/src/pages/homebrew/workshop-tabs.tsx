@@ -49,7 +49,8 @@ const CASTING: { value: string; label: string }[] = [
   { value: "None", label: "No spellcasting" },
   { value: "Full", label: "Full caster: prepares spells, like the 2024 Cleric" },
   { value: "Half", label: "Half caster: learns spells, like the 2024 Paladin" },
-  { value: "Pact", label: "Pact magic: like the 2024 Warlock" },
+  { value: "Third", label: "Third caster: learns spells from level 3, like the 2024 Eldritch Knight" },
+  { value: "Pact", label: "Pact magic: like the 2024 Warlock, with Mystic Arcanum from level 11" },
 ];
 
 type Kind = "spells" | "subclasses" | "classes";
@@ -546,7 +547,7 @@ function ClassDialog({ cls, busy, onClose, onSave }: { cls: HomebrewClass; busy:
             </select>
           </Field>
           <Field label="Spellcasting" wide>
-            <select className={select} value={f.casting} onChange={(e) => set({ casting: e.target.value, castingAbility: f.castingAbility ?? "Intelligence", cantrips: e.target.value === "Pact" ? 2 : 3 })}>
+            <select className={select} value={f.casting} onChange={(e) => set({ casting: e.target.value, castingAbility: f.castingAbility ?? "Intelligence", cantrips: e.target.value === "Pact" || e.target.value === "Third" ? 2 : 3 })}>
               {CASTING.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
@@ -564,7 +565,7 @@ function ClassDialog({ cls, busy, onClose, onSave }: { cls: HomebrewClass; busy:
                 </select>
               </Field>
               {f.casting !== "Half" ? (
-                <Field label="Cantrips at level 1" hint="One more at levels 4 and 10.">
+                <Field label={f.casting === "Third" ? "Cantrips at level 3" : "Cantrips at level 1"} hint={f.casting === "Third" ? "One more at level 10." : "One more at levels 4 and 10."}>
                   <Input inputMode="numeric" value={f.cantrips} onChange={(e) => set({ cantrips: Math.min(6, Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0)) })} />
                 </Field>
               ) : (

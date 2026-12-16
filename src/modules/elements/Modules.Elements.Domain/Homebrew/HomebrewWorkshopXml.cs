@@ -165,7 +165,7 @@ public static partial class HomebrewWorkshopXml
     ];
     public static readonly string[] ArmorKinds = ["Light", "Medium", "Heavy", "Shields"];
     public static readonly string[] WeaponKinds = ["Simple", "Martial"];
-    public static readonly string[] CastingKinds = ["None", "Full", "Half", "Pact"];
+    public static readonly string[] CastingKinds = ["None", "Full", "Half", "Third", "Pact"];
 
     [GeneratedRegex("[^A-Z0-9]+")]
     private static partial Regex NotIdChar();
@@ -447,6 +447,13 @@ public static partial class HomebrewWorkshopXml
         [1] = [(1, 2), (3, 1), (5, 1)], [2] = [(5, 2), (7, 1)], [3] = [(9, 2), (11, 1)], [4] = [(13, 1), (15, 1), (17, 1)], [5] = [(17, 1), (19, 1)],
     };
     private static readonly (int Level, int Number)[] HalfSpells = [(1, 2), (2, 1), (3, 1), (4, 1), (5, 1), (7, 1), (9, 2), (11, 1), (13, 1), (15, 1), (17, 2), (19, 1)];
+    // the 2024 Eldritch Knight's table (a third caster): slots and spells learned by level, from level 3
+    private static readonly Dictionary<int, (int Level, int Value)[]> ThirdSlots = new()
+    {
+        [1] = [(3, 2), (4, 1), (7, 1)], [2] = [(7, 2), (10, 1)], [3] = [(13, 2), (16, 1)], [4] = [(19, 1)],
+    };
+    private static readonly (int Level, int Number)[] ThirdSpells = [(3, 3), (4, 1), (7, 1), (8, 1), (10, 1), (11, 1), (13, 1), (14, 1), (16, 1), (19, 1), (20, 1)];
+    private static readonly (int Level, int SpellLevel)[] ArcanumSpells = [(11, 6), (13, 7), (15, 8), (17, 9)];
     private static readonly (int Level, int Value)[] PactSlotCount = [(1, 1), (2, 1), (11, 1), (17, 1)];
     private static readonly (int Level, int Value)[] PactSlotLevel = [(1, 1), (3, 1), (5, 1), (7, 1), (9, 1)];
     private static readonly (int Level, int Number)[] PactSpells = [(1, 2), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1), (11, 1), (13, 1), (15, 1), (17, 1), (19, 1)];
@@ -505,9 +512,17 @@ public static partial class HomebrewWorkshopXml
             features.Add(Feature("Class Feature", featureId, level, featureName, description, source, featureRules));
         }
 
-        if (m.Casting is "Full" or "Half" or "Pact")
+        if (m.Casting is "Full" or "Half" or "Third" or "Pact")
         {
-            Add($"{id}_F_SPELLCASTING", 1, "Spellcasting", SpellcastingText(m, listName), SpellcastingRules(m, name, listName));
+            Add($"{id}_F_SPELLCASTING", m.Casting == "Third" ? 3 : 1, "Spellcasting", SpellcastingText(m, listName), SpellcastingRules(m, name, listName));
+        }
+        if (m.Casting == "Pact")
+        {
+            // the 2024 Warlock's Mystic Arcanum: one spell of level 6, 7, 8 and 9 at levels 11, 13, 15 and 17, each cast
+            // once per Long Rest without a slot (the sheet finds them by the feature's name)
+            Add($"{id}_F_MYSTIC_ARCANUM", 11, "Mystic Arcanum",
+                "Choose one level 6 spell from your spell list as an arcanum; you gain a level 7, 8 and 9 arcanum spell at levels 13, 15 and 17. You can cast each arcanum spell once without expending a spell slot, and you regain the ability when you finish a Long Rest.",
+                [.. ArcanumSpells.Select(a => SpellSelect($"Level {a.SpellLevel} Spell (Mystic Arcanum)", $"$(spellcasting:list),{a.SpellLevel}", a.Level, 1, name))]);
         }
         foreach (var (feature, featureId) in FeatureIds(id, m.Features.Where(f => !f.Name.Equals("Spellcasting", StringComparison.OrdinalIgnoreCase))))
         {
@@ -560,6 +575,7 @@ public static partial class HomebrewWorkshopXml
         {
             "Full" => "You prepare spells from your spell list, as a 2024 Cleric does, and gain spell slots as a full spellcaster.",
             "Half" => "You learn spells from your spell list, as a 2024 Paladin does, and gain spell slots as a half spellcaster.",
+            "Third" => "From level 3 you learn spells from your spell list, as a 2024 Eldritch Knight does, and gain spell slots as a third spellcaster.",
             _ => "You learn spells from your spell list, as a 2024 Warlock does, and cast them with Pact Magic slots that come back on a Short or Long Rest.",
         };
         return $"{how}\n\nSpell lists: {lists}. Spellcasting ability: {m.CastingAbility ?? "Intelligence"}.";
@@ -577,6 +593,7 @@ public static partial class HomebrewWorkshopXml
             {
                 "Full" => "ID_INTERNAL_GRANT_MULTICLASS_SPELLCASTING_SLOTS_FULL",
                 "Half" => "ID_INTERNAL_GRANT_MULTICLASS_SPELLCASTING_SLOTS_HALF",
+                "Third" => "ID_INTERNAL_GRANT_MULTICLASS_SPELLCASTING_SLOTS_THIRD",
                 _ => "ID_INTERNAL_GRANT_MULTICLASS_SPELLCASTING_SLOTS_SOLO",
             }), new XAttribute("requirements", "ID_INTERNAL_GRANT_MULTICLASS")),
         };
@@ -590,6 +607,18 @@ public static partial class HomebrewWorkshopXml
         {
             result.AddRange(HalfSlots.SelectMany(s => s.Value.Select(v => Stat($"{stat}:spellcasting:slots:{s.Key}", v.Value, v.Level))));
             result.AddRange(HalfSpells.Select(s => SpellSelect($"Spell ({className})", "$(spellcasting:list),$(spellcasting:slots)", s.Level, s.Number, className)));
+            cantrips = 0;
+        }
+        else if (m.Casting == "Third")
+        {
+            result.AddRange(ThirdSlots.SelectMany(s => s.Value.Select(v => Stat($"{stat}:spellcasting:slots:{s.Key}", v.Value, v.Level))));
+            result.AddRange(ThirdSpells.Select(s => SpellSelect($"Spell ({className})", "$(spellcasting:list),$(spellcasting:slots)", s.Level, s.Number, className)));
+            // cantrips at level 3 and one more at 10, as the Eldritch Knight
+            if (cantrips > 0)
+            {
+                result.Add(SpellSelect($"Cantrip ({className})", "$(spellcasting:list), 0", 3, cantrips, className));
+                result.Add(SpellSelect($"Cantrip ({className})", "$(spellcasting:list), 0", 10, 1, className));
+            }
             cantrips = 0;
         }
         else
@@ -628,7 +657,7 @@ public static partial class HomebrewWorkshopXml
         var asi = features.GetValueOrDefault($"{id}_F_ABILITY_SCORE_IMPROVEMENT")?.Element("rules")?.Elements("select").Select(s => (int?)s.Attribute("level") ?? 0).ToList() ?? [];
         var multiclassRequirements = main.Element("multiclass")?.Element("requirements")?.Value ?? string.Empty;
         var hd = Set(main, "hd")?.Value ?? "d8";
-        string[] reserved = [$"{id}_F_SPELLCASTING", $"{id}_F_SUBCLASS", $"{id}_F_ABILITY_SCORE_IMPROVEMENT", $"{id}_F_EPIC_BOON"];
+        string[] reserved = [$"{id}_F_SPELLCASTING", $"{id}_F_MYSTIC_ARCANUM", $"{id}_F_SUBCLASS", $"{id}_F_ABILITY_SCORE_IMPROVEMENT", $"{id}_F_EPIC_BOON"];
         return new HomebrewClassModel
         {
             Id = id,
