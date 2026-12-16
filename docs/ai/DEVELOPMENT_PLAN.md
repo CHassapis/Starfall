@@ -86,11 +86,11 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 
 | Id | Requirement | Status |
 |---|---|---|
-| P3-S | Security: dependency advisories (incl. Pkcs), web image/nginx refresh, access-matrix tests, XML/upload safety, deployment exposure (+ 4B.2 CORS review) | outstanding (web image refresh: next) |
-| P3-D | Data integrity and failure tests outside combat (builder, trades, gifts, Save/Discard, content updates) | outstanding |
-| P3-B | Backup and recovery: isolated off-site restore rehearsal with measured RTO/RPO, clean-install inputs, failure visibility, rollback matrix | outstanding (test-copy retention fix: done 2026-12-08) |
-| P3-P | Performance baseline and storage rules (measured, no speculative work) | outstanding |
-| P3-I | Linux kit on a disposable install; browsers/devices (physical vs emulated); Windows unverified unless really run (+ 4B.1 local development) | outstanding |
+| P3-S | Security: dependency advisories (incl. Pkcs), web image/nginx refresh, access-matrix tests, XML/upload safety, deployment exposure (+ 4B.2 CORS review) | **partly done**: base images refreshed (nginx, .NET, Node, SQL Server CU28, live 2026-12-16); #59 live (upload DTD refusal, campaign privacy HTTP tests); left: CSP trial, new-endpoint tests after Phase 2, 4B.2 CORS review |
+| P3-D | Data integrity and failure tests outside combat (builder, trades, gifts, Save/Discard, content updates) | **review**: #66 (extras lock, Battle-view changes survive Discard; both reproduced on a restored copy); combat items with P2-A1 |
+| P3-B | Backup and recovery: isolated off-site restore rehearsal with measured RTO/RPO, clean-install inputs, failure visibility, rollback matrix | **mostly done**: DR rehearsal script + measured data RTO 27–105 s, RPO ≤ 24 h; Kuma heartbeats; art in off-site backup; test-copy retention fix done 2026-12-08; left: owner decisions (retention, recovery model, outside heartbeat) |
+| P3-P | Performance baseline and storage rules (measured, no speculative work) | **done** 2026-12-16 (PHASE_3_COMPLETION_REPORT §8); storage pruning rule = owner housekeeping |
+| P3-I | Linux kit on a disposable install; browsers/devices (physical vs emulated); Windows unverified unless really run (+ 4B.1 local development) | **partly done**: Linux kit PASS on a disposable install (2026-12-16); devices (physical) and Windows open |
 
 ### Phase 4: regression gate, consolidation, final refinement (with 4B and external references)
 

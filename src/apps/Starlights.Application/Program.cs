@@ -83,7 +83,8 @@ public sealed partial class Program
         });
 
         // other origins only in development (the Vite dev server): the web app and the API share one origin behind
-        // nginx, and outside development another site must not use a player's sign-in cookie (Cloudflare Access)
+        // nginx, and outside development another site must not use a player's sign-in cookie (a reverse proxy's
+        // sign-in, such as Cloudflare Access)
         builder.Services.AddCors(options =>
         {
             options.AddDefaultPolicy(policy =>

@@ -4,7 +4,7 @@ Updated 2026-12-16 (#40–#53: unarmed strike bonuses and sheet row, calculator 
 verification, weapon ability choice; API + web live 1ed505ee, rollback images `rollback-73d3b143`, backup
 `…-pre-sheet-unarmed-ability.bak`). Keep under ~80 lines; replace stale lines.
 
-## Task (open): warnings and errors (`fix/warnings-and-errors`, `~/starfall-warnings`, from cf3eb56)
+## Earlier task (merged #33, live since 2026-10-23): warnings and errors (`fix/warnings-and-errors`)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
 test cancellation tokens), frontend chunk-size warning (PDF sheet route lazy, chunk groups), API log WRN/ERR
 (EF comparer + query splitting, HTTPS redirect, shutdown, removed registrations, "pending registrations" → debug),
@@ -110,12 +110,13 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
 - Visual fidelity, polish and Mk2 (merged 2026-10-20/21): themes, ornaments, layout, landing and `tools/frontend`
   contracts; per-file details in those PRs and VISUAL_FIDELITY_REPORT.md.
 ## How to verify things here (reusable)
-- Disposable install of a worktree: `~/.cache/starlights-test/mk2/e2e-setup.sh REPO DB API_PORT WEB_PORT`
-  (SQL container `starfall-mk2-sql` on network `starfall-mk2-test`, removed 2026-10-20; recreate both first:
-  `docker network create starfall-mk2-test`, then `docker run -d --name starfall-mk2-sql --network starfall-mk2-test
-  -e ACCEPT_EULA=Y -e MSSQL_PID=developer -e MSSQL_SA_PASSWORD="$(cat ~/.cache/starlights-test/mk2/sqlpw)"
-  mcr.microsoft.com/mssql/server:2022-latest`); real characters via `~/.cache/starlights-test/pw/mk2-e2e.mjs` (its
-  "errors 0" counts page errors only: read `import-report.txt` for per-file failures).
+- Throwaway copy of live data (no test copy, nothing live touched): `~/homelab/scripts/starlights-dr-rehearsal.sh --keep`
+  restores the newest off-site backup on its own SQL Server + API (network `starfall-dr`, random passwords), prints the
+  127.0.0.1 port and leaves an admin token in its folder (mode 600). `API_IMAGE=starlights-backend:<tag>` runs a build
+  of a worktree (`docker build -f deploy/backend.Dockerfile -t starlights-backend:<tag> <worktree>`) on that data.
+  Remove afterwards: `docker rm -f starfall-dr-api starfall-dr-sql; docker network rm starfall-dr`, then the folder
+  (its files belong to the container user: delete them from a container). The old `~/.cache/starlights-test/mk2`
+  and `pw/` kits were deleted on 2026-11-23.
 - Community kit: `deploy/installer-tests/docker_smoke.py --run` (isolated project, random 127.0.0.1 port).
   For `update.sh`, clone from GitHub and bind 127.0.0.1 with a local test commit (default port 8093 = live).
 - Lore data for a disposable web: run `lore-ingest/ingest.ts` with `--out` in a scratch folder, never
