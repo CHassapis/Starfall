@@ -114,7 +114,13 @@ public sealed class CampaignPrivacyEndpointTests : IntegrationTestBase
         var text = await anyone.GetStringAsync($"/api/campaigns/{campaignId}/entries/{entryId}/fight", _integration.CancellationToken);
 
         text.Should().Contain("Pale stranger");
-        text.Should().NotContain(MonsterNote).And.NotContain("Lurker QX8").And.NotContain("\"hp\"").And.NotContain("\"ac\"").And.NotContain("82");
+        text.Should().NotContain(MonsterNote).And.NotContain("Lurker QX8");
+        var stranger = JsonDocument.Parse(text).RootElement.GetProperty("fight").GetProperty("combatants").EnumerateArray()
+            .Single(c => c.GetProperty("name").GetString() == "Pale stranger");
+        foreach (var secret in new[] { "hp", "maxHp", "ac", "notes", "saves" })
+        {
+            stranger.TryGetProperty(secret, out _).Should().BeFalse($"players must not get the monster's {secret}");
+        }
         (await anyone.PutAsJsonAsync($"/api/campaigns/{campaignId}/entries/{entryId}/fight", new SaveFightRequest(fight, 1), _integration.CancellationToken))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
