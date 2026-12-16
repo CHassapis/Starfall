@@ -1,7 +1,7 @@
 # Claude handoff
 
-Updated 2026-12-15 (#40–#48: unarmed strike bonuses, calculator in the top bar, magic item audit; API + web live
-63a5ec42, rollback images `rollback-858ea384`, backup `…-pre-magic-items.bak`). Keep under ~80 lines; replace stale lines.
+Updated 2026-12-16 (#40–#50: unarmed strike bonuses, calculator in the top bar, magic item audit and verification;
+API + web live 73d3b143, rollback images `rollback-a6bdcae2`, backup `…-pre-item-verification.bak`). Keep under ~80 lines; replace stale lines.
 
 ## Task (open): warnings and errors (`fix/warnings-and-errors`, `~/starfall-warnings`, from cf3eb56)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
@@ -43,6 +43,10 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   server rule is commented out); homebrew Magic bonus field; custom items carry `bonuses` (32 statistics, both C# and
   TS lists). Situational bonuses stay text. New content fixes need `import <index> --update` for every index that holds
   the item (pull-requests too) + reprocess.
+- Item verification (#50, live 73d3b143, 2026-12-16): all 1,920 items checked (rules, defenses, scores, weapons, AC).
+  `BuiltInContent.CorrectRules` runs after appends (stat `speed` → `innate speed`, Watchful Helm, Hammer of
+  Thunderbolts belt requirement); ItemCatalog reads PHB 2024 weapon-property ids and `|` name lists; reprocess drops a
+  statistic rule whose element no longer has it instead of failing.
 - The printed and interactive sheets still have no Unarmed Strike row (Battle view only).
 
 ## Coordination (shared files touched)
