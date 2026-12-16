@@ -25,6 +25,7 @@ import {
   type Usage,
 } from "@/lib/rules/battle";
 import { TraceRecorder } from "@/lib/rules/trace";
+import { unarmedStrike } from "@/lib/rules/unarmed";
 
 export type Slot = "Action" | "Bonus Action" | "Reaction" | "Attack" | "Other";
 
@@ -278,26 +279,19 @@ export function buildBattleModel(data: SheetData, resources?: CustomResource[] |
   };
   const weapons = modes.length
     ? [...modes.filter((m) => m.mode !== "Off hand").map(fromMode).filter((w): w is WeaponAttack => w !== null), ...data.attacks.filter((a) => a.custom).flatMap(fromLine)]
-    : data.attacks.flatMap(fromLine);
+    : data.attacks.filter((a) => !a.unarmed).flatMap(fromLine);
 
   // unarmed strike: 1 + Strength bludgeoning; a monk's Martial Arts die and Dexterity; the Unarmed Fighting style's
   // die; and what worn items add (Wraps of Unarmed Power, Insignia of Claws, Eldritch Claw Tattoo: lib/rules/unarmed)
   const martialArts = data.features.find((f) => /^Martial Arts\b/i.test(f.title));
-  const martialDie = Number(martialArts?.text.match(/\b1?d(4|6|8|10|12)\b/)?.[1] ?? 0);
-  const unarmedDie = Math.max(martialDie, data.unarmedFightingDie ?? 0);
-  const unarmedAbility = martialArts ? Math.max(str, dex) : str;
-  const items = data.unarmedBonus ?? { attack: 0, damage: 0, sources: [] };
+  const strike = unarmedStrike({ str, dex, proficiencyBonus: data.proficiencyBonus, features: data.features, bonus: data.unarmedBonus, unarmedFightingDie: data.unarmedFightingDie });
   const unarmed: WeaponAttack = {
     name: "Unarmed Strike",
     range: "5 ft",
-    bonus: unarmedAbility + data.proficiencyBonus + items.attack,
-    roll: unarmedDie
-      ? { dice: [{ count: 1, sides: unarmedDie }], bonus: unarmedAbility + items.damage, type: "bludgeoning" }
-      : { dice: [], bonus: 1 + unarmedAbility + items.damage, type: "bludgeoning" },
-    properties: martialArts ? ["Martial Arts"] : [],
-    notes: items.sources.map((s) =>
-      s.attack === s.damage ? `${signed(s.attack)} to hit and damage: ${s.name}` : `${signed(s.attack)} to hit, ${signed(s.damage)} damage: ${s.name}`,
-    ),
+    bonus: strike.toHit,
+    roll: { dice: strike.die ? [{ count: 1, sides: strike.die }] : [], bonus: strike.damage, type: "bludgeoning" },
+    properties: strike.martialArts ? ["Martial Arts"] : [],
+    notes: strike.notes,
     melee: true,
     kind: "unarmed",
   };

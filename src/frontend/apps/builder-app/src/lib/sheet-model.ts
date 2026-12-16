@@ -75,6 +75,8 @@ export interface SheetAttackLine {
   description: string;
   /** a custom attack (written by hand, no item behind it) */
   custom?: boolean;
+  /** the Unarmed Strike every character has (lib/rules/unarmed), not a weapon */
+  unarmed?: boolean;
 }
 
 export interface SheetSpellLine {
