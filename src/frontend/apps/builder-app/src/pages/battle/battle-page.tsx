@@ -45,7 +45,8 @@ import { useInventory, useSaveInventory } from "@/lib/api/inventory";
 import { useMagic, useSaveMagic, useSpellcasting } from "@/lib/api/magic";
 import { PrepareSpells } from "./prepare-spells";
 import { useSheetData, type SheetData } from "@/lib/api/sheet";
-import { buildBattleModel, type BattleFeature, type BattleModel, type BattleSpell, type Slot, type WeaponAttack } from "@/lib/battle-model";
+import { buildBattleModel, restablesOf, type BattleFeature, type BattleModel, type BattleSpell, type Slot, type WeaponAttack } from "@/lib/battle-model";
+import { freeCastKey } from "@/lib/rules/free-casts";
 import { useLoreLookup } from "@/lib/lore/lookup";
 import { attackRoll, failChanceWith, inOrder, MARKS, targetSave, type AttackRoll, type Combatant, type FightCondition } from "@/lib/rules/encounter";
 import { WhyValue } from "@/components/why-value";
@@ -287,7 +288,7 @@ export function CharacterBattlePage() {
       ? (data.items ?? []).find((i) => i.entryId === spell.item!.entryId)
       : (data.items ?? []).find((i) => i.charges && spell.origin && (spell.origin.includes(i.elementName) || spell.origin.includes(i.name)));
 
-  const cast = (spell: BattleSpell, level: number, usePact: boolean) => {
+  const cast = (spell: BattleSpell, level: number, usePact: boolean, free = false) => {
     const item = chargedItemOf(spell);
     // an item spell's charges for the level; a spell the item's rules gave (Enspelled Armor) one charge
     const charges = spell.item ? chargesFor(spell, level) : 1;
@@ -296,6 +297,10 @@ export function CharacterBattlePage() {
       const left = Math.max(0, (item.charges ?? 0) - item.chargesUsed);
       if (charges > left) return toast.error(left > 0 ? `${item.name} has only ${left} charge${left === 1 ? "" : "s"} left` : `${item.name} has no charges left`);
       if (charges > 0) saveInventory.updateEntry(item.entryId, { chargesUsed: item.chargesUsed + charges }, failed);
+    } else if (free) {
+      const key = freeCastKey(spell.name);
+      if ((spell.free?.uses ?? 0) - (state.uses[key] ?? 0) <= 0) return toast.error(`No free casts of ${spell.name} left`);
+      updateCombat((c) => ({ ...c, uses: { ...c.uses, [key]: (c.uses[key] ?? 0) + 1 } }));
     } else if (spell.level > 0) {
       if (usePact) {
         if (!pact || pactLeft <= 0) return toast.error("No pact slots left");
@@ -315,7 +320,9 @@ export function CharacterBattlePage() {
     const effect = effectFor(key, { ...effectCtx, edition: /\(2024\)/.test(spell.source) ? "2024" : spell.source ? "2014" : edition });
     const done = spell.item
       ? `${spell.name} cast from ${spell.item.name}${level > 0 ? ` at ${ordinal(level)} level` : ""} (${charges ? `${charges} charge${charges === 1 ? "" : "s"}` : "no charges"})`
-      : `${spell.name} cast${spell.level > 0 ? ` with a ${usePact ? `pact (${ordinal(level)}-level)` : `${ordinal(level)}-level`} slot` : ""}`;
+      : free
+        ? `${spell.name} cast without a spell slot`
+        : `${spell.name} cast${spell.level > 0 ? ` with a ${usePact ? `pact (${ordinal(level)}-level)` : `${ordinal(level)}-level`} slot` : ""}`;
     if (effect && SELF_SPELLS.has(spell.name.toLowerCase())) {
       setEffect(key, true);
       toast.success(`${done}: ${effect.summary}`);
@@ -477,7 +484,8 @@ interface Ctx {
   noReactions: boolean;
   use: (slot: Slot) => void;
   spendFeature: (f: BattleFeature, amount?: number) => void;
-  cast: (spell: BattleSpell, level: number, usePact: boolean) => void;
+  /** `free`: without a spell slot, from the spell's free casts (a species' or feat's spell, Mystic Arcanum) */
+  cast: (spell: BattleSpell, level: number, usePact: boolean, free?: boolean) => void;
   castable: (s: BattleSpell) => boolean;
   /** lets a spell the player forgot to prepare be cast anyway */
   castAnyway: (name: string) => void;
@@ -1650,16 +1658,25 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
   const lookup = useLoreLookup();
   const item = ctx.chargedItemOf(spell);
   const chargesLeft = item ? Math.max(0, (item.charges ?? 0) - item.chargesUsed) : 0;
+  // free casts without a slot (a species' or feat's spell, Mystic Arcanum, which slots never cast)
+  const freeCasts = !spell.item && spell.level > 0 ? spell.free : null;
+  const freeLeft = freeCasts ? Math.max(0, freeCasts.uses - (ctx.state.uses[freeCastKey(spell.name)] ?? 0)) : 0;
+  const slotsAllowed = !freeCasts || freeCasts.slots;
   const levels = spell.item
     ? itemLevels(spell, chargesLeft)
     : spell.level === 0
       ? [0]
-      : Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).filter((l) => (ctx.slotTotals[l] ?? 0) > 0 || l === spell.level);
-  const pactUsable = !spell.item && !!ctx.pact && spell.level > 0 && spell.level <= ctx.pact.level;
+      : !slotsAllowed
+        ? []
+        : Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).filter((l) => (ctx.slotTotals[l] ?? 0) > 0 || l === spell.level);
+  const pactUsable = !spell.item && slotsAllowed && !!ctx.pact && spell.level > 0 && spell.level <= ctx.pact.level;
   const firstFree = levels.find((l) => ctx.slotsLeft(l) > 0);
-  const [choice, setChoice] = useState<string>(spell.item ? String(spell.item.level) : pactUsable && ctx.pactLeft > 0 ? "pact" : String(firstFree ?? spell.level));
+  const [choice, setChoice] = useState<string>(
+    spell.item ? String(spell.item.level) : freeCasts && (freeLeft > 0 || !slotsAllowed) ? "free" : pactUsable && ctx.pactLeft > 0 ? "pact" : String(firstFree ?? spell.level),
+  );
   const usePact = choice === "pact";
-  const castAt = usePact && ctx.pact ? ctx.pact.level : Number(choice);
+  const useFree = choice === "free" && !!freeCasts;
+  const castAt = useFree ? spell.level : usePact && ctx.pact ? ctx.pact.level : Number(choice);
   const cast = { damageBonus: spell.damageBonus, damageBonusFrom: spell.damageBonusFrom };
   const effect = spellEffect(spell, castAt, ctx.data.level, spell.modifier, cast);
   // how the spell's growing term is worked out at this level, written down when asked for
@@ -1674,7 +1691,11 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
   const field = SLOT_FIELD[spell.slot];
   const spent = field ? ctx.turn[field] : false;
   const needsAttunement = !!spell.item && !!item?.requiresAttunement && !item.attuned;
-  const noSlot = spell.item ? chargesFor(spell, castAt) > chargesLeft : item ? item.chargesUsed >= (item.charges ?? 0) : spell.level > 0 && (usePact ? ctx.pactLeft <= 0 : ctx.slotsLeft(castAt) <= 0);
+  const noSlot = spell.item
+    ? chargesFor(spell, castAt) > chargesLeft
+    : item
+      ? item.chargesUsed >= (item.charges ?? 0)
+      : spell.level > 0 && (useFree ? freeLeft <= 0 : usePact ? ctx.pactLeft <= 0 : ctx.slotsLeft(castAt) <= 0);
   const blocked = spell.slot === "Reaction" ? ctx.noReactions : ctx.incapacitated;
   const bonus = spell.attackBonus - ctx.d20Penalty + ctx.fx.attackBonus;
   // touch and melee spell attacks count as melee for the target's conditions (Prone)
@@ -1723,6 +1744,11 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
         )}
         {spell.level > 0 && !item && (
           <select aria-label="Cast with" value={choice} onChange={(e) => setChoice(e.target.value)} className="h-9 rounded-md sm:h-7 border border-border bg-muted px-1 text-sm text-foreground">
+            {freeCasts && (
+              <option value="free">
+                {freeCasts.arcanum ? "Arcanum" : "Free"} ({freeLeft}/{freeCasts.uses} left)
+              </option>
+            )}
             {levels.map((l) => (
               <option key={l} value={l}>
                 {ordinal(l)} ({ctx.slotsLeft(l)} left)
@@ -1731,7 +1757,7 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
             {pactUsable && <option value="pact">Pact {ordinal(ctx.pact!.level)} ({ctx.pactLeft} left)</option>}
           </select>
         )}
-        <Button size="sm" className="h-9 min-w-16 bg-primary text-primary-foreground hover:bg-primary/90 sm:h-7" disabled={!ready || noSlot || spent || blocked || needsAttunement} onClick={() => ctx.cast(spell, castAt, usePact)}>
+        <Button size="sm" className="h-9 min-w-16 bg-primary text-primary-foreground hover:bg-primary/90 sm:h-7" disabled={!ready || noSlot || spent || blocked || needsAttunement} onClick={() => ctx.cast(spell, castAt, usePact, useFree)}>
           Cast
         </Button>
       </div>
@@ -1822,9 +1848,11 @@ export function RestDialog({ kind, onClose, ctx, totalHitDice }: { kind: RestKin
   const left = leftOf(die);
   const averageHeal = dice * Math.max(0, Math.floor(die / 2) + 1 + con);
   const spent = (f: BattleFeature) => (state.uses[usesKeyOf(f)] ?? 0) > 0;
-  const shortBack = model.features.filter((f) => comesBackOn(f, "short") && spent(f));
-  const longBack = model.features.filter((f) => comesBackOn(f, "long") && spent(f));
-  const dawnBack = model.features.filter((f) => comesBackOn(f, "dawn") && spent(f));
+  // features' uses and spells' free casts
+  const restables = restablesOf(model);
+  const shortBack = restables.filter((f) => comesBackOn(f, "short") && spent(f));
+  const longBack = restables.filter((f) => comesBackOn(f, "long") && spent(f));
+  const dawnBack = restables.filter((f) => comesBackOn(f, "dawn") && spent(f));
   const close = () => {
     setDice(0);
     setRolled(null);
@@ -1832,7 +1860,7 @@ export function RestDialog({ kind, onClose, ctx, totalHitDice }: { kind: RestKin
   };
   const finishShort = (healed: number) => {
     ctx.updateCombat((c) => {
-      const rested = { ...restShort(c, model.features, healed, dice), effects: (c.effects ?? []).filter((k) => effectFor(k, ctx.effectCtx)?.longLasting) };
+      const rested = { ...restShort(c, restables, healed, dice), effects: (c.effects ?? []).filter((k) => effectFor(k, ctx.effectCtx)?.longLasting) };
       // a multiclass character's spent dice are kept by size too
       return multi && dice > 0 ? { ...rested, uses: { ...rested.uses, [key(die)]: (rested.uses[key(die)] ?? 0) + dice } } : rested;
     });
@@ -1842,7 +1870,7 @@ export function RestDialog({ kind, onClose, ctx, totalHitDice }: { kind: RestKin
   };
   const finishLong = () => {
     ctx.updateCombat((c) => {
-      const rested = restLong(c, model.features, totalHitDice, model.edition);
+      const rested = restLong(c, restables, totalHitDice, model.edition);
       if (!multi) return rested;
       // dice back by size, the biggest first: all of them (2024) or half the total (2014)
       let back = model.edition === "2024" ? Infinity : Math.max(1, Math.floor(totalHitDice / 2));
@@ -1861,7 +1889,7 @@ export function RestDialog({ kind, onClose, ctx, totalHitDice }: { kind: RestKin
     close();
   };
   const finishDawn = () => {
-    ctx.updateCombat((c) => newDay(c, model.features));
+    ctx.updateCombat((c) => newDay(c, restables));
     toast("Saving the new day…");
     close();
   };

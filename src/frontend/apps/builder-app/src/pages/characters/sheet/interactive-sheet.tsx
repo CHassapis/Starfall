@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useSheetData } from "@/lib/api/sheet";
 import { useCombat, useSaveCombat } from "@/lib/api/combat";
 import { useMagic, useSaveMagic, useSpellcasting } from "@/lib/api/magic";
-import { buildBattleModel, explainResource } from "@/lib/battle-model";
+import { buildBattleModel, explainResource, restablesOf } from "@/lib/battle-model";
 import {
   CONDITIONS,
   currentHitPoints,
@@ -344,7 +344,7 @@ export function InteractiveSheetPage() {
           </div>
           <p className="my-3 text-sm text-muted-foreground">Rest controls use the simulator's existing rules, including multiclass hit dice.</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            {model.features
+            {restablesOf(model)
               .filter((f) => f.parsedUsage?.kind === "count")
               .map((f) => {
                 const usage = f.parsedUsage;

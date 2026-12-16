@@ -26,6 +26,7 @@ import {
 } from "@/lib/rules/battle";
 import { TraceRecorder } from "@/lib/rules/trace";
 import { unarmedStrike } from "@/lib/rules/unarmed";
+import { freeCastKey, freeCastUsage } from "@/lib/rules/free-casts";
 
 export type Slot = "Action" | "Bonus Action" | "Reaction" | "Attack" | "Other";
 
@@ -104,6 +105,11 @@ export interface BattleModel {
   features: BattleFeature[];
   standard: StandardAction[];
   spells: BattleSpell[];
+  /**
+   * the free casts of spells (a species', feat's or background's, Mystic Arcanum: lib/rules/free-casts), as uses that
+   * come back with rests like a feature's; not features of their own
+   */
+  spellUses: BattleFeature[];
   /** a magic weapon's extra damage from its text, by inventory entry (Flame Tongue ablaze, Holy Avenger vs fiends) */
   riders: Record<string, ItemRider[]>;
   grapple: string;
@@ -384,6 +390,19 @@ export function buildBattleModel(data: SheetData, resources?: CustomResource[] |
     features,
     standard: standardActions(edition, data, data.speeds.walk),
     spells,
+    spellUses: spells
+      .filter((sp, i) => sp.free && !sp.item && spells.findIndex((x) => x.name === sp.name) === i)
+      .map((sp) => ({
+        title: sp.name,
+        text: `${sp.free!.arcanum ? "Mystic Arcanum: cast" : "Cast"} without a spell slot ${sp.free!.uses === 1 ? "once" : `${sp.free!.uses} times`}, back after a ${sp.free!.recharge} rest.`,
+        usage: freeCastUsage(sp.free!),
+        usesKey: freeCastKey(sp.name),
+        slot: "Other" as Slot,
+        parsedUsage: { kind: "count" as const, max: sp.free!.uses, recharge: sp.free!.recharge },
+        regainOnShort: false,
+        cost: 1,
+        dice: null,
+      })),
     riders: Object.fromEntries((data.items ?? []).map((i) => [i.entryId, itemRiders(i.html, i.weaponDamageType ?? "")]).filter(([, r]) => (r as ItemRider[]).length > 0)),
     grapple,
     hasWeaponMastery: has(/^Weapon Mastery$/i),
@@ -401,3 +420,6 @@ function costOf(text: string): number {
 function avgOf(roll: Roll): number {
   return roll.dice.reduce((s, d) => s + (d.count * (d.sides + 1)) / 2, 0) + roll.bonus;
 }
+
+/** Everything rests bring back: the features' uses and the spells' free casts. */
+export const restablesOf = (model: Pick<BattleModel, "features" | "spellUses">): BattleFeature[] => [...model.features, ...model.spellUses];
