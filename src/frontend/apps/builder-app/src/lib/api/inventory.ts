@@ -19,22 +19,26 @@ export function useInventory(characterId: string) {
  * changed on the server meanwhile (the DM gave an item), the server refuses it, and the change is applied again to
  * the fresh inventory, so nothing anyone else did is lost. The server applies active items' rules before answering,
  * so the sheet and statistics are refreshed afterwards.
+ *
+ * `play`: a change made at the table (the Battle view: charges, potions, coins). The server also puts it into an open
+ * builder's snapshot, so discarding the builder's edits in another tab doesn't undo it.
  */
-export function useSaveInventory(characterId: string) {
+export function useSaveInventory(characterId: string, options?: { play?: boolean }) {
   const qc = useQueryClient();
   const key = inventoryKey(characterId);
   const url = `/api/characters/${characterId}/inventory`;
+  const saveUrl = options?.play ? `${url}?play=true` : url;
   type Change = (current: Inventory) => Partial<Inventory>;
   const mutation = useMutation({
     mutationFn: async ({ next, change }: { next: Inventory; change: Change }) => {
       try {
-        return await apiClient.put<Inventory, { revision: number }>(url, next);
+        return await apiClient.put<Inventory, { revision: number }>(saveUrl, next);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 409)) throw e;
         const fresh = await apiClient.get<Inventory>(url);
         const again = { ...fresh, ...change(fresh) };
         qc.setQueryData(key, again);
-        return await apiClient.put<Inventory, { revision: number }>(url, again);
+        return await apiClient.put<Inventory, { revision: number }>(saveUrl, again);
       }
     },
     onSuccess: (saved) => qc.setQueryData<Inventory>(key, (current) => (current ? { ...current, revision: saved.revision } : current)),

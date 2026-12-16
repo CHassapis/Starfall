@@ -149,7 +149,7 @@ export function CharacterBattlePage() {
   const saveCombat = useSaveCombat(id);
   // the inventory, for spending an item's charges and using up a potion (the same as the Equipment tab)
   useInventory(id);
-  const saveInventory = useSaveInventory(id);
+  const saveInventory = useSaveInventory(id, { play: true });
   const [turn, setTurn] = useTurn(id);
   const [targetAc, setTargetAc] = useState(15);
   // spells the player forgot to prepare and casts anyway, once they say so (the DM's call)

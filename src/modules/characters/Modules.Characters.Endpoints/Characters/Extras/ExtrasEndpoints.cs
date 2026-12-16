@@ -79,7 +79,11 @@ public sealed class AddExtraEndpoint : Endpoint<AddExtraRequest, ExtraModel>
 
     public override async Task HandleAsync(AddExtraRequest req, CancellationToken ct)
     {
-        var character = await _persistence.GetRepository<ICharactersRepository>().GetCharacterAsync(new CharacterId(Route<Guid>("characterId")));
+        // read and write while no other request can change the character: two extras added at the same moment
+        // both read the same list, and the second write dropped the first
+        var characters = _persistence.GetRepository<ICharactersRepository>();
+        await using var locked = await characters.LockAsync(Route<Guid>("characterId"));
+        var character = await characters.GetCharacterAsync(new CharacterId(Route<Guid>("characterId")));
         if (character is null)
         {
             await Send.NotFoundAsync(ct);
@@ -105,6 +109,7 @@ public sealed class AddExtraEndpoint : Endpoint<AddExtraRequest, ExtraModel>
         extra = extra with { RegistrationId = await _attached.SyncAsync(character.Id, null, req.ElementId, shouldExist: true) };
         character.UpdateExtras([.. character.Extras, extra]);
         await _persistence.SaveChangesAsync();
+        await locked.CommitAsync();
         await _processor.ReproccessRegistrations(character.Id);
 
         await Send.OkAsync(new ExtraModel(extra.Id, extra.ElementId, info.Name, info.Categories, extra.RegistrationId is not null), ct);
@@ -133,7 +138,9 @@ public sealed class RemoveExtraEndpoint : EndpointWithoutRequest
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var character = await _persistence.GetRepository<ICharactersRepository>().GetCharacterAsync(new CharacterId(Route<Guid>("characterId")));
+        var characters = _persistence.GetRepository<ICharactersRepository>();
+        await using var locked = await characters.LockAsync(Route<Guid>("characterId"));
+        var character = await characters.GetCharacterAsync(new CharacterId(Route<Guid>("characterId")));
         var extra = character?.Extras.FirstOrDefault(e => e.Id == Route<string>("extraId"));
         if (character is null || extra is null)
         {
@@ -147,6 +154,7 @@ public sealed class RemoveExtraEndpoint : EndpointWithoutRequest
         }
         character.UpdateExtras(character.Extras.Where(e => e.Id != extra.Id));
         await _persistence.SaveChangesAsync();
+        await locked.CommitAsync();
         await _processor.ReproccessRegistrations(character.Id);
 
         await Send.NoContentAsync(ct);
