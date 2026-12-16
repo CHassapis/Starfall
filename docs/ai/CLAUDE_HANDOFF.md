@@ -55,6 +55,11 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   chosen under each weapon on the Equipment tab; `weaponLine` uses it for every attack mode.
 
 ## Coordination (shared files touched)
+- Free casts + Mystic Arcanum (Phase 1 mission 1): `pages/battle/battle-page.tsx` (Codex's): the spell card's "Cast
+  with" menu offers "Free (n/m left)" / "Arcanum (n/m left)" (arcanum: no slot options), `cast(…, free)` spends
+  `spell:<name>` uses, `RestDialog` rests `restablesOf(model)` (features + `model.spellUses`).
+  `pages/characters/sheet/interactive-sheet.tsx` (Codex's): Resources & rests lists `restablesOf(model)`.
+  `lib/api/combat.ts`: `update` puts the change in the cache at once (two changes in a row lost the first).
 - Encounter calculator (`feature/encounter-calculator-page`). **Request for Codex:** a link from the battle
   simulator's start page (`pages/battle/battle-index.tsx`, under the intro) to `/encounters`, e.g. "Setting up the
   fight? The Encounter calculator works out its difficulty and puts the creatures in your campaign's encounter →"
