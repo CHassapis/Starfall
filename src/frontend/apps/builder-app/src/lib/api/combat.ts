@@ -36,7 +36,7 @@ export function useSaveCombat(characterId: string) {
   type Change = (current: CombatState) => CombatState;
   const mutation = useMutation({
     mutationKey: key,
-    mutationFn: async ({ next, change }: { next: CombatState; change: Change }) => {
+    mutationFn: async ({ next, change }: { next: CombatState; change: Change; previous: CombatState }) => {
       try {
         return await apiClient.put<CombatState, CombatState>(url, next);
       } catch (e) {
@@ -50,9 +50,8 @@ export function useSaveCombat(characterId: string) {
         return await apiClient.put<CombatState, CombatState>(url, again);
       }
     },
-    onMutate: async ({ next }) => {
+    onMutate: async ({ next, previous }) => {
       await qc.cancelQueries({ queryKey: key });
-      const previous = qc.getQueryData<CombatState>(key);
       qc.setQueryData(key, next);
       return { previous };
     },
@@ -63,7 +62,11 @@ export function useSaveCombat(characterId: string) {
   function update(change: Change, onError?: (e: Error) => void) {
     const current = qc.getQueryData<CombatState>(key) ?? EMPTY_COMBAT;
     const next = change(current);
-    if (next !== current) mutation.mutate({ next, change }, { onError });
+    if (next === current) return;
+    // the cache holds the change at once, so a second change made right after (a free cast, then concentration on
+    // the spell) builds on it; onMutate waits for running fetches first and would let the second read the old state
+    qc.setQueryData(key, next);
+    mutation.mutate({ next, change, previous: current }, { onError });
   }
 
   return { ...mutation, update };

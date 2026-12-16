@@ -11,6 +11,7 @@ import { itemSpells, type ItemSpellRef } from "@/lib/rules/item-spells";
 import { EMPTY_MAGIC, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import { proficiencyLevel, summarizeProficiencies, type Proficiencies, type ProficiencyRegistration } from "@/lib/rules/proficiencies";
 import type { CalculationTrace } from "@/lib/contracts/calculation-trace";
+import { ARCANUM, freeCastFrom, freeCastUsage, type FreeCast } from "@/lib/rules/free-casts";
 import { sheetFigures, spellcastingFigures, traceSheetFigure, type SheetFigureInput } from "@/lib/sheet-figures";
 import {
   sheetEquipment,
@@ -98,6 +99,8 @@ export interface SheetSpell {
   ability?: string;
   /** what a homebrew spell states it rolls (the Homebrew page's mechanics); read instead of its text */
   mechanics?: SpellMechanics | null;
+  /** casts without a spell slot it has per rest: a species', feat's or background's spell, Mystic Arcanum (lib/rules/free-casts) */
+  free?: FreeCast | null;
 }
 
 export interface SheetSpellcasting {
@@ -506,6 +509,22 @@ export function useSheetData(characterId: string): {
       const named = (x?: Registration) => (x ? ABILITY_NAMES.find((a) => x.name.replace(/^Level \d+:\s*/, "") === a) : undefined);
       s.ability = named(parent) ?? named(all.find((x) => x.parentRegistrationId === parent?.registrationId && x.type !== "Spell" && named(x))) ?? named(grandparent);
     }
+    // casts without a slot: Mystic Arcanum's (a spell picked under it), or what the feature granting a species',
+    // feat's or background's spell says (its text, then the features above it)
+    if (s.level > 0) {
+      const above: Registration[] = [];
+      for (let a = parent; a && above.length < 4; a = a.parentRegistrationId ? byRegistration.get(a.parentRegistrationId) : undefined) above.push(a);
+      if (above.some((a) => /Mystic Arcanum/i.test(a.name))) s.free = ARCANUM;
+      else if (!owner && !above.some((a) => a.type === "Class" || a.type === "SubClass" || a.type === "Magic Item" || a.type === "Item")) {
+        s.free = freeCastFrom(
+          above.map((a) => {
+            const e = entries.get(a.associatedElementId);
+            return [plainText(e?.description ?? ""), ...(e?.sheet?.descriptions ?? []).map((d) => d.text)].join(" ");
+          }),
+          proficiencyBonus,
+        );
+      }
+    }
     (owner ? owner.casting.spells : otherSpells).push(s);
   }
   function isUnder(registrationId: string, ancestorId: string): boolean {
@@ -597,7 +616,10 @@ export function useSheetData(characterId: string): {
     while (node && node.type === "Species Feature" && ABILITY_NAMES.includes(node.name) && node.parentRegistrationId) node = byRegistration.get(node.parentRegistrationId);
     if (!node) return "";
     const up = node.parentRegistrationId ? byRegistration.get(node.parentRegistrationId) : undefined;
-    return node.type === "Species Feature" && up && (up.type === "Species" || up.type === "Race") ? up.name : levelless(node.name);
+    const from = node.type === "Species Feature" && up && (up.type === "Species" || up.type === "Race") ? up.name : levelless(node.name);
+    // its casts without a slot, on the printed line too: "Faerie Fire (Drow, 1/Long Rest)"
+    const free = otherSpells.find((x) => x.name === s.name && x.free)?.free;
+    return free ? `${from}, ${freeCastUsage(free)}` : from;
   };
   const spellName = (id: string) => {
     const f = spellIndex.byId?.get(id);
@@ -609,7 +631,11 @@ export function useSheetData(characterId: string): {
   const cardSpells: SheetSpell[] = [];
   const carded = new Set<string>();
   for (const sp of [...casters.flatMap((c) => c.casting.spells), ...otherSpells]) {
-    if (carded.has(`${sp.name}|${sp.level}`)) continue;
+    if (carded.has(`${sp.name}|${sp.level}`)) {
+      const kept = cardSpells.find((x) => x.name === sp.name && x.level === sp.level);
+      if (kept && sp.free && !kept.free) kept.free = sp.free;
+      continue;
+    }
     carded.add(`${sp.name}|${sp.level}`);
     cardSpells.push(sp);
   }
