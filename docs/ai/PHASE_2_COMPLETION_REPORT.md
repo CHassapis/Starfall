@@ -114,6 +114,9 @@ for the recommended option on each open decision:
   and the Content page shows the comparison until the admin promotes it.
 - **History storage**: a small ring of recent operations inside the fight JSON (no migration, within the 100 KB cap).
 
+- Mission 08's hold-and-promote means changing `~/homelab/scripts/starlights-nightly.sh`, which is live production
+  configuration. Implementing it needs its own explicit OK when 08 starts.
+
 Order in practice: 05 first, and 06's read-only audit alongside, since neither touches Phase 1's files. 01 starts
 after Phase 1.
 
@@ -121,13 +124,13 @@ after Phase 1.
 
 | Mission | Branch / commit | What it does | State |
 |---|---|---|---|
-| 05 Encounter duplication | `feature/encounter-duplicate` 03414183 (from f6b0135f) | DM-only `POST …/entries/{e}/duplicate`, one save for entry + fight. `EncounterCopy` resets the run (revision 0, inactive, round 1, no turn or initiative, no conditions/uses/recharges/legendary actions/history; monsters and NPCs at max HP) and keeps the set-up. The copy is hidden and planned, titled "(copy)" or "(copy N)"; an uploaded picture is copied. Buttons on the encounter list and in the fight's header. | committed locally; push, pull request, merge and deploy wait for the owner's go-ahead in this session |
+| 05 Encounter duplication | `feature/encounter-duplicate` a8bdba20 (from f6b0135f) | DM-only `POST …/entries/{e}/duplicate`, one save for entry + fight. `EncounterCopy` resets the run (revision 0, inactive, round 1, no turn or initiative, no conditions/uses/recharges/legendary actions/history; monsters and NPCs at max HP) and keeps the set-up. The copy is hidden and planned, titled "(copy)" or the first free "(copy N)"; an uploaded picture is copied. Buttons on the encounter list and in the fight's header. | committed locally; push, pull request, merge and deploy wait for the owner's go-ahead in this session |
 
 ## 6. Tests and measured precision/recall
 
 | Mission | Added | Server | Web | Build | End to end |
 |---|---|---|---|---|---|
-| 05 | `EncounterCopyTests` (12) | 419 passed (characters), OpenAPI check 3/3 (regenerated: +1 path) | 466 passed, 5 skipped | backend + frontend images built | Disposable SQL + API + web from the branch (no live, no test copy): 14/14 API checks (403 without DM token, reset, set-up kept, hidden archer back at full HP and still hidden, original untouched, players get 404 for the copy's fight, the copy's picture survives deleting the original, non-encounter 404). Browser at 1440 × 900 and 390 × 844: both buttons, copy opens not running at full HP, 0 page errors. |
+| 05 | `EncounterCopyTests` (12) | 420 passed (characters), OpenAPI check 3/3 (regenerated: +1 path) | 466 passed, 5 skipped | backend + frontend images built | Disposable SQL + API + web from the branch (no live, no test copy): 14/14 API checks (403 without DM token, reset, set-up kept, hidden archer back at full HP and still hidden, original untouched, players get 404 for the copy's fight, the copy's picture survives deleting the original, non-encounter 404). Browser at 1440 × 900 and 390 × 844: both buttons, copy opens not running at full HP, 0 page errors. |
 
 Precision/recall *(later, mission 06)*.
 
