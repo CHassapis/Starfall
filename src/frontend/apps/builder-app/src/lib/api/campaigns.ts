@@ -211,6 +211,8 @@ export function useCampaignActions(campaignId?: string) {
       onSettled: refresh,
     }),
     removeEntry: useMutation({ mutationFn: (id: string) => apiClient.delete(`${base}/entries/${id}`), onSettled: refresh }),
+    /** A copy of an encounter to run again: hidden and planned, its fight reset to how it was set up (the server's EncounterCopy). */
+    duplicateEncounter: useMutation({ mutationFn: (id: string) => apiClient.post<object, CampaignEntry>(`${base}/entries/${id}/duplicate`, {}), onSettled: refresh }),
     uploadImage: (data: string) => apiClient.post<{ data: string }, { url: string }>(`${base}/images`, { data }),
     saveNote: useMutation({
       mutationFn: ({ id, ...note }: { id?: string; title: string; body: string; scope: NoteScope }) =>

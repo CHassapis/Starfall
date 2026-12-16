@@ -83,6 +83,28 @@ internal static class CampaignAccess
         }
     }
 
+    /// <summary>
+    /// A picture for a copied entry: an uploaded one is copied under a new random name (deleting either entry deletes
+    /// only its own file); any other address (a Compendium picture) is shared as it is.
+    /// </summary>
+    public static string? CopyImage(IConfiguration config, Guid campaignId, string? url)
+    {
+        var prefix = UrlPrefix(campaignId);
+        if (url?.StartsWith(prefix, StringComparison.Ordinal) != true || !PortraitFiles.FileName().IsMatch(url[prefix.Length..]))
+        {
+            return url;
+        }
+        var name = url[prefix.Length..];
+        var folder = Folder(config, campaignId);
+        if (!File.Exists(Path.Combine(folder, name)))
+        {
+            return null;
+        }
+        var copy = $"{Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))}{Path.GetExtension(name)}";
+        File.Copy(Path.Combine(folder, name), Path.Combine(folder, copy));
+        return prefix + copy;
+    }
+
     public static CampaignModel Model(Campaign c) => new(c.Id, c.Name, c.Description, c.CoverUrl, c.Party, c.PasswordHash is not null, c.UpdatedAt, c.DmName, c.DmPasswordHash is not null, UseHomebrew: c.UseHomebrew);
 
     /// <summary>Whether the reader may read the campaign: it is open, or they gave its password, or they are the DM.</summary>

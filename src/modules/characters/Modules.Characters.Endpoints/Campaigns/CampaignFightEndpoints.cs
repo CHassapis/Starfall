@@ -248,3 +248,71 @@ public sealed class GetActiveFightsEndpoint : EndpointWithoutRequest<ActiveFight
         await Send.OkAsync(new ActiveFightsResponse(fights), ct);
     }
 }
+
+/// <summary>
+/// The DM copies an encounter to run it again (see <see cref="EncounterCopy"/>): the entry and its fight are written
+/// together in one save, the fight reset to how it was set up. The copy is hidden until the DM reveals it.
+/// </summary>
+public sealed class DuplicateEncounterEndpoint : EndpointWithoutRequest<CampaignEntryModel>
+{
+    private readonly IPersistence _persistence;
+    private readonly PlayerAccess _access;
+
+    public DuplicateEncounterEndpoint(IPersistence persistence, PlayerAccess access)
+    {
+        _persistence = persistence;
+        _access = access;
+    }
+
+    public override void Configure()
+    {
+        Post("{campaignId:guid}/entries/{entryId:guid}/duplicate");
+        Group<CampaignsGroup>();
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(CancellationToken ct)
+    {
+        if (!await CampaignAccess.IsDmAsync(HttpContext, _access, Route<Guid>("campaignId")))
+        {
+            await Send.ForbiddenAsync(ct);
+            return;
+        }
+        var campaigns = _persistence.GetRepository<ICampaignsRepository>();
+        var campaign = await campaigns.GetCampaignAsync(Route<Guid>("campaignId"));
+        var source = campaign is null ? null : await campaigns.GetEntryAsync(campaign.Id, Route<Guid>("entryId"));
+        if (campaign is null || source is null || source.Kind != "encounter")
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
+        if (await campaigns.CountEntriesAsync(campaign.Id) >= 5000)
+        {
+            AddError("At most 5,000 entries in a campaign.");
+            await Send.ErrorsAsync(cancellation: ct);
+            return;
+        }
+
+        var image = CampaignAccess.CopyImage(Config, campaign.Id, source.ImageUrl);
+        var copy = CampaignEntry.Create(campaign.Id, source.Kind);
+        var titles = (await campaigns.GetEntriesAsync(campaign.Id)).Where(e => e.Kind == source.Kind).Select(e => e.Title);
+        copy.Update(EncounterCopy.Title(source.Title, titles), source.Number, source.OccurredOn, visible: false, source.Body, source.DmNotes, image,
+            EncounterCopy.Data(source.Data), source.Sort);
+        copy.SetFight(EncounterCopy.Fight(FightView.Parse(source.Fight)).ToJsonString());
+        campaigns.Add(copy);
+        try
+        {
+            await _persistence.SaveChangesAsync();
+        }
+        catch
+        {
+            // nothing saved: the copied picture goes too
+            if (image != source.ImageUrl)
+            {
+                CampaignAccess.DeleteImage(Config, campaign.Id, image);
+            }
+            throw;
+        }
+        await Send.OkAsync(CampaignView.Entry(copy, dm: true), ct);
+    }
+}

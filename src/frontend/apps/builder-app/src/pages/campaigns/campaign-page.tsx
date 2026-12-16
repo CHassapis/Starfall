@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftIcon, ChevronDownIcon, CoinsIcon, CrownIcon, DownloadIcon, EyeOffIcon, LockIcon, PencilIcon, PlusIcon, ScrollTextIcon, SearchIcon, SettingsIcon, SwordsIcon, Trash2Icon, UsersIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronDownIcon, CoinsIcon, CopyIcon, CrownIcon, DownloadIcon, EyeOffIcon, LockIcon, PencilIcon, PlusIcon, ScrollTextIcon, SearchIcon, SettingsIcon, SwordsIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -248,6 +248,29 @@ function EditButton({ onClick, label }: { onClick: () => void; label: string }) 
   return (
     <Button size="icon-sm" variant="ghost" onClick={onClick} aria-label={label} className="ms-auto shrink-0">
       <PencilIcon />
+    </Button>
+  );
+}
+
+/** Copies an encounter to run again (hidden, planned, its fight as it was set up). */
+function DuplicateEncounterButton({ campaignId, entry }: { campaignId: string; entry: CampaignEntry }) {
+  const { duplicateEncounter } = useCampaignActions(campaignId);
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      disabled={duplicateEncounter.isPending}
+      onClick={() =>
+        duplicateEncounter.mutate(entry.id, {
+          onSuccess: (copy) => toast.success(`${copy.title} added, hidden from players`),
+          onError: (e) => toast.error(e.message),
+        })
+      }
+      aria-label={`Duplicate ${entry.title}`}
+      title="Duplicate: a copy to run again, hidden, with the fight reset"
+      className="shrink-0"
+    >
+      <CopyIcon />
     </Button>
   );
 }
@@ -550,6 +573,7 @@ function Encounters({ view, canEdit, onEdit }: TabProps) {
                     {typeof e.data.location === "string" && e.data.location && <span className="text-xs text-muted-foreground">{e.data.location}</span>}
                     <HiddenBadge entry={e} canEdit={canEdit} />
                     {canEdit && <EditButton onClick={() => onEdit("encounter", e)} label={`Edit ${e.title}`} />}
+                    {canEdit && <DuplicateEncounterButton campaignId={view.campaign.id} entry={e} />}
                     <Button asChild size="sm" variant={canEdit ? "default" : "outline"} className="h-7">
                       <Link to={`/campaigns/${view.campaign.id}/fight/${e.id}`}>
                         <SwordsIcon /> {canEdit ? "Run the fight" : "Follow the fight"}
