@@ -331,7 +331,7 @@ export function buildBattleModel(data: SheetData, resources?: CustomResource[] |
   for (const f of [...features]) {
     const u = f.parsedUsage;
     if (u?.kind !== "pool" || findPool(features, u.pool)) continue;
-    const found = poolFromText(features.map((x) => x.text), u.pool);
+    const found = poolFromText(features.map((x) => ({ text: x.text, regain: x.regain })), u.pool);
     if (!found) continue;
     const title = u.pool.replace(/(?<![sy])$/, "s").replace(/ Dies$/, " Dice");
     features.push({ title, text: `${found.max} ${title}, back on a ${found.recharge} rest.`, usage: `${found.max}/${found.recharge === "short" ? "Short" : "Long"} Rest`, slot: "Other", parsedUsage: { kind: "count", max: found.max, recharge: found.recharge }, regainOnShort: false, cost: 1, dice: null });

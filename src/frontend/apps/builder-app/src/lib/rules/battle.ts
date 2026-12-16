@@ -502,18 +502,39 @@ export function findPool<T extends { title: string; usage?: string | null; parse
  * A pool's size from the text that grants it, for pools the sheet gives no usage line: "You have 4 Sorcery Points",
  * "you have four superiority dice". Recharges on a long rest unless the text says a short one.
  */
-export function poolFromText(texts: string[], pool: string): { max: number; recharge: Recharge } | null {
+export function poolFromText(texts: readonly (string | { text: string; regain?: "short" | "long" })[], pool: string): { max: number; recharge: Recharge } | null {
   const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
   const stem = pool.toLowerCase().replace(/s$/, "").replace(/ die$/, " di(?:e|ce)").replace(/ point$/, " points?");
   const re = new RegExp(`\\b(?:you have|you gain|has) (\\d+|${Object.keys(WORDS).join("|")}) ${stem}\\b`, "i");
-  for (const text of texts) {
+  for (const source of texts) {
+    const text = typeof source === "string" ? source : source.text;
     const m = text.match(re);
     if (!m) continue;
     const max = WORDS[m[1].toLowerCase()] ?? Number(m[1]);
-    const recharge: Recharge = /short or long rest|short rest/i.test(text) && !/when you finish a long rest/i.test(text) ? "short" : "long";
+    // the feature's full description, when it says, decides (the sheet's short text of Monk's Focus or Combat
+    // Superiority names no rest); else the text itself
+    const regain = typeof source === "string" ? undefined : source.regain;
+    const recharge: Recharge = regain ?? (/short or long rest|short rest/i.test(text) && !/when you finish a long rest/i.test(text) ? "short" : "long");
     return max > 0 ? { max, recharge } : null;
   }
   return null;
+}
+
+/**
+ * The rest that brings back all of a feature's spent points or dice, from its full description: "it is unavailable
+ * until you finish a Short or Long Rest, at the end of which you regain all your expended points" (Monk's Focus, Ki),
+ * "You regain all of your expended superiority dice when you finish a short or long rest", "You regain all spent
+ * sorcery points when you finish a long rest". Undefined when no sentence says.
+ */
+export function restOfRegain(text: string): "short" | "long" | undefined {
+  for (const whole of text.split(/(?<=[.!?])\s+/)) {
+    // "you regain one … on a Short Rest, and … all … on a Long Rest": only the clause about regaining all counts
+    const sentence = /\bregain one\b/i.test(whole) ? (whole.match(/\bregain all\b[^.]*/i)?.[0] ?? "") : whole;
+    if (!/\b(?:regain|recover|draw)\b[^.]*\b(?:all|expended|spent)\b|\bunavailable until\b/i.test(sentence)) continue;
+    if (/short (?:or long )?rest/i.test(sentence)) return "short";
+    if (/long rest/i.test(sentence)) return "long";
+  }
+  return undefined;
 }
 
 /** Whether a feature's text gives one use back on a short rest (and all on a long one). */
