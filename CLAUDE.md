@@ -17,6 +17,7 @@ Docker on the homelab server (`~/homelab/compose/starlights`, site :8093, public
 ## Session start (in this order, stop when you know enough)
 1. `git status`, `git branch --show-current`, `git worktree list` — other agents work in parallel.
 2. Current task: [docs/ai/CLAUDE_HANDOFF.md](docs/ai/CLAUDE_HANDOFF.md). Codex's: `docs/ai/CODEX_HANDOFF.md`.
+   The programme to v1.0 and its tracker (scope frozen): [docs/ai/DEVELOPMENT_PLAN.md](docs/ai/DEVELOPMENT_PLAN.md).
 3. Shared maps (Codex wrote them; on `aurora-server` once `codex/frontend-modernisation` is merged, until then
    `git show codex/frontend-modernisation:docs/ai/ARCHITECTURE.md`): `AGENTS.md`, `docs/ai/ARCHITECTURE.md`,
    `FRONTEND_GUIDE.md`, `DECISIONS.md`, `PROJECT_STATUS.md`.

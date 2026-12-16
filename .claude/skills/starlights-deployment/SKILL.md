@@ -32,3 +32,11 @@ from `~/starlights` at whatever `aurora-server` points to. Nothing is tried on l
    `docs/ai/CLAUDE_HANDOFF.md`.
 
 Web-only changes (nothing outside `src/frontend`) can use `~/homelab/scripts/starlights-deploy-web.sh [branch]`.
+
+## Shared deploy lock (several sessions)
+Sessions share one `~/starlights` checkout, one test copy and one live deploy. Run every step that moves the main
+checkout (fast-forward to a branch, reset), uses the test copy (`refresh`, `up`, `web`, `admin`, `compare`, `down`)
+or deploys inside one shell command that holds the lock first:
+`exec 9>~/.cache/starfall-deploy.lock; flock 9; …` (the lock ends with the command). Leave `~/starlights` on
+`aurora-server`, clean, at `mine/aurora-server`.
+
