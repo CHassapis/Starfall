@@ -205,6 +205,15 @@ public class AuroraImporterAppendTests
     }
 
     [TestMethod]
+    public void BuiltInFixes_GrantShadowArtsItsDarknessSpell()
+    {
+        var append = Services.BuiltIn.BuiltInContent.FixesDocument().Descendants("append")
+            .Single(a => (string)a.Attribute("id")! == "ID_WOTC_PHB24_ARCHETYPE_FEATURE_MONK_SHADOW_SHADOW_ARTS");
+        append.Descendants("grant").Select(g => ((string)g.Attribute("type")!, (string)g.Attribute("id")!))
+            .Should().Equal(("Spell", "ID_WOTC_PHB24_SPELL_DARKNESS"));
+    }
+
+    [TestMethod]
     public void BuiltInFixes_CoverEveryTextOnlyBonus()
     {
         var fixes = Services.BuiltIn.BuiltInContent.FixesDocument().Descendants("append").ToDictionary(a => (string)a.Attribute("id")!);

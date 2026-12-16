@@ -137,3 +137,24 @@ describe("the sheets' Unarmed Strike row", () => {
     expect(withUnarmedStrike(monk({ attacks: once })).filter((r) => r.unarmed)).toHaveLength(1);
   });
 });
+
+describe("College of Dance and armor (Phase 1, G4)", () => {
+  const footwork = { title: "Dazzling Footwork", text: "While you aren't wearing armor or wielding a Shield, your base AC is 17. Additionally, you can use Dexterity instead of Strength for your Unarmed Strikes, which can deal 1d8+4 bludgeoning damage instead of the normal amount.", usage: null };
+  const bard = (extra: Partial<SheetData>) => monk({ features: [footwork], abilities: [{ abbreviation: "STR", calculatedModifier: -1 }, { abbreviation: "DEX", calculatedModifier: 4 }], ...extra } as Partial<SheetData>);
+
+  it("a Dance bard's unarmed strike uses Dexterity and rolls the Bardic Inspiration die plus Dexterity", () => {
+    const [row] = withUnarmedStrike(bard({ armor: { armorKind: null, hasShield: false } } as Partial<SheetData>));
+    expect(row).toMatchObject({ name: "Unarmed Strike", attack: "+7 vs AC", damage: "1d8+4 bludgeoning" });
+    expect(row.description).toContain("Dazzling Footwork");
+    const model = buildBattleModel(bard({ armor: { armorKind: null, hasShield: false } } as Partial<SheetData>));
+    expect(model.unarmed.bonus).toBe(4 + 3);
+    expect(model.unarmed.roll).toEqual({ dice: [{ count: 1, sides: 8 }], bonus: 4, type: "bludgeoning" });
+  });
+
+  it("loses Bardic Damage with armor or a shield, and Martial Arts too", () => {
+    const armored = withUnarmedStrike(bard({ armor: { armorKind: "Light", hasShield: false } } as Partial<SheetData>)).find((r) => r.unarmed)!;
+    expect(armored).toMatchObject({ attack: "+2 vs AC", damage: "0 bludgeoning" });
+    const shielded = buildBattleModel(monk({ armor: { armorKind: null, hasShield: true } } as Partial<SheetData>));
+    expect(shielded.unarmed.roll).toEqual({ dice: [], bonus: 1 + 4, type: "bludgeoning" });
+  });
+});

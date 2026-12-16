@@ -290,13 +290,21 @@ export function buildBattleModel(data: SheetData, resources?: CustomResource[] |
   // unarmed strike: 1 + Strength bludgeoning; a monk's Martial Arts die and Dexterity; the Unarmed Fighting style's
   // die; and what worn items add (Wraps of Unarmed Power, Insignia of Claws, Eldritch Claw Tattoo: lib/rules/unarmed)
   const martialArts = data.features.find((f) => /^Martial Arts\b/i.test(f.title));
-  const strike = unarmedStrike({ str, dex, proficiencyBonus: data.proficiencyBonus, features: data.features, bonus: data.unarmedBonus, unarmedFightingDie: data.unarmedFightingDie });
+  const strike = unarmedStrike({
+    str,
+    dex,
+    proficiencyBonus: data.proficiencyBonus,
+    features: data.features,
+    bonus: data.unarmedBonus,
+    unarmedFightingDie: data.unarmedFightingDie,
+    unarmored: data.armor ? !data.armor.armorKind && !data.armor.hasShield : undefined,
+  });
   const unarmed: WeaponAttack = {
     name: "Unarmed Strike",
     range: "5 ft",
     bonus: strike.toHit,
     roll: { dice: strike.die ? [{ count: 1, sides: strike.die }] : [], bonus: strike.damage, type: "bludgeoning" },
-    properties: strike.martialArts ? ["Martial Arts"] : [],
+    properties: [...(strike.martialArts ? ["Martial Arts"] : []), ...(strike.dance ? ["Dazzling Footwork"] : [])],
     notes: strike.notes,
     melee: true,
     kind: "unarmed",
