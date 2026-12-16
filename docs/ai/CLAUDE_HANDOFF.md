@@ -1,7 +1,8 @@
 # Claude handoff
 
-Updated 2026-12-16 (#40–#50: unarmed strike bonuses, calculator in the top bar, magic item audit and verification;
-API + web live 73d3b143, rollback images `rollback-a6bdcae2`, backup `…-pre-item-verification.bak`). Keep under ~80 lines; replace stale lines.
+Updated 2026-12-16 (#40–#53: unarmed strike bonuses and sheet row, calculator in the top bar, magic item audit and
+verification, weapon ability choice; API + web live 1ed505ee, rollback images `rollback-73d3b143`, backup
+`…-pre-sheet-unarmed-ability.bak`). Keep under ~80 lines; replace stale lines.
 
 ## Task (open): warnings and errors (`fix/warnings-and-errors`, `~/starfall-warnings`, from cf3eb56)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
@@ -47,7 +48,11 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   `BuiltInContent.CorrectRules` runs after appends (stat `speed` → `innate speed`, Watchful Helm, Hammer of
   Thunderbolts belt requirement); ItemCatalog reads PHB 2024 weapon-property ids and `|` name lists; reprocess drops a
   statistic rule whose element no longer has it instead of failing.
-- The printed and interactive sheets still have no Unarmed Strike row (Battle view only).
+- Unarmed Strike row (#52): `lib/rules/unarmed.ts` `unarmedStrike` is the one calculation (sheets and Battle view);
+  `withUnarmedStrike` in `lib/api/sheet.ts` puts it first for monks / Unarmed Fighting / unarmed items, else last
+  (the printed sheet has 4 attack rows). Rows carry `unarmed: true`; the Battle view skips them as weapons.
+- Weapon ability choice (#53): `InventoryEntry.ability` / `InventoryItem.Ability` (STR..CHA or null = the rules),
+  chosen under each weapon on the Equipment tab; `weaponLine` uses it for every attack mode.
 
 ## Coordination (shared files touched)
 - Encounter calculator (`feature/encounter-calculator-page`). **Request for Codex:** a link from the battle
