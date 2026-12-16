@@ -1,6 +1,6 @@
 # Local development on Windows (Aspire, installed SQL Server)
 
-This branch (`dev/local-setup`) runs Starfall for development with .NET Aspire on Windows, against an installed SQL
+Starfall can run for development with .NET Aspire on Windows, against an installed SQL
 Server, with the real Aurora Legacy and 5etools content. It is not the self-hosting install: for playing with a group,
 use `deploy/setup.sh` ([installation.md](installation.md)).
 

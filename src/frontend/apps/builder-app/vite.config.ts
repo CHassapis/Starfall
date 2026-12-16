@@ -37,7 +37,7 @@ function loreData(): Plugin {
     name: "lore-data",
     configureServer(server) {
       if (!root) return;
-      server.middlewares.use("/lore-data/", (req, res, next) => {
+      server.middlewares.use("/lore-data/", (req, res) => {
         const file = path.resolve(root, "." + decodeURIComponent((req.url ?? "").split("?")[0]));
         if (!file.startsWith(root + path.sep) || !existsSync(file) || !statSync(file).isFile()) {
           res.statusCode = 404;

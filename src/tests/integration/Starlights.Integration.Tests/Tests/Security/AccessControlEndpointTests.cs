@@ -51,6 +51,45 @@ public sealed class AccessControlEndpointTests : IntegrationTestBase
         (await AbilityScoreNamesAsync()).Should().NotContain("Strength");
     }
 
+    // CORS runs before the access checks (adapted from giacomo-macrini/Starfall e3c271a0): outside development the
+    // policy allows no other origin, so a preflight from one gets no CORS headers, and it never opens an admin route
+    [TestMethod]
+    public async Task Preflight_FromAnotherOrigin_GetsNoCorsHeaders_AndTheWriteStaysForbidden()
+    {
+        using var client = _integration.CreateClient();
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, CreateAbilityScoreUrl);
+        preflight.Headers.Add("Origin", "https://elsewhere.example");
+        preflight.Headers.Add("Access-Control-Request-Method", "POST");
+        preflight.Headers.Add("Access-Control-Request-Headers", "content-type,x-admin-key");
+
+        var answer = await client.SendAsync(preflight, _integration.CancellationToken);
+
+        answer.Headers.Contains("Access-Control-Allow-Origin").Should().BeFalse();
+        answer.Headers.Contains("Access-Control-Allow-Credentials").Should().BeFalse();
+
+        using var write = new HttpRequestMessage(HttpMethod.Post, CreateAbilityScoreUrl) { Content = JsonContent.Create(new CreateAbilityScoreRequest("Strength", "STR", null)) };
+        write.Headers.Add("Origin", "https://elsewhere.example");
+        var response = await client.SendAsync(write, _integration.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        response.Headers.Contains("Access-Control-Allow-Origin").Should().BeFalse();
+        (await AbilityScoreNamesAsync()).Should().NotContain("Strength");
+    }
+
+    [TestMethod]
+    public async Task Preflight_ToAnAdminRoute_DoesNotStandInForTheAdminKey()
+    {
+        using var client = _integration.CreateClient();
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, "/api/admin/status");
+        preflight.Headers.Add("Origin", "https://elsewhere.example");
+        preflight.Headers.Add("Access-Control-Request-Method", "GET");
+        _ = await client.SendAsync(preflight, _integration.CancellationToken);
+
+        var status = await client.GetAsync("/api/admin/status", _integration.CancellationToken);
+
+        status.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     [TestMethod]
     public async Task ContentWrite_WithWrongAdminKey_IsForbidden()
     {
