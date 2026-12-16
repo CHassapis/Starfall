@@ -1,7 +1,7 @@
 # Phase 1: rules fidelity and mechanical completion
 
-Status: **mission 1 of 7 done, in review (#55)** (2026-12-16). Baseline `aurora-server` 1ed505ee (live).
-This file grows into the final report; sections marked *(later)* are filled in as missions finish.
+Status: **complete** (2026-12-16). Baseline `aurora-server` 1ed505ee; final live state 3dbf87ee (#55–#62).
+Tracker: [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) (P1 rows).
 
 ## 1. Starting point
 
@@ -74,26 +74,55 @@ approval. Nothing is merged or deployed without the owner's go-ahead.
 
 ## 4. Corrections completed
 
-| Mission | Gap | Pull request | State |
+| Mission | Gap | Pull request | Live |
 |---|---|---|---|
-| 1 | G1 free casts of species/feat/background spells; G2 Mystic Arcanum; plus a combat-save defect found while testing (two changes in a row lost the first) | #55 | in review |
+| 1 | G1 free casts of species/feat/background spells (once per long rest, short rest or proficiency-bonus times as the granting text says; slots too); G2 Mystic Arcanum (once per long rest, never a slot). Found while testing: two combat-state changes in a row lost the first (`useSaveCombat.update`) | #55 | f6b0135f |
+| 2 | G3 Focus/Ki and superiority dice recover on a short rest (rest read from the feature's full description, `restOfRegain`) | #56 | 4339d84f |
+| 3 | G4 College of Dance Bardic Damage in the shared `unarmedStrike` (Martial Arts and Dazzling Footwork now need no armor and no shield, as written); G5 Shadow Arts 2024 grants Darkness (built-in append); spells cast with pool points (Shadow Arts, 2014 Four Elements) | #57 | 4339d84f |
+| 4 | G7 usage lines for 31 official features whose limits are only in their text (`BuiltInContent.CorrectRules`, only while the content has none) | #60 | 4339d84f |
+| 5 | G8 homebrew third-casters (2024 Eldritch Knight table) and Mystic Arcanum for homebrew pact classes | #62 | 3dbf87ee |
+| — | G6 DM view's stale max HP / AC / passive Perception | moved to Phase 2 mission 01 (combat state) | — |
 
 ## 5. Tests
 
-| Mission | Added | Web | Server | Build | Browser (test copy) |
+| Mission | Added | Web (passed / skipped / failed) | Server | Build | Browser (test copy) |
 |---|---|---|---|---|---|
-| 1 | `free-casts.test.ts` (9) | 466 passed, 5 skipped, 0 failed | no change | passed | 31 characters' Battle views; level 11 warlock arcanum cast + long rest; free concentration cast |
+| 1 | `free-casts.test.ts` (9) | 466 / 5 / 0 | no change | passed | 31 characters' Battle views; a level 11 warlock's arcanum cast and long rest; a free concentration cast |
+| 2 | `battle.test.ts` (3) | 469 / 5 / 0 | no change | passed | all play sheets' pools: 3 monks short rest, 2 sorcerers long rest |
+| 3 | `unarmed.test.ts` (2), `free-casts.test.ts` (2), Elements (1) | 473 / 5 / 0 | Elements 244 / 8 / 0 | passed | Darkness cast with 1 Focus Point; the Dance bard's row = the custom attack the player wrote |
+| 4 | Elements (1) | unchanged | Elements 245 / 8 / 0 | — | the Artillerist's Eldritch Cannon 1/Long Rest, its three cannons drawing from it |
+| 5 | Elements (2) | 469 / 5 / 0 | Elements 245 / 8 / 0 | passed | homebrew third-caster at 7 (4/2 slots, picks at 3/4/7); homebrew pact caster at 11 (3 × 5th, arcanum choice with 27 options) |
+
+CI ("Build & Test Solution", SQL Server integration tests included) passed on every pull request. Not covered by an
+automated test: the combat save fix (no hook-testing setup in the web app; reproduced and verified in the browser).
+The skipped tests are the suite's existing ones (8 Elements tests need installed content; 5 web tests are opt-in).
 
 ## 6. Character regression comparison
 
-- Mission 1 changes only the web app (no statistics, no stored data): server snapshots unaffected. In the Battle view
-  the 17 characters with species/feat/background spells gain a free cast (1/Long Rest; a 2024 Forest Gnome 3); no
-  other spell card changed its slot options; 0 page errors.
+- Test copy refreshed from live before each content change; `starlights-test-copy.sh compare` after the update
+  imports and reprocess: no differences for any character (missions 3 and 4).
+- Live, each deploy: character snapshot before and after identical (31 characters), reprocess 31/31 with 0 failures,
+  public door 401, 0 API errors, read-only browser pass with 0 page errors.
+- Visible changes, all intended: 17 characters gain free casts in the Battle view (1 gnome 3); 3 monks' Focus Points
+  come back on a short rest; the Dance bard's unarmed row; the Shadow monk's Darkness; the Artillerist's cannon count.
 
-## 7. Remaining upstream content deficiencies *(later)*
-## 8. Outstanding defects *(later)*
+## 7. Remaining upstream content deficiencies
+
+- Species/feat traits that grant spells without saying how often they come back stay slot-only (the reader needs the
+  book's wording; it never guesses).
+- Not given usage lines (no fixed count, or per-rune/per-phase): Rune Carver, Waxing and Waning, Lunar Embodiment.
+- Unearthed Arcana usage lines are left to the UA integration.
+
+## 8. Outstanding defects
+
+None known in Phase 1's scope. Left to manual adjudication by design: situational effects, reaction triggers,
+features with no fixed count, upcasting a Four Elements spell with extra ki (cast at its base level).
+
 ## 9. Pull requests
 
-- #55 mission 1 (free casts, Mystic Arcanum, combat save fix).
+#55, #56, #57, #60, #62 (code); #58 the consolidated development plan.
 
-## 10. Recommendation *(later)*
+## 10. Recommendation
+
+Phase 1 is complete: the confirmed gaps are fixed and live, the regression comparison shows only intended changes,
+and CI passed throughout. Phase 2 mission 01 (combat state, with G6) can start.
