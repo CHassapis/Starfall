@@ -53,22 +53,22 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | Id | Requirement | Status |
 |---|---|---|
 | P1-G1/G2 | Free casts of species/feat/background spells; Mystic Arcanum | done (#55) |
-| P1-G3 | Focus/Ki and superiority dice recover on a short rest | done (#56, deploys with #57) |
-| P1-G4/G5 | College of Dance Bardic Damage; Shadow Arts' Darkness; spells cast with pool points | review (#57) |
+| P1-G3 | Focus/Ki and superiority dice recover on a short rest | done (#56) |
+| P1-G4/G5 | College of Dance Bardic Damage; Shadow Arts' Darkness; spells cast with pool points | done (#57) |
 | P1-G6 | DM view shows stale max HP / AC / passive Perception | superseded → P2-A1 |
-| P1-G7 | Official features with missing or broken usage lines (content corrections) | next |
-| P1-G8 | Homebrew third-casters and arcanum-style picks | outstanding (feeds UA) |
-| P1-R | Reference characters at thresholds, all-character comparison, Phase 1 report | outstanding |
+| P1-G7 | Official features with missing or broken usage lines (content corrections) | done (#60) |
+| P1-G8 | Homebrew third-casters and arcanum-style picks | done (#62) |
+| P1-R | Reference characters at thresholds, all-character comparison, Phase 1 report | done (PHASE_1_RULES_FIDELITY_REPORT.md) |
 
 ### Phase 2: live tabletop, content compatibility, legality
 
 | Id | Requirement (merged sources) | Status |
 |---|---|---|
-| P2-A1 | Unified player/DM combat state: DM damage/heal/temp HP/conditions on PCs, resistances, 0 HP, per-write revision, fight row lock, idempotent operations, stale-tab protection (+ P1-G6, + Heroquill shared-state review, + P3 D-items for combat) | outstanding (after Phase 1) |
+| P2-A1 | Unified player/DM combat state: DM damage/heal/temp HP/conditions on PCs, resistances, 0 HP, per-write revision, fight row lock, idempotent operations, stale-tab protection (+ P1-G6, + Heroquill shared-state review, + P3 D-items for combat) | next (Phase 1 is complete) |
 | P2-A2 | Concentration prompts from any damage path | outstanding |
 | P2-A3 | Condition/effect durations | outstanding |
 | P2-A4 | Small encounter history with safe undo | outstanding |
-| P2-A5 | Encounter duplication with state reset | outstanding (can go first) |
+| P2-A5 | Encounter duplication with state reset | done (#61) |
 | P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | outstanding |
 | P2-C1 | Content interpretation audit, written source precedence, deterministic recognisers with conditions kept, Structured/Recognised/Partial/Manual/Conflict classification, duplicate-effect prevention, reason codes and Content Health section (+ P4.2 diagnostics, + Aurora XML Helper, + Heroquill conditional effects) | outstanding |
 | P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | outstanding |
