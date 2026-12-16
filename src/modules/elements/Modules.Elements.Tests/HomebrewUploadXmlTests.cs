@@ -29,4 +29,18 @@ public class HomebrewUploadXmlTests
     public void Listing_IdentifiesDistinctAppendTargets() =>
         HomebrewUploadXml.AppendTargets(XDocument.Parse("<elements><append id='ONE'/><append id='ONE'/><append id='TWO'/></elements>"))
             .Should().Equal("ONE", "TWO");
+
+    [TestMethod]
+    [DataRow("<?xml version='1.0'?><!DOCTYPE elements [<!ENTITY a 'aaaaaaaaaa'><!ENTITY b '&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;'>]><elements><element id='ID_X' name='&b;' type='Feat'/></elements>")]
+    [DataRow("<?xml version='1.0'?><!DOCTYPE elements [<!ENTITY x SYSTEM 'file:///etc/hostname'>]><elements><element id='ID_X' name='&x;' type='Feat'/></elements>")]
+    [DataRow("<!DOCTYPE elements><elements><element id='ID_X' name='X' type='Feat'/></elements>")]
+    public void Upload_RefusesAnyDocumentTypeDeclaration(string xml) =>
+        ((Action)(() => HomebrewUploadXml.Parse(xml))).Should().Throw<System.Xml.XmlException>();
+
+    [TestMethod]
+    public void Upload_ReadsAnOrdinaryFileLikeXDocumentParse()
+    {
+        const string xml = "<?xml version='1.0' encoding='utf-8'?>\n<elements>\n  <element id='ID_X' name='X' type='Feat'>\n    <description><p>Text <b>bold</b> end</p></description>\n  </element>\n</elements>";
+        HomebrewUploadXml.Parse(xml).ToString().Should().Be(XDocument.Parse(xml).ToString());
+    }
 }

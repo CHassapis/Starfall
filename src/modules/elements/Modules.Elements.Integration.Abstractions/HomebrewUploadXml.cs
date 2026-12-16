@@ -1,3 +1,4 @@
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Starlights.Modules.Elements.Integration;
@@ -5,6 +6,19 @@ namespace Starlights.Modules.Elements.Integration;
 /// <summary>Validation shared by the homebrew uploader and its regression tests.</summary>
 public static class HomebrewUploadXml
 {
+    /// <summary>
+    /// Reads an uploaded file. A document type declaration is refused: .NET's own parsing would expand the file's
+    /// internal entities (up to ten million characters), and Aurora's files never use one. Nothing is fetched from
+    /// outside the file. Whitespace is handled as <see cref="XDocument.Parse(string)"/> does. Throws
+    /// <see cref="XmlException"/> for anything that isn't well-formed or declares a DTD.
+    /// </summary>
+    public static XDocument Parse(string content)
+    {
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreWhitespace = true };
+        using var reader = XmlReader.Create(new StringReader(content), settings);
+        return XDocument.Load(reader);
+    }
+
     public static string? Validate(XDocument document)
     {
         if (document.Root?.Name != "elements")
