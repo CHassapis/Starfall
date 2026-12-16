@@ -103,6 +103,11 @@ export interface InventoryEntry {
   card?: boolean;
   /** its place in the sheet's attack list (Aurora's displayed attacks), or null */
   attack?: number | null;
+  /**
+   * the ability its attacks use, as the player chose it (a Pact of the Blade or Hex Warrior weapon's Charisma,
+   * Shillelagh's Wisdom, a Battle Smith's Intelligence); null or left out: the rules' own (weaponLine)
+   */
+  ability?: Ability | null;
   /** a picture of this one (the item card the DM handed over with it) */
   imageUrl?: string | null;
   notes?: string | null;
@@ -385,7 +390,10 @@ export function equipProblems(inventory: Inventory, catalog: Catalog, attunement
 
 // ---- armor class and attacks
 
-type Ability = "STR" | "DEX" | "CON" | "INT" | "WIS" | "CHA";
+/** The abilities a weapon's attacks can use, in the sheet's order. */
+export const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"] as const;
+export type Ability = (typeof ABILITIES)[number];
+export const ABILITY_NAMES: Record<Ability, string> = { STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHA: "Charisma" };
 
 /** What the rules need from the character. */
 export interface CharacterFacts {
@@ -631,7 +639,8 @@ function weaponLine(r: Resolved, c: CharacterFacts, o: WeaponLineOptions, trace?
   const properties = w.properties ?? [];
   const finesse = properties.includes("Finesse");
   const better = finesse || !!o.martialArts;
-  const ability = w.ranged ? c.mod("DEX") : better ? Math.max(c.mod("STR"), c.mod("DEX")) : c.mod("STR");
+  const chosen = r.entry.ability && ABILITIES.includes(r.entry.ability) ? r.entry.ability : undefined;
+  const ability = chosen ? c.mod(chosen) : w.ranged ? c.mod("DEX") : better ? Math.max(c.mod("STR"), c.mod("DEX")) : c.mod("STR");
   const dice = withMartialArtsDie(o.dice, o.martialArts);
   const group = w.martial ? "MARTIAL" : "SIMPLE";
   const proficient =
@@ -675,12 +684,14 @@ function recordWeaponLine(
 ) {
   const w = r.weapon!;
   // Finesse and Martial Arts both let the better of Strength and Dexterity count
-  const why = w.ranged ? undefined : (w.properties ?? []).includes("Finesse") ? "Finesse" : o.martialArts ? "Martial Arts" : undefined;
+  const chosen = r.entry.ability && ABILITIES.includes(r.entry.ability) ? r.entry.ability : undefined;
+  const why = chosen || w.ranged ? undefined : (w.properties ?? []).includes("Finesse") ? "Finesse" : o.martialArts ? "Martial Arts" : undefined;
   const [str, dex] = [c.mod("STR"), c.mod("DEX")];
-  const used = w.ranged || (why && dex > str) ? "DEX" : "STR";
-  const name = { STR: "Strength", DEX: "Dexterity" };
+  const used: Ability = chosen ?? (w.ranged || (why && dex > str) ? "DEX" : "STR");
+  const name = ABILITY_NAMES;
   const ability = (b: TraceBuilder) => {
     b.start(f.ability, `${name[used]} modifier`, abilityModifier(used));
+    if (chosen) b.note(`${name[chosen]} chosen for this weapon on the Equipment tab.`);
     const other = used === "DEX" ? "STR" : "DEX";
     if (why && str !== dex)
       b.exclude("lower-alternative", c.mod(other), `${name[other]} modifier`, `${why}: the better of Strength (${sign(str)}) and Dexterity (${sign(dex)}) counts.`, abilityModifier(other));

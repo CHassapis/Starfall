@@ -10481,6 +10481,12 @@
             ],
             "format": "int32"
           },
+          "ability": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "imageUrl": {
             "type": [
               "null",

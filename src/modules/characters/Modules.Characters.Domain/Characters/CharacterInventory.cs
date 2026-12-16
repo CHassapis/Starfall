@@ -43,6 +43,13 @@ public sealed record InventoryItem
     /// <summary>Its place in the sheet's attack list (Aurora's displayed attacks), or null when not listed.</summary>
     public int? Attack { get; init; }
 
+    /// <summary>
+    /// The ability its attacks use, as the player chose it ("CHA" for a Pact of the Blade weapon, "WIS" under
+    /// Shillelagh): STR, DEX, CON, INT, WIS or CHA; null for the rules' own (Strength, Dexterity for ranged weapons,
+    /// the better of the two for finesse ones).
+    /// </summary>
+    public string? Ability { get; init; }
+
     /// <summary>A picture of this one (the item card the DM handed over with it).</summary>
     public string? ImageUrl { get; init; }
 
@@ -274,6 +281,9 @@ public sealed record CustomAttack
 /// </summary>
 public sealed record CharacterInventory
 {
+    /// <summary>The abilities a weapon's attacks can be set to use (<see cref="InventoryItem.Ability"/>).</summary>
+    public static readonly IReadOnlySet<string> WeaponAbilities = new HashSet<string>(StringComparer.Ordinal) { "STR", "DEX", "CON", "INT", "WIS", "CHA" };
+
     public int Version { get; init; } = 1;
 
     /// <summary>
@@ -357,6 +367,10 @@ public sealed record CharacterInventory
                     || c.Weight is < 0 or > 100_000 || c.Capacity is < 0 or > 1_000_000)))
             {
                 return $"\"{i.Name ?? "An item"}\" has a value that is too long or out of range.";
+            }
+            if (i.Ability is not null && !WeaponAbilities.Contains(i.Ability))
+            {
+                return $"\"{i.Name ?? "An item"}\" names an ability that is not STR, DEX, CON, INT, WIS or CHA.";
             }
             if (CustomItemBonuses.Problem(i) is { } bonusProblem)
             {
