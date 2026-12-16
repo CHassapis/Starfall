@@ -163,6 +163,12 @@ internal class ElementsRepository : RepositoryBase<Element>, IElementsRepository
         return rows.ConvertAll(r => (r.Source, r.File));
     }
 
+    public Task<List<string>> GetAuroraSourceElementsXmlAsync() =>
+        Context.Set<AuroraSourceComponent>().AsNoTracking()
+            .Where(c => c.AuroraType == "Source")
+            .Select(c => c.RawXml)
+            .ToListAsync();
+
     public async Task<List<Guid>> GetElementIdsByAuroraPathAsync(string pathPrefix)
     {
         var ids = await Context.Set<AuroraSourceComponent>().AsNoTracking()
