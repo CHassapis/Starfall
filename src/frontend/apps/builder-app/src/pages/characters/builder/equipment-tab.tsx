@@ -63,7 +63,7 @@ import { TradeDialog, type TradeItem } from "./trade-dialog";
 import { CustomAttacksEditor } from "./custom-attacks-editor";
 
 import { useUnits } from "@/components/units-provider";
-const newId = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+import { newId } from "@/lib/id";
 
 /**
  * What the character has on them, like Aurora's Equipment tab but grouped the way things are: equipped, carried,

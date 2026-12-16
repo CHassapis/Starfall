@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import type { FightAddition } from "./fight-adders";
 import { ItemEstimateList, ItemWeights } from "./item-estimate";
 import { ESTIMATE_NOTE, useItemEstimate } from "./use-item-estimate";
+import { randomToken } from "@/lib/id";
 
 const CompendiumPicker = lazy(() => import("@/components/lore/compendium-picker").then((m) => ({ default: m.CompendiumPicker })));
 
@@ -50,7 +51,7 @@ interface Guest {
   characterId?: string;
 }
 
-const newKey = () => Math.random().toString(36).slice(2);
+const newKey = () => randomToken(11);
 /**
  * The challenge rating of each linked creature that has one (in the fight or tried): from its Compendium entry, or
  * its homebrew stat block. Keyed by the item's id.

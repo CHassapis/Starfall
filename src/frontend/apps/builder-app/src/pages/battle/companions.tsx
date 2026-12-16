@@ -15,6 +15,7 @@ import { useLoreEntry, useLoreMeta } from "@/lib/lore/data";
 import { useLoreLookup } from "@/lib/lore/lookup";
 import { familiarForms, hurtCompanion, type Companion, type CombatState } from "@/lib/rules/battle";
 import { cn } from "@/lib/utils";
+import { newId } from "@/lib/id";
 
 /** Companions some features and spells bring, by the name the bestiary gives them. */
 const COMPANION_SOURCES: [RegExp, string[]][] = [
@@ -67,7 +68,7 @@ export function Companions({
   ];
 
   const add = (name: string, key: string | null) =>
-    update((c) => ({ ...c, companions: [...(c.companions ?? []), { id: crypto.randomUUID().slice(0, 12), name, key, maxHitPoints: 0, damage: 0, temporaryHitPoints: 0, notes: null }] }));
+    update((c) => ({ ...c, companions: [...(c.companions ?? []), { id: newId().slice(0, 12), name, key, maxHitPoints: 0, damage: 0, temporaryHitPoints: 0, notes: null }] }));
   const change = (id: string, fn: (c: Companion) => Companion) => update((c) => ({ ...c, companions: (c.companions ?? []).map((x) => (x.id === id ? fn(x) : x)) }));
   const remove = (id: string) => update((c) => ({ ...c, companions: (c.companions ?? []).filter((x) => x.id !== id) }));
   const quick = (name: string) => {

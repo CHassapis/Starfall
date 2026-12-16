@@ -8,6 +8,7 @@
  */
 import { parseDice, type ParsedDice } from "@/lib/lore/dice";
 import type { CombatState } from "./battle";
+import { randomToken } from "@/lib/id";
 
 export interface FavoriteRoll {
   /** stays when the roll is changed */
@@ -22,7 +23,7 @@ export const MAX_FAVORITE_ROLLS = 40;
 export const MAX_ROLL_NAME = 60;
 export const MAX_ROLL_FORMULA = 100;
 
-export const newFavoriteRollId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+export const newFavoriteRollId = () => `f${Date.now().toString(36)}${randomToken(5)}`;
 
 /** The dice of a favorite roll, or null when they are not dice the app can roll or are longer than the server keeps. */
 export function favoriteDice(formula: string): ParsedDice | null {

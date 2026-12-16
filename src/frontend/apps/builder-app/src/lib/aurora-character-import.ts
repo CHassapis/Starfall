@@ -3,6 +3,7 @@ import type { BuilderChoice } from "@/lib/api/builder";
 import { shrinkImage } from "@/lib/image";
 import { arrangeDiagnostics, missingPickDiagnostic, unmatchedPickDiagnostic, type ImportDiagnostic } from "@/lib/import-diagnostics";
 import { auroraAttackList, type AuroraAttack, type CustomAttack } from "@/lib/rules/items";
+import { newId } from "@/lib/id";
 
 /**
  * Imports a character saved by the Aurora desktop builder (.dnd5e). Aurora stores every choice as
@@ -500,7 +501,7 @@ export async function importAuroraEquipment(characterId: string, doc: Document):
     const identifier = node.getAttribute("identifier") ?? "";
     return [
       {
-        id: identifier.length > 0 && identifier.length <= 64 ? identifier : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+        id: identifier.length > 0 && identifier.length <= 64 ? identifier : newId(),
         elementId: magic ?? own,
         baseElementId: magic ? own : null,
         name: text(node, ":scope > details > name") || null,

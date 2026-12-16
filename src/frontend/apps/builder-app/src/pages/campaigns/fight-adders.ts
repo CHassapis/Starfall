@@ -10,8 +10,9 @@ import { useLoreMeta } from "@/lib/lore/data";
 import type { LoreMeta } from "@/lib/lore/types";
 import { EMPTY_FIGHT, type Combatant, type Fight } from "@/lib/rules/encounter";
 import { modifier, saveBonuses, type HomebrewMonster } from "@/lib/rules/homebrew";
+import { randomToken } from "@/lib/id";
 
-export const newCombatantId = () => Math.random().toString(36).slice(2, 10);
+export const newCombatantId = () => randomToken(8);
 
 /** What a Compendium creature brings into a fight (creatureStats' answer). */
 export interface CreatureNumbers {
