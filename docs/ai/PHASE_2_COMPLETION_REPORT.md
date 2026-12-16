@@ -1,6 +1,6 @@
 # Phase 2: live tabletop improvements and automatic content compatibility
 
-Status: **mission 05 done (local, awaiting go-ahead to ship); 06 next** (2026-12-16). Baseline `aurora-server` 582fa39a (= live 1ed505ee
+Status: **mission 05 done and live (#61, 0f3a5c8f); 06 next** (2026-12-16). Baseline `aurora-server` 582fa39a (= live 1ed505ee
 plus the #54 handoff notes). Phase 1 (rules fidelity) is **still in progress**: mission 1 is PR #55 (waiting on CI),
 mission 2 (Focus/Ki and superiority dice on a short rest) is being worked on. This file grows into the final report;
 sections marked *(later)* are filled in as missions finish.
@@ -124,7 +124,7 @@ after Phase 1.
 
 | Mission | Branch / commit | What it does | State |
 |---|---|---|---|
-| 05 Encounter duplication | `feature/encounter-duplicate` a8bdba20 (from f6b0135f) | DM-only `POST …/entries/{e}/duplicate`, one save for entry + fight. `EncounterCopy` resets the run (revision 0, inactive, round 1, no turn or initiative, no conditions/uses/recharges/legendary actions/history; monsters and NPCs at max HP) and keeps the set-up. The copy is hidden and planned, titled "(copy)" or the first free "(copy N)"; an uploaded picture is copied. Buttons on the encounter list and in the fight's header. | committed locally; push, pull request, merge and deploy wait for the owner's go-ahead in this session |
+| 05 Encounter duplication | #61, `feature/encounter-duplicate` 1c1752e5 (from 5f948af3), merged 0f3a5c8f | DM-only `POST …/entries/{e}/duplicate`, one save for entry + fight. `EncounterCopy` resets the run (revision 0, inactive, round 1, no turn or initiative, no conditions/uses/recharges/legendary actions/history; monsters and NPCs at max HP) and keeps the set-up. The copy is hidden and planned, titled "(copy)" or the first free "(copy N)"; an uploaded picture is copied. Buttons on the encounter list and in the fight's header. | **live** since 2026-12-16 15:1x: CI green; deployed under the shared lock from a clean worktree at 0f3a5c8f (live was 4339d84f); verified backup `starlights-20261216-151037-pre-m05.bak`, rollback images `rollback-4339d84f`; `--update` imports changed nothing (0 replaced) and reprocess ran (31, 0 failed); 31 character snapshots identical; status commit 0f3a5c8f; public door 401; 0 API errors; read-only browser check (non-GET aborted): duplicate buttons on the list and in the fight's header, 0 page errors |
 
 ## 6. Tests and measured precision/recall
 
@@ -136,5 +136,8 @@ Precision/recall *(later, mission 06)*.
 
 ## 7. Character regression comparison *(later)*
 ## 8. Outstanding defects and manual adjudication *(later)*
-## 9. Pull requests *(later)*
+## 9. Pull requests
+
+- #61 mission 05 (encounter duplication), merged and live.
+
 ## 10. Recommendation *(later)*
