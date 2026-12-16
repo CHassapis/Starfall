@@ -526,6 +526,8 @@ internal sealed class AuroraImporter : IAuroraImporter
         // appends first, so every element is read with what other files add to it (Starlights' corrections among them)
         documents.Add((BuiltIn.BuiltInContent.Prefix + "fixes.xml", BuiltIn.BuiltInContent.FixesDocument()));
         var (appended, unmatched) = ApplyAppends(documents);
+        // then Starlights' corrections to rules as they are written (a walking speed referred to as "speed")
+        BuiltIn.BuiltInContent.CorrectRules(documents.Select(d => d.Document));
 
         // feats whose prerequisite Aurora only describes are checked with what 5etools records for them
         if (_fiveETools.Available)

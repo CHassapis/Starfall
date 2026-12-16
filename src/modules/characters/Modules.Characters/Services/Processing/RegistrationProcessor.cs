@@ -489,8 +489,16 @@ public class RegistrationProcessor : IRegistrationProcessor
 
         foreach (var existingRule in context.Registration.StatisticRules.ToList())
         {
-            var ruleDefinition = associatedElement.StatisticRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedStatisticRuleId)
-                ?? throw new RegistrationProcessingException($"The associated statistic rule not found for existing rule '{existingRule.Id}'.");
+            var ruleDefinition = associatedElement.StatisticRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedStatisticRuleId);
+            if (ruleDefinition is null)
+            {
+                // the element's content changed since (an update import re-created it with other rules): this rule is
+                // gone from it, so it goes from the registration too; the element's current rules are added next
+                _logger.LogInformation("removing statistic rule '{RuleId}' from registration {ElementName} ({ElementType}): the element no longer has it",
+                    existingRule.Id, context.Registration.AssociatedElementName, context.Registration.AssociatedElementType);
+                context.Registration.RemoveStatisticRule(existingRule);
+                continue;
+            }
 
             // apply progression-aware level gating
             if (ruleDefinition.LevelRequirement > 0)
