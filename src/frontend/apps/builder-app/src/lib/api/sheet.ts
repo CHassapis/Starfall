@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import type { BuilderChoice } from "@/lib/api/builder";
 import { useItemCatalog } from "@/lib/api/items";
-import { unarmedBonus, type UnarmedBonus } from "@/lib/rules/unarmed";
+import { unarmedBonus, unarmedStrike, unarmedStrikeLeads, unarmedStrikeRow, type UnarmedBonus } from "@/lib/rules/unarmed";
 import { useSpellIndex, type SpellFigures } from "@/lib/api/magic";
 import { describeBonuses } from "@/lib/rules/custom-bonuses";
 import { generatedNameOf, isActive, isCarried, resolve, type AttackMode, type Inventory, type Resolved } from "@/lib/rules/items";
@@ -625,78 +625,98 @@ export function useSheetData(characterId: string): {
   }
   cardSpells.sort((x, y) => x.level - y.level || x.name.localeCompare(y.name));
 
+  const sheet: SheetData = {
+    name: details.data.character.name,
+    player: details.data.character.playerName ?? "",
+    portraitUrl: details.data.character.portraitUrl,
+    level,
+    classLine: `Level ${level} ${top("Species")} ${multiclass ? classDice.map((c) => `${c.name} ${c.level}`).join(" / ") : (primary?.name ?? "")}${subclass ? `, ${subclass}` : ""}`.replace(/\s+/g, " ").trim(),
+    background: top("Background"),
+    alignment: top("Alignment"),
+    deity: top("Deity"),
+    subclass: subclass ?? "",
+    proficiencyBonus,
+    abilities: abilities.data.abilityScores,
+    saves: marked.saves,
+    skills: skillList,
+    passivePerception: figures.passivePerception,
+    initiative: figures.initiative,
+    speeds: figures.speeds,
+    vision: unique(all.filter((r) => r.type === "Vision").map((r) => r.name)),
+    armorClass: figures.armorClass,
+    armor: figures.armor,
+    attacks: figures.attacks,
+    attackModes: figures.attackModes,
+    equipment: sheetEquipment(inventory.data, catalog.data.byId, facts, itemTexts),
+    itemCards: sheetItemCards(inventory.data, catalog.data.byId, itemTexts),
+    items: sheetItems(inventory.data, catalog.data.byId, itemTexts).map((i) => ({
+      ...i,
+      spells: (itemSpellRefs.get(i.entryId) ?? []).flatMap((ref) => {
+        const entry = itemSpellTexts.data?.entries.find((e) => e.id === ref.spellId);
+        return entry ? [{ ...ref, spell: spellFromEntry(entry, i.name) }] : [];
+      }),
+    })),
+    rageDamage: stat("barbarian-rage:damage") ?? 0,
+    spellBonus,
+    unarmedBonus: unarmedBonus(
+      stats.data.statistics,
+      sheetItems(inventory.data, catalog.data.byId, itemTexts).map((i) => {
+        const r = resolve(inventory.data!.items.find((e) => e.id === i.entryId)!, catalog.data!.byId);
+        return { ...i, enhancement: r.item?.magic?.enhancement ?? null, weaponOrArmor: !!(r.weapon || r.armor) };
+      }),
+    ),
+    unarmedFightingDie: stat("unarmed-fighting:size") || undefined,
+    spellPages,
+    cardSpells,
+    proficiencySummary: owned,
+    proficienciesInOrder: summarizeProficiencies(registrations.data?.registrations ?? [], "gained"),
+    attacksPerAction: figures.attacksPerAction,
+    defenses: defenses.data ?? { resistances: [], immunities: [], vulnerabilities: [] },
+    classLevels: classDice.map((c) => ({ name: c.name, level: c.level })),
+    hitDice: multiclass ? classDice.map((c) => `${c.level}d${c.die}`).join(" + ") : hitDie ? `${level}d${hitDie}` : "",
+    hitDie,
+    hitDicePools: [...classDice.reduce((m, c) => m.set(c.die, (m.get(c.die) ?? 0) + c.level), new Map<number, number>())]
+      .map(([sides, count]) => ({ sides, count }))
+      .sort((a, b) => b.sides - a.sides),
+    edition: /\((2024|2025)\)/.test(classEntry?.source ?? "") ? "2024" : "2014",
+    hitPoints: figures.hitPoints,
+    proficiencies: { armor: unique(proficiencies.armor), weapons: unique(proficiencies.weapons), tools: unique(proficiencies.tools) },
+    languages: unique(all.filter((r) => r.type === "Language").map((r) => r.name)),
+    speciesTraits: dedupe(
+      all
+        .filter((r) => r.type === "Species Feature" && ancestors(r).some((a) => a.type === "Species" || a.type === "Race"))
+        .map(feature)
+        .filter((f): f is SheetFeature => f !== null),
+    ),
+    features: dedupe(featureList((t) => FEATURE_TYPES.has(t))),
+    backgroundFeature: background ? feature(background) : null,
+    spellcasting: casters.map((c) => c.casting),
+    otherSpells,
+    story: story.data?.fields ?? {},
+  };
   return {
     isLoading: false,
     error: null,
     explain: (key: string) => traceSheetFigure(figureInput, key),
-    data: {
-      name: details.data.character.name,
-      player: details.data.character.playerName ?? "",
-      portraitUrl: details.data.character.portraitUrl,
-      level,
-      classLine: `Level ${level} ${top("Species")} ${multiclass ? classDice.map((c) => `${c.name} ${c.level}`).join(" / ") : (primary?.name ?? "")}${subclass ? `, ${subclass}` : ""}`.replace(/\s+/g, " ").trim(),
-      background: top("Background"),
-      alignment: top("Alignment"),
-      deity: top("Deity"),
-      subclass: subclass ?? "",
-      proficiencyBonus,
-      abilities: abilities.data.abilityScores,
-      saves: marked.saves,
-      skills: skillList,
-      passivePerception: figures.passivePerception,
-      initiative: figures.initiative,
-      speeds: figures.speeds,
-      vision: unique(all.filter((r) => r.type === "Vision").map((r) => r.name)),
-      armorClass: figures.armorClass,
-      armor: figures.armor,
-      attacks: figures.attacks,
-      attackModes: figures.attackModes,
-      equipment: sheetEquipment(inventory.data, catalog.data.byId, facts, itemTexts),
-      itemCards: sheetItemCards(inventory.data, catalog.data.byId, itemTexts),
-      items: sheetItems(inventory.data, catalog.data.byId, itemTexts).map((i) => ({
-        ...i,
-        spells: (itemSpellRefs.get(i.entryId) ?? []).flatMap((ref) => {
-          const entry = itemSpellTexts.data?.entries.find((e) => e.id === ref.spellId);
-          return entry ? [{ ...ref, spell: spellFromEntry(entry, i.name) }] : [];
-        }),
-      })),
-      rageDamage: stat("barbarian-rage:damage") ?? 0,
-      spellBonus,
-      unarmedBonus: unarmedBonus(
-        stats.data.statistics,
-        sheetItems(inventory.data, catalog.data.byId, itemTexts).map((i) => {
-          const r = resolve(inventory.data!.items.find((e) => e.id === i.entryId)!, catalog.data!.byId);
-          return { ...i, enhancement: r.item?.magic?.enhancement ?? null, weaponOrArmor: !!(r.weapon || r.armor) };
-        }),
-      ),
-      unarmedFightingDie: stat("unarmed-fighting:size") || undefined,
-      spellPages,
-      cardSpells,
-      proficiencySummary: owned,
-      proficienciesInOrder: summarizeProficiencies(registrations.data?.registrations ?? [], "gained"),
-      attacksPerAction: figures.attacksPerAction,
-      defenses: defenses.data ?? { resistances: [], immunities: [], vulnerabilities: [] },
-      classLevels: classDice.map((c) => ({ name: c.name, level: c.level })),
-      hitDice: multiclass ? classDice.map((c) => `${c.level}d${c.die}`).join(" + ") : hitDie ? `${level}d${hitDie}` : "",
-      hitDie,
-      hitDicePools: [...classDice.reduce((m, c) => m.set(c.die, (m.get(c.die) ?? 0) + c.level), new Map<number, number>())]
-        .map(([sides, count]) => ({ sides, count }))
-        .sort((a, b) => b.sides - a.sides),
-      edition: /\((2024|2025)\)/.test(classEntry?.source ?? "") ? "2024" : "2014",
-      hitPoints: figures.hitPoints,
-      proficiencies: { armor: unique(proficiencies.armor), weapons: unique(proficiencies.weapons), tools: unique(proficiencies.tools) },
-      languages: unique(all.filter((r) => r.type === "Language").map((r) => r.name)),
-      speciesTraits: dedupe(
-        all
-          .filter((r) => r.type === "Species Feature" && ancestors(r).some((a) => a.type === "Species" || a.type === "Race"))
-          .map(feature)
-          .filter((f): f is SheetFeature => f !== null),
-      ),
-      features: dedupe(featureList((t) => FEATURE_TYPES.has(t))),
-      backgroundFeature: background ? feature(background) : null,
-      spellcasting: casters.map((c) => c.casting),
-      otherSpells,
-      story: story.data?.fields ?? {},
-    },
+    data: { ...sheet, attacks: withUnarmedStrike(sheet) },
   };
+}
+
+/**
+ * The sheet's attacks with the Unarmed Strike row: first for a monk, Unarmed Fighting or an item that improves it,
+ * otherwise last (the printed sheet's four rows may then leave it out). Battle Action Simulator figures alike.
+ */
+export function withUnarmedStrike(sheet: SheetData): SheetAttackLine[] {
+  const mod = (a: string) => sheet.abilities.find((x) => x.abbreviation === a)?.calculatedModifier ?? 0;
+  const strike = unarmedStrike({
+    str: mod("STR"),
+    dex: mod("DEX"),
+    proficiencyBonus: sheet.proficiencyBonus,
+    features: sheet.features,
+    bonus: sheet.unarmedBonus,
+    unarmedFightingDie: sheet.unarmedFightingDie,
+  });
+  const row = unarmedStrikeRow(strike);
+  const weapons = sheet.attacks.filter((a) => !a.unarmed);
+  return unarmedStrikeLeads(strike) ? [row, ...weapons] : [...weapons, row];
 }

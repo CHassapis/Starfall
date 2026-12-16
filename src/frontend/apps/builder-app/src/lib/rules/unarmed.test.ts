@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SheetData } from "@/lib/api/sheet";
+import { withUnarmedStrike, type SheetData } from "@/lib/api/sheet";
 import { buildBattleModel } from "@/lib/battle-model";
 import { unarmedBonus, unarmedFromText, type UnarmedItem } from "@/lib/rules/unarmed";
 
@@ -107,5 +107,33 @@ describe("the Battle view's unarmed strike", () => {
     const fighter = buildBattleModel(monk({ features: [] }));
     expect(fighter.unarmed.roll).toEqual({ dice: [], bonus: 5, type: "bludgeoning" });
     expect(fighter.bonusStrikes).toEqual({ martialArts: false, flurry: 0 });
+  });
+});
+
+describe("the sheets' Unarmed Strike row", () => {
+  const sword = { traceId: "e1", name: "Longsword", range: "5 ft", attack: "+7 vs AC", damage: "1d8+4 slashing", description: "Versatile" };
+
+  it("leads the attack list of a monk, with the same figures as the Battle view", () => {
+    const sheet = monk({ attacks: [sword], unarmedBonus: unarmedBonus(insigniaStats, [wraps, tattoo, insignia]) });
+    const rows = withUnarmedStrike(sheet);
+    expect(rows.map((r) => r.name)).toEqual(["Unarmed Strike", "Longsword"]);
+    expect(rows[0]).toMatchObject({ attack: "+11 vs AC", damage: "1d6+8 bludgeoning", range: "5 ft", unarmed: true });
+    expect(rows[0].description).toContain("Martial Arts");
+    expect(rows[0].description).toContain("Wraps of Unarmed Power, +2");
+    const model = buildBattleModel({ ...sheet, attacks: rows });
+    expect(model.unarmed.bonus).toBe(11);
+    // the row is not a weapon of its own in the Battle view
+    expect(model.weapons.map((w) => w.name)).not.toContain("Unarmed Strike");
+  });
+
+  it("comes last, with 1 + Strength damage, for a character whose unarmed strike is plain", () => {
+    const rows = withUnarmedStrike(monk({ features: [], attacks: [sword] }));
+    expect(rows.map((r) => r.name)).toEqual(["Longsword", "Unarmed Strike"]);
+    expect(rows[1]).toMatchObject({ attack: "+7 vs AC", damage: "5 bludgeoning", description: "" });
+  });
+
+  it("is added once, however often the list is worked out", () => {
+    const once = withUnarmedStrike(monk({ attacks: [sword] }));
+    expect(withUnarmedStrike(monk({ attacks: once })).filter((r) => r.unarmed)).toHaveLength(1);
   });
 });

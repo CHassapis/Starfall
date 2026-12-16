@@ -101,3 +101,73 @@ export function unarmedBonus(statistics: readonly UnarmedStatistic[], items: rea
   const list = [...sources.values()];
   return { attack: list.reduce((n, s) => n + s.attack, 0), damage: list.reduce((n, s) => n + s.damage, 0), sources: list };
 }
+
+/** What an Unarmed Strike is worked out from: the sheet's figures. */
+export interface UnarmedStrikeInput {
+  str: number;
+  dex: number;
+  proficiencyBonus: number;
+  /** the character's features, to find Martial Arts and its die */
+  features: readonly { title: string; text: string }[];
+  /** what worn items and features add (unarmedBonus) */
+  bonus?: UnarmedBonus;
+  /** the Unarmed Fighting style's die (6 or 8), when the character has it */
+  unarmedFightingDie?: number;
+}
+
+export interface UnarmedStrike {
+  toHit: number;
+  /** the damage die rolled (Martial Arts, Unarmed Fighting), or 0 for the flat 1 + Strength */
+  die: number;
+  /** added to the die; without a die, the whole damage */
+  damage: number;
+  martialArts: boolean;
+  /** where item bonuses come from ("+2 to hit and damage: Wraps of Unarmed Power, +2") */
+  notes: string[];
+}
+
+const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+/**
+ * An Unarmed Strike's attack and damage (Player's Handbook, both editions): Strength and proficiency to hit, 1 +
+ * Strength bludgeoning damage. A monk's Martial Arts uses the better of Strength and Dexterity and rolls its die; the
+ * Unarmed Fighting style rolls its die instead of the 1; items add what lib/rules/unarmed reads.
+ */
+export function unarmedStrike(i: UnarmedStrikeInput): UnarmedStrike {
+  const martialArts = i.features.find((f) => /^Martial Arts\b/i.test(f.title));
+  const martialDie = Number(martialArts?.text.match(/\b1?d(4|6|8|10|12)\b/)?.[1] ?? 0);
+  const die = Math.max(martialDie, i.unarmedFightingDie ?? 0);
+  const ability = martialArts ? Math.max(i.str, i.dex) : i.str;
+  const items = i.bonus ?? { attack: 0, damage: 0, sources: [] };
+  return {
+    toHit: ability + i.proficiencyBonus + items.attack,
+    die,
+    damage: (die ? 0 : 1) + ability + items.damage,
+    martialArts: !!martialArts,
+    notes: items.sources.map((s) =>
+      s.attack === s.damage ? `${signed(s.attack)} to hit and damage: ${s.name}` : `${signed(s.attack)} to hit, ${signed(s.damage)} damage: ${s.name}`,
+    ),
+  };
+}
+
+/**
+ * The Unarmed Strike as a sheet attack row ("+12 vs AC", "1d8+9 bludgeoning"), in Aurora's style: the damage shows
+ * its modifier, a flat damage just its number.
+ */
+export function unarmedStrikeRow(s: UnarmedStrike) {
+  return {
+    traceId: undefined,
+    name: "Unarmed Strike",
+    range: "5 ft",
+    attack: `${signed(s.toHit)} vs AC`,
+    damage: `${s.die ? `1d${s.die}${signed(s.damage)}` : s.damage} bludgeoning`,
+    description: [...(s.martialArts ? ["Martial Arts"] : []), ...s.notes].join(", "),
+    unarmed: true as const,
+  };
+}
+
+/**
+ * Whether the Unarmed Strike matters enough to lead the sheet's attack list (a monk, Unarmed Fighting, or an item
+ * that improves it); otherwise it comes last, where the printed sheet's four rows may leave it out.
+ */
+export const unarmedStrikeLeads = (s: UnarmedStrike) => s.martialArts || s.die > 0 || s.notes.length > 0;
