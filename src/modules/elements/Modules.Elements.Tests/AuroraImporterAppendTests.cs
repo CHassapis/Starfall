@@ -214,6 +214,36 @@ public class AuroraImporterAppendTests
     }
 
     [TestMethod]
+    public void CorrectRules_GivesTextOnlyLimitsAUsageLine_UnlessTheContentHasOne()
+    {
+        var document = XDocument.Parse("""
+            <elements>
+              <element name="Spirit Totem" type="Archetype Feature" id="ID_WOTC_XGTE_ARCHETYPE_FEATURE_SHEPHERD_SPIRIT_TOTEM"><sheet action="Bonus Action" /></element>
+              <element name="Arcane Recovery" type="Class Feature" id="ID_WOTC_PHB_CLASS_FEATURE_WIZARD_ARCANE_RECOVERY"><description><p>Once per day…</p></description></element>
+              <element name="Dread Ambusher" type="Archetype Feature" id="ID_WOTC_PHB24_ARCHETYPE_FEATURE_RANGER_GLOOM_STALKER_DREAD_AMBUSHER"><sheet /><rules><stat name="initiative" value="wisdom:modifier" /></rules></element>
+              <element name="Star Map" type="Archetype Feature" id="ID_WOTC_TCOE_ARCHETYPE_FEATURE_CIRCLE_OF_STARS_STAR_MAP"><sheet usage="2/Long Rest" /></element>
+              <element name="Unrelated" type="Class Feature" id="ID_TEST_UNRELATED"><sheet /></element>
+            </elements>
+            """);
+
+        Services.BuiltIn.BuiltInContent.CorrectRules([document]);
+
+        XElement Element(string id) => document.Descendants("element").Single(e => (string?)e.Attribute("id") == id);
+        string? Usage(string id) => (string?)Element(id).Element("sheet")?.Attribute("usage");
+        Usage("ID_WOTC_XGTE_ARCHETYPE_FEATURE_SHEPHERD_SPIRIT_TOTEM").Should().Be("1/Short Rest");
+        ((string?)Element("ID_WOTC_XGTE_ARCHETYPE_FEATURE_SHEPHERD_SPIRIT_TOTEM").Element("sheet")!.Attribute("action")).Should().Be("Bonus Action");
+        Usage("ID_WOTC_PHB_CLASS_FEATURE_WIZARD_ARCANE_RECOVERY").Should().Be("1/Long Rest");
+        // "a number of times equal to your Wisdom modifier (minimum of once)": a statistic of its own, 1 or the modifier
+        Usage("ID_WOTC_PHB24_ARCHETYPE_FEATURE_RANGER_GLOOM_STALKER_DREAD_AMBUSHER").Should().Be("{{dread ambusher:uses}}/Long Rest");
+        Element("ID_WOTC_PHB24_ARCHETYPE_FEATURE_RANGER_GLOOM_STALKER_DREAD_AMBUSHER").Element("rules")!.Elements("stat")
+            .Select(x => ((string)x.Attribute("name")!, (string)x.Attribute("value")!))
+            .Should().Equal(("initiative", "wisdom:modifier"), ("dread ambusher:uses", "1"), ("dread ambusher:uses", "wisdom:modifier"));
+        // an upstream usage line wins; other elements are untouched
+        Usage("ID_WOTC_TCOE_ARCHETYPE_FEATURE_CIRCLE_OF_STARS_STAR_MAP").Should().Be("2/Long Rest");
+        Usage("ID_TEST_UNRELATED").Should().BeNull();
+    }
+
+    [TestMethod]
     public void BuiltInFixes_CoverEveryTextOnlyBonus()
     {
         var fixes = Services.BuiltIn.BuiltInContent.FixesDocument().Descendants("append").ToDictionary(a => (string)a.Attribute("id")!);

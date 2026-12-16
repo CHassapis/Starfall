@@ -158,6 +158,7 @@ public static class BuiltInContent
                     stat.SetAttributeValue("value", "innate speed");
                 }
             }
+            CorrectUsage(element);
             foreach (var correction in byId[(string?)element.Attribute("id") ?? string.Empty])
             {
                 foreach (var stat in (element.Element("rules")?.Elements("stat") ?? []).Where(s => (string?)s.Attribute("name") == correction.Stat).ToList())
@@ -170,6 +171,86 @@ public static class BuiltInContent
             }
         }
     }
+
+    /// <summary>
+    /// Gives a class or subclass feature the usage line its text states but its sheet lacks (so the play sheet and
+    /// the Battle Action Simulator count its uses and rests bring them back). Applied only while the content has no
+    /// usage line of its own: an upstream fix wins. Counts that are "an ability modifier (minimum of once)" get a
+    /// statistic of their own, the way the content writes the others (1 and the modifier, the higher counting).
+    /// </summary>
+    private static void CorrectUsage(XElement element)
+    {
+        if (!UsageCorrections.TryGetValue((string?)element.Attribute("id") ?? string.Empty, out var fix))
+        {
+            return;
+        }
+        var sheet = element.Element("sheet");
+        if (sheet is null)
+        {
+            sheet = new XElement("sheet");
+            element.Add(sheet);
+        }
+        if (sheet.Attribute("usage") is not null || sheet.Elements("description").Any(d => d.Attribute("usage") is not null))
+        {
+            return;
+        }
+        sheet.SetAttributeValue("usage", fix.Usage);
+        if (fix.MinimumOnceOf is { } ability)
+        {
+            var name = fix.Usage[2..fix.Usage.IndexOf("}}", StringComparison.Ordinal)];
+            var rules = element.Element("rules") ?? new XElement("rules");
+            if (rules.Parent is null)
+            {
+                element.Add(rules);
+            }
+            if (!rules.Elements("stat").Any(x => (string?)x.Attribute("name") == name))
+            {
+                rules.Add(new XElement("stat", new XAttribute("name", name), new XAttribute("value", 1), new XAttribute("bonus", "base")),
+                    new XElement("stat", new XAttribute("name", name), new XAttribute("value", $"{ability}:modifier"), new XAttribute("bonus", "base")));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Official features whose limited uses are written only in their text (checked against each feature's own words:
+    /// "Once you use this feature, you can't use it again until you finish a long rest", "a number of times equal to
+    /// your proficiency bonus / Wisdom modifier (minimum of once)", "a short or long rest"). Counting statistics the
+    /// content already has are used as they are.
+    /// </summary>
+    private static readonly Dictionary<string, (string Usage, string? MinimumOnceOf)> UsageCorrections = new(StringComparer.Ordinal)
+    {
+        ["ID_WOTC_PHB_CLASS_FEATURE_WIZARD_ARCANE_RECOVERY"] = ("1/Long Rest", null),
+        ["ID_WOTC_TCOE_ARCHETYPE_FEATURE_ARMORER_ARMOR_MODEL"] = ("{{proficiency}}/Long Rest", null),
+        ["ID_WOTC_TCOE_ARCHETYPE_FEATURE_ORDER_OF_SCRIBES_AWAKENED_SPELLBOOK"] = ("1/Long Rest", null),
+        ["ID_WOTC_PSA_ARCHETYPE_FEATURE_ZEAL_DOMAIN_BLAZE_OF_GLORY"] = ("1/Long Rest", null),
+        ["ID_WOTC_UA20170320_XGTE_ARCHETYPE_FEATURE_FORGE_DOMAIN_BLESSING_OF_THE_FORGE"] = ("1/Long Rest", null),
+        ["ID_WOTC_XGTE_ARCHETYPE_FEATURE_FORGE_DOMAIN_BLESSING_OF_THE_FORGE"] = ("1/Long Rest", null),
+        ["ID_WOTC_FTOD_ARCHETYPE_FEATURE_WAY_OF_THE_ASCENDANT_DRAGON_DRACONIC_DISCIPLE_DRACONIC_PRESENCE"] = ("1/Long Rest", null),
+        ["ID_WOTC_ERLW_ARCHETYPE_FEATURE_ARTILLERIST_ELDRITCH_CANNON"] = ("1/Long Rest", null),
+        ["ID_WOTC_TCOE_ARCHETYPE_FEATURE_ARTILLERIST_ELDRITCH_CANNON"] = ("1/Long Rest", null),
+        ["ID_WOTC_EFOTA_ARCHETYPE_FEATURE_ARTIFICER_ARTILLERIST_ELDRITCH_CANNON"] = ("1/Long Rest", null),
+        ["ID_WOTC_GGTR_ARCHETYPE_FEATURE_ORDER_DOMAIN_EMBODIMENT_OF_THE_LAW"] = ("{{embodiment of the law:usages}}/Long Rest", null),
+        ["ID_WOTC_GGTR_ARCHETYPE_FEATURE_CIRCLE_SPORES_FUNGAL_INFESTATION"] = ("{{fungal infestation:usages}}/Long Rest", null),
+        ["ID_WOTC_TCOE_ARCHETYPE_FEATURE_THE_GENIE_GENIES_VESSEL"] = ("1/Long Rest", null),
+        ["ID_WOTC_TCOE_CLASS_FEATURE_GIFT_OF_THE_PROTECTORS"] = ("1/Long Rest", null),
+        ["ID_WOTC_TCOE_ARCHETYPE_FEATURE_THE_FATHOMLESS_GRASPING_TENTACLES"] = ("1/Long Rest", null),
+        ["ID_WOTC_RHW_ARCHETYPE_FEATURE_RANGER_HOLLOW_WARDEN_ANCIENT_MIGHT"] = ("1/Long Rest", null),
+        ["ID_WOTC_EFOTA_ARCHETYPE_FEATURE_ARTIFICER_ALCHEMIST_CHEMICAL_MASTERY"] = ("1/Long Rest", null),
+        ["ID_WOTC_EFOTA_ARCHETYPE_FEATURE_ARTIFICER_CARTOGRAPHER_SUPERIOR_ATLAS"] = ("1/Long Rest", null),
+        ["ID_WOTC_PHB24_CLASS_FEATURE_DRUID_ARCHDRUID"] = ("1/Long Rest", null),
+        ["ID_WOTC_PHB24_ARCHETYPE_FEATURE_RANGER_GLOOM_STALKER_DREAD_AMBUSHER"] = ("{{dread ambusher:uses}}/Long Rest", "wisdom"),
+        ["ID_WOTC_EFOTA_ARCHETYPE_FEATURE_ARTIFICER_CARTOGRAPHER_MAPPING_MAGIC"] = ("{{mapping magic:uses}}/Long Rest", "intelligence"),
+        ["ID_WOTC_PHB24_ARCHETYPE_FEATURE_DRUID_STARS_STAR_MAP"] = ("{{star map:uses}}/Long Rest", null),
+        ["ID_WOTC_FRHOF_ARCHETYPE_FEATURE_WIZARD_BLADESINGER_BLADESONG"] = ("{{bladesong:intelligence}}/Long Rest", null),
+        ["ID_WOTC_TCOE_CLASS_FEATURE_WARLOCK_PACT_BOON_PACT_OF_THE_TALISMAN"] = ("{{proficiency}}/Long Rest", null),
+        ["ID_WOTC_ERLW_ARCHETYPE_FEATURE_ALCHEMIST_RESTORATIVE_REAGENTS"] = ("{{restorative reagents:usage}}/Long Rest", null),
+        ["ID_WOTC_TCOE_ARCHETYPE_FEATURE_ALCHEMIST_RESTORATIVE_REAGENTS"] = ("{{restorative reagents:usage}}/Long Rest", null),
+        ["ID_WOTC_VRGTR_ARCHETYPE_FEATURE_BARD_SPIRITS_SPIRIT_SESSION"] = ("1/Long Rest", null),
+        ["ID_WOTC_XGTE_ARCHETYPE_FEATURE_SHEPHERD_SPIRIT_TOTEM"] = ("1/Short Rest", null),
+        ["ID_WOTC_TCOE_ARCHETYPE_FEATURE_CIRCLE_OF_STARS_STAR_MAP"] = ("{{proficiency}}/Long Rest", null),
+        ["ID_WOTC_XGTE_ARCHETYPE_FEATURE_CAVALIER_UNWAVERING_MARK"] = ("{{unwavering mark:usage}}/Long Rest", null),
+        ["ID_WOTC_UA20170320_PHB_ARCHETYPE_FEATURE_KNOWLEDGE_DOMAIN_VISIONS_OF_THE_PAST"] = ("1/Short Rest", null),
+    };
 
     private const string Dmg2014Belts = "ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_HILL_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_STONE_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_FROST_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_FIRE_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_CLOUD_GIANT_STRENGTH||ID_WOTC_DMG_MAGIC_ITEM_BELT_OF_STORM_GIANT_STRENGTH";
 
