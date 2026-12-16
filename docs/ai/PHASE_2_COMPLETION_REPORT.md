@@ -1,6 +1,6 @@
 # Phase 2: live tabletop improvements and automatic content compatibility
 
-Status: **gap analysis only, no mission started** (2026-12-16). Baseline `aurora-server` 582fa39a (= live 1ed505ee
+Status: **gap analysis done, decisions made; mission 05 in progress** (2026-12-16). Baseline `aurora-server` 582fa39a (= live 1ed505ee
 plus the #54 handoff notes). Phase 1 (rules fidelity) is **still in progress**: mission 1 is PR #55 (waiting on CI),
 mission 2 (Focus/Ki and superiority dice on a short rest) is being worked on. This file grows into the final report;
 sections marked *(later)* are filled in as missions finish.
@@ -98,13 +98,24 @@ Phase 1, but its recogniser registry touches `poolFromText` (Phase 1 mission 2),
 
 Then a **regression set and this report completed** (as in Phase 1).
 
-### Decisions for the owner
+### Decisions (made 2026-12-16)
 
-- Mission 01 as a sync change: approve it as its own mission (§6).
-- Where homebrew sits in the source precedence (above Starfall corrections, as by id today, or below).
-- Recognisers for the classification report: C# at import (port), or the TS run offline on the content.
-- Nightly content update: keep applying at once, or stage and hold when a character's figures would change.
-- History storage: a small ring inside the fight (no migration) or a table.
+The owner approved Phase 2 ("ship everything when they are completed", relayed from the Phase 1 session) and asked
+for the recommended option on each open decision:
+
+- **01 as a sync change**: approved as its own mission. It starts when the Phase 1 session reports Phase 1 finished
+  (01 also absorbs Phase 1's G6).
+- **Homebrew in the precedence**: first. Homebrew > Starfall corrections > Aurora rules (merged and open pull
+  requests) > 5etools structured > recognised text > manual. This keeps today's by-id rule (the owner's own content
+  is deliberate).
+- **Where recognisers run**: the web app's TypeScript stays the one implementation. The classification report runs
+  it in Node on the content (the API image already runs Node for the Compendium build), so nothing is ported to C#.
+- **Nightly content update**: applied at once when no character's figures change. Otherwise it is staged and held,
+  and the Content page shows the comparison until the admin promotes it.
+- **History storage**: a small ring of recent operations inside the fight JSON (no migration, within the 100 KB cap).
+
+Order in practice: 05 first, and 06's read-only audit alongside, since neither touches Phase 1's files. 01 starts
+after Phase 1.
 
 ## 5. Missions completed *(later)*
 ## 6. Tests and measured precision/recall *(later)*
