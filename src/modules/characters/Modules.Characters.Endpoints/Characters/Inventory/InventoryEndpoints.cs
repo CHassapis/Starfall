@@ -2,6 +2,7 @@
 using FastEndpoints;
 using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain.Characters;
+using Starlights.Modules.Characters.Services.Campaigns;
 using Starlights.Modules.Characters.Services.Processing;
 using Starlights.Modules.Elements.Integration;
 using Starlights.Platform.Data;
@@ -128,9 +129,18 @@ public sealed class UpdateCharacterInventoryEndpoint : Endpoint<CharacterInvento
 
         // custom attacks and homebrew item bonuses left out (a client that does not know them) stay as they are; an
         // empty list removes them
+        var before = character.Inventory;
         character.UpdateInventory((req with { Version = 1, Revision = character.Inventory.Revision + 1, Items = items })
             .KeepingCustomAttacksOf(character.Inventory)
             .KeepingCustomBonusesOf(character.Inventory));
+        // a change made at the table (?play=true: the Battle view) is kept whatever the builder does: an open
+        // builder's snapshot gets it too, so discarding the builder's edits doesn't undo it (as for trades and gifts)
+        if (Query<bool>("play", isRequired: false)
+            && await _persistence.GetRepository<ICharacterSnapshotsRepository>().GetAsync(character.Id.Value) is { } snapshot)
+        {
+            snapshot.Update(BuilderSnapshotInventory.Write(snapshot.Data,
+                PlayInventoryChanges.Apply(before, character.Inventory, BuilderSnapshotInventory.Read(snapshot.Data))));
+        }
         await _persistence.SaveChangesAsync();
         await locked.CommitAsync();
 
