@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RichText } from "@/components/rich-text";
 import { WhyValue } from "@/components/why-value";
+import { KeepFightFigures } from "@/components/keep-fight-figures";
 import { Spinner } from "@/components/ui/spinner";
 import { useSheetData } from "@/lib/api/sheet";
 import { useCombat, useSaveCombat } from "@/lib/api/combat";
@@ -136,6 +137,8 @@ export function InteractiveSheetPage() {
   const sections = ["Abilities", "Skills", "Attacks", "Spellcasting", "Inventory", "Features", "Resources"];
   return (
     <div className="character-sheet mx-auto max-w-7xl space-y-5 px-3 py-6 sm:px-6 3xl:max-w-[110rem]">
+      {/* the DM's fight board shows these: opening the play sheet keeps them current, as the Battle view does */}
+      <KeepFightFigures maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
       <header data-ornament="corner" className="surface flex flex-wrap items-center gap-4 p-4 sm:p-6">
         {data.portraitUrl && <img src={data.portraitUrl} alt="" className="size-20 rounded-xl object-cover" />}
         <div className="min-w-0 flex-1 basis-48">
