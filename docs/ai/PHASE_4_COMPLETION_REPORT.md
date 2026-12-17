@@ -45,7 +45,10 @@ the rules, never a change by itself.
 |---|---|---|---|
 | Incudo (WCH-Softworks) | `802904a8` | MIT | 147 verification test files. Three edge cases Starfall's tests did not pin down: two items setting the same score, heavy armour with a negative Dexterity, armour carried but not worn. Starfall already behaved correctly; tests added (#75). Medium Armor Master's raised cap and a single setter were already covered. |
 | DaybreakBuilder (SpikeTheDragon40k) | `10a29c48` | MIT | Engine tests for spellcasting, attacks, statistics, level-up and items: every case reviewed (multiclass slots, Archery ranged-only, Dueling, off-hand damage, bonus-type stacking, `:half`/`:half:up`, reference cycles, negative references) is already covered by Starfall's tests. No change. |
-| Soul Forge, Aurora Lights, Heroquill, Aurora Borealis, Tome & Table, Aurora XML Helper | — | — | *(later)* |
+| Soul Forge (hrozno2) | `3ccf8b7` | MIT | Its Aurora-format parity checklist (requirement and supports expressions, appends, `{{stat}}` placeholders, bonus groups, AC calculations, innate speeds, `$(spellcasting:…)`) matches what Starfall's engine already supports. Its generated-character runs are a methodology note for the gate (Starfall already builds one test character per class on the test copy, `starlights-test-copy.sh battle-classes`); seeded generation is not added. No change. |
+| Aurora Lights (Idle-Handz) | `3e4f4bb` | MIT, with source reconstructed from Aurora's assemblies (provenance documented there) | Used as a behavioural reference only; no code, assemblies or fixtures taken, because downstream reuse of reconstructed code is not established. Its differential method (legacy vs restored on a corpus of XML and `.dnd5e` files) matches what Starfall does on the homelab against players' Aurora files (`compare-magic`, `compare-sheet`). No change. |
+| Heroquill (Mystikal91) | `12ae435` | MIT | Its content-pack format for conditional effects (conditions, effects with recipients, sheet conditions it accepts but cannot evaluate yet) is input for Phase 2's content-interpretation mission (P2-C1), handed to that session. No change here. |
+| Aurora Borealis, Tome & Table, Aurora XML Helper, Priority C projects | — | — | *(later, only for specific open questions)* |
 
 ## 4. Remaining Phase 4 work *(later)*
 
