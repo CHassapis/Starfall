@@ -212,6 +212,65 @@ public sealed class CombatConcurrencyEndpointTests : IntegrationTestBase
         }
     }
 
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public async Task DmDamage_ToSeveralPartyMembers_AllOrNothing_Once()
+    {
+        var driver = _integration.GetDriver<CharacterCreationDriver>();
+        var a = await driver.CreateCharacterAsync();
+        var b = await driver.CreateCharacterAsync();
+        using var client = _integration.CreateClient();
+        var campaign = await CreateCampaignAsync(client, [a, b]);
+        // a's simulator worked out its maximum; b's never opened
+        (await client.PutAsJsonAsync($"/api/characters/{a}/combat", new CharacterCombat { Revision = 0, MaxHitPoints = 20, TemporaryHitPoints = 3, Concentration = "Bless" }, _integration.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var url = $"/api/campaigns/{campaign.Id}/party-effect";
+        object Hit(Guid id, int amount) => new { characterId = id, kind = "damage", amount };
+
+        // players can't
+        (await client.PostAsJsonAsync(url, new { requestId = "r0", targets = new[] { Hit(a, 5) } }, _integration.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        client.DefaultRequestHeaders.Add(PlayerTokenHeader, campaign.DmToken);
+
+        // b's maximum is unknown: refused, and a is not changed either
+        var refused = await client.PostAsJsonAsync(url, new { requestId = "r1", targets = new[] { Hit(a, 5), Hit(b, 5) } }, _integration.CancellationToken);
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await refused.Content.ReadAsStringAsync(_integration.CancellationToken)).Should().Contain("isn't known");
+        (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{a}/combat", _integration.CancellationToken))!.Damage.Should().Be(0);
+
+        // damage to a: temporary hit points first, the concentration save's DC; sent twice, applied once
+        var request = new { requestId = "r2", targets = new object[] { Hit(a, 8), new { characterId = a, kind = "condition", condition = "Prone", on = true } } };
+        for (var i = 0; i < 2; i++)
+        {
+            var hit = await client.PostAsJsonAsync(url, request, _integration.CancellationToken);
+            hit.StatusCode.Should().Be(HttpStatusCode.OK, await hit.Content.ReadAsStringAsync(_integration.CancellationToken));
+            var result = (await hit.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(_integration.CancellationToken)).GetProperty("results")[0];
+            result.GetProperty("hitPoints").GetInt32().Should().Be(15);
+            result.GetProperty("repeated").GetBoolean().Should().Be(i == 1);
+            if (i == 0)
+            {
+                result.GetProperty("damage").GetProperty("absorbed").GetInt32().Should().Be(3);
+                result.GetProperty("damage").GetProperty("concentrationDc").GetInt32().Should().Be(10);
+            }
+        }
+        var state = (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{a}/combat", _integration.CancellationToken))!;
+        state.Damage.Should().Be(5);
+        state.TemporaryHitPoints.Should().Be(0);
+        state.Conditions.Should().Equal("Prone");
+        state.Revision.Should().Be(2);
+
+        // down to 0: unconscious, concentration ends
+        var down = await client.PostAsJsonAsync(url, new { requestId = "r3", targets = new[] { Hit(a, 15) } }, _integration.CancellationToken);
+        var outcome = (await down.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(_integration.CancellationToken)).GetProperty("results")[0].GetProperty("damage");
+        outcome.GetProperty("dropped").GetBoolean().Should().BeTrue();
+        outcome.GetProperty("concentrationEnded").GetString().Should().Be("Bless");
+        state = (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{a}/combat", _integration.CancellationToken))!;
+        state.Conditions.Should().Contain("Unconscious");
+        state.Concentration.Should().BeNull();
+
+        // the DM sees the party's defenses
+        var defenses = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/campaigns/{campaign.Id}/party-defenses", _integration.CancellationToken);
+        defenses.GetProperty("party").GetArrayLength().Should().Be(2);
+    }
+
     private async Task<CampaignModel> CreateCampaignAsync(HttpClient client, List<Guid> party)
     {
         var created = await client.PostAsJsonAsync("/api/campaigns", new SaveCampaignRequest("Test campaign", "", null, party, DmPassword: "synthetic-dm-pass"), _integration.CancellationToken);

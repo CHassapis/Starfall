@@ -91,6 +91,7 @@ import {
   signed,
   spellEffect,
   takeDamage,
+  takeDamageWithOutcome,
   usesLeft,
   type Advantage,
   type CombatState,
@@ -346,9 +347,14 @@ export function CharacterBattlePage() {
 
   const damage = (amount: number) => {
     updateCombat((c) => takeDamage(c, amount, maxHp));
-    if (state.concentration && amount > 0) {
+    // what it did, from the state shown now (the save applies the same rule to the latest state)
+    const { outcome } = takeDamageWithOutcome(state, amount, maxHp);
+    if (outcome.died) toast.error("Killed outright: the damage left over at 0 hit points is at least your hit point maximum.", { duration: 10000 });
+    else if (outcome.dropped) toast.warning(`Down to 0 hit points: unconscious, death saving throws from your next turn${outcome.concentrationEnded ? `; ${outcome.concentrationEnded} ends` : ""}.`, { duration: 10000 });
+    else if (outcome.failures) toast.warning(`Damage at 0 hit points: ${outcome.failures} failed death save${outcome.failures === 1 ? "" : "s"}.`, { duration: 8000 });
+    if (outcome.concentrationDc) {
       const con = data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON");
-      toast.warning(`Concentration on ${state.concentration}: Constitution save DC ${Math.min(30, Math.max(10, Math.floor(amount / 2)))} (your save ${signed(con)})`, { duration: 8000 });
+      toast.warning(`Concentration on ${state.concentration}: Constitution save DC ${outcome.concentrationDc} (your save ${signed(con)})`, { duration: 8000 });
     }
   };
 
@@ -427,7 +433,7 @@ export function CharacterBattlePage() {
       <KeepStats maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
       <Header id={id} data={data} model={model} onRest={setRest} />
       <Hud hp={hp} maxHp={maxHp} temp={state.temporaryHitPoints} ac={ac.total} speed={speed} turn={turn} setTurn={setTurn} incapacitated={incapacitated} noReactions={noReactions} onNextTurn={nextTurn} conditions={state.conditions} />
-      <Vitals data={data} model={model} state={state} hp={hp} maxHp={maxHp} speed={speed} ac={ac} onDamage={damage} onHeal={(n) => updateCombat((c) => heal(c, n))} onTemp={(n) => updateCombat((c) => gainTemporary(c, n))} />
+      <Vitals data={data} model={model} state={state} hp={hp} maxHp={maxHp} speed={speed} ac={ac} onDamage={damage} onHeal={(n) => updateCombat((c) => heal(c, n, maxHp))} onTemp={(n) => updateCombat((c) => gainTemporary(c, n))} />
       <Status data={data} state={state} edition={edition} exhaustionText={exhaustion.text} updateCombat={updateCombat} hp={hp} />
       <Effects ctx={ctx} />
       <TurnBar

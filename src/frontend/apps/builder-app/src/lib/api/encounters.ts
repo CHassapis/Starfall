@@ -7,6 +7,9 @@ import { ApiError } from "@starlights/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { EMPTY_FIGHT, type Fight } from "@/lib/rules/encounter";
+import type { Defenses } from "@/lib/rules/defenses";
+import type { DamageOutcome } from "@/lib/rules/battle";
+import { requestId } from "./combat-save";
 
 export interface FightView {
   campaignId: string;
@@ -100,4 +103,69 @@ export function useActiveFights(characterId: string) {
     refetchInterval: POLL,
     retry: false,
   });
+}
+
+/** One change the DM makes to a party member (the server's PartyEffectTarget). */
+export interface PartyEffectTarget {
+  characterId: string;
+  kind: "damage" | "heal" | "tempHp" | "condition";
+  amount?: number;
+  critical?: boolean;
+  condition?: string;
+  on?: boolean;
+}
+
+/** A party member after the DM's change: hit points (null when their maximum isn't known yet) and what the damage did. */
+export interface PartyEffectResult {
+  characterId: string;
+  name: string;
+  hitPoints: number | null;
+  maxHitPoints: number | null;
+  temporaryHitPoints: number;
+  damage: DamageOutcome | null;
+  repeated: boolean;
+}
+
+/**
+ * The DM damages, heals, gives temporary hit points to or puts a condition on party members (their own fight states,
+ * which their simulators show): all in one request with an id of its own, so a retry changes nothing twice.
+ */
+export function usePartyEffect(campaignId: string, entryId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (targets: PartyEffectTarget[]) =>
+      apiClient.post<object, { results: PartyEffectResult[] }>(`/api/campaigns/${campaignId}/party-effect`, { requestId: requestId(), targets }),
+    onSuccess: (_r, targets) => {
+      qc.invalidateQueries({ queryKey: fightKey(campaignId, entryId) }).catch(() => {});
+      for (const id of new Set(targets.map((t) => t.characterId))) qc.invalidateQueries({ queryKey: ["builder", id, "combat"] }).catch(() => {});
+    },
+  });
+}
+
+/** The party's damage resistances, immunities and vulnerabilities, for the DM's damage (read now and then, not every poll). */
+export function usePartyDefenses(campaignId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["campaign", campaignId, "party-defenses"],
+    queryFn: async () =>
+      new Map(
+        (await apiClient.get<{ party: (Defenses & { characterId: string })[] }>(`/api/campaigns/${campaignId}/party-defenses`)).party.map((p) => [p.characterId, p] as const),
+      ),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/** What the DM's change did, in words: 0 hit points, death saves, death, the concentration save. */
+export function partyEffectMessages(results: PartyEffectResult[]): string[] {
+  const lines: string[] = [];
+  for (const r of results) {
+    if (r.repeated) continue;
+    const d = r.damage;
+    if (!d) continue;
+    if (d.died) lines.push(`${r.name} is killed outright.`);
+    else if (d.dropped) lines.push(`${r.name} drops to 0 hit points: unconscious, making death saves${d.concentrationEnded ? `; ${d.concentrationEnded} ends` : ""}.`);
+    else if (d.failures) lines.push(`${r.name} takes damage at 0 hit points: ${d.failures} failed death save${d.failures === 1 ? "" : "s"}.`);
+    if (d.concentrationDc) lines.push(`${r.name} is concentrating: Constitution save DC ${d.concentrationDc}.`);
+  }
+  return lines;
 }

@@ -13,8 +13,8 @@ const confirmed = new Map<string, CombatState>();
 
 /**
  * The character's state in a fight: hit points lost, features spent, conditions (the Battle Action Simulator). It is
- * read again now and then, so healing a party member gave, or the DM's damage, shows up; never while a save is on its
- * way (what is shown then is newer than the server's copy).
+ * read again now and then (every few seconds during a running fight), so healing a party member gave, or the DM's
+ * damage, shows up; never while a save is on its way (what is shown then is newer than the server's copy).
  */
 export function useCombat(characterId: string) {
   const qc = useQueryClient();
@@ -28,7 +28,9 @@ export function useCombat(characterId: string) {
       confirmed.set(characterId, state);
       return state;
     },
-    refetchInterval: 20_000,
+    // while the character is in a running fight (the Battle view reads those), often enough that the DM's damage shows
+    // within seconds; otherwise now and then
+    refetchInterval: () => ((qc.getQueryData<unknown[]>(["fights", characterId])?.length ?? 0) > 0 ? 4_000 : 20_000),
   });
 }
 

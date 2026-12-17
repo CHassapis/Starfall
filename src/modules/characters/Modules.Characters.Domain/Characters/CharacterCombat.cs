@@ -110,9 +110,75 @@ public sealed record CharacterCombat
         Applied = requestId is null ? Applied : [.. (Applied ?? []).Append(requestId).TakeLast(AppliedKept)],
     };
 
-    /// <summary>Healing up to the maximum; any healing ends the death saves (the simulator's heal).</summary>
-    public CharacterCombat Healed(int amount) =>
-        amount <= 0 ? this : this with { Damage = Math.Max(0, Damage - amount), DeathSaveSuccesses = 0, DeathSaveFailures = 0 };
+    /// <summary>
+    /// Healing up to the maximum; any healing ends the death saves, and healing at 0 hit points wakes the character
+    /// (Unconscious goes) when the maximum is known (the web app's heal, lib/rules/battle.ts).
+    /// </summary>
+    public CharacterCombat Healed(int amount, int? maxHitPoints = null) =>
+        amount <= 0
+            ? this
+            : this with
+            {
+                Damage = Math.Max(0, Damage - amount),
+                DeathSaveSuccesses = 0,
+                DeathSaveFailures = 0,
+                Conditions = maxHitPoints is int max && Damage >= max ? [.. Conditions.Where(c => c != "Unconscious")] : Conditions,
+            };
+
+    /// <summary>The concentration save a hit asks for: DC 10 or half the damage, whichever is higher, at most 30.</summary>
+    public static int ConcentrationDc(int damage) => Math.Min(30, Math.Max(10, damage / 2));
+
+    /// <summary>
+    /// Damage (Player's Handbook, both editions), the same rule as the web app's takeDamageWithOutcome
+    /// (lib/rules/battle.ts; the cases in lib/rules/fixtures/damage-cases.json are checked on both sides): temporary hit
+    /// points take it first. Dropping to 0 hit points makes the character unconscious, starts the death saves afresh
+    /// and ends concentration (and what the spell does); damage left over of at least the maximum kills outright.
+    /// Damage at 0 hit points is a failed death save (two for a critical hit), or death when it is at least the maximum.
+    /// </summary>
+    public (CharacterCombat State, DamageOutcome Outcome) Damaged(int amount, int maxHitPoints, bool critical = false)
+    {
+        if (amount <= 0)
+        {
+            return (this, new DamageOutcome(0, false, 0, false, null, null));
+        }
+        var absorbed = Math.Min(TemporaryHitPoints, amount);
+        var rest = amount - absorbed;
+        var hp = Math.Max(0, maxHitPoints - Damage);
+        var next = this with { TemporaryHitPoints = TemporaryHitPoints - absorbed };
+        bool dropped = false, died = false;
+        var failures = 0;
+        string? ended = null;
+        if (rest > 0 && hp == 0)
+        {
+            // already down: a failed death save, or two for a critical hit; death when the damage is at least the maximum
+            var total = rest >= maxHitPoints ? 3 : Math.Min(3, DeathSaveFailures + (critical ? 2 : 1));
+            failures = total - DeathSaveFailures;
+            died = total >= 3;
+            next = next with { DeathSaveFailures = total };
+        }
+        else if (rest > 0)
+        {
+            var damage = Math.Min(maxHitPoints, Damage + rest);
+            next = next with { Damage = damage };
+            if (damage >= maxHitPoints)
+            {
+                dropped = true;
+                died = rest - hp >= maxHitPoints;
+                ended = Concentration;
+                next = next with
+                {
+                    DeathSaveSuccesses = 0,
+                    DeathSaveFailures = died ? 3 : 0,
+                    Concentration = null,
+                    Effects = Concentration is null
+                        ? Effects
+                        : [.. Effects.Where(e => !string.Equals(e.Split('@')[0], Concentration, StringComparison.OrdinalIgnoreCase))],
+                    Conditions = Conditions.Contains("Unconscious") ? Conditions : [.. Conditions, "Unconscious"],
+                };
+            }
+        }
+        return (next, new DamageOutcome(absorbed, dropped, failures, died, ended, next.Concentration is null ? null : ConcentrationDc(amount)));
+    }
 
     /// <summary>Temporary hit points do not add up: the new amount replaces the old if it is higher.</summary>
     public CharacterCombat WithTemporaryHitPoints(int amount) => this with { TemporaryHitPoints = Math.Max(TemporaryHitPoints, Math.Max(0, amount)) };
@@ -165,6 +231,13 @@ public sealed record CharacterCombat
         return null;
     }
 }
+
+/// <summary>
+/// What a hit did beyond the numbers (see <see cref="CharacterCombat.Damaged"/>): temporary hit points it took, whether
+/// it brought the character to 0, death save failures it added, death, the concentration it ended, and the DC of the
+/// concentration save when the character still concentrates.
+/// </summary>
+public sealed record DamageOutcome(int Absorbed, bool Dropped, int Failures, bool Died, string? ConcentrationEnded, int? ConcentrationDc);
 
 /// <summary>A familiar, companion or summoned creature: a creature from the Compendium of Lore (or one named by hand).</summary>
 public sealed record CharacterCompanion

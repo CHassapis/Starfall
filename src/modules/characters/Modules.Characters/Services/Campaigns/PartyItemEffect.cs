@@ -40,7 +40,7 @@ public static class PartyItemEffect
     public static CharacterCombat Apply(CharacterCombat target, string kind, int amount, string? requestId = null) =>
         target.HasApplied(requestId)
             ? target
-            : (kind == Heal ? target.Healed(amount) : target.WithTemporaryHitPoints(amount)).ChangedFromOutside(requestId);
+            : (kind == Heal ? target.Healed(amount, target.MaxHitPoints) : target.WithTemporaryHitPoints(amount)).ChangedFromOutside(requestId);
 
     /// <summary>A request id: letters, digits, - and _, up to 64 (a UUID).</summary>
     public static bool ValidRequestId(string? id) => id is null || (id.Length is > 0 and <= 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'));
