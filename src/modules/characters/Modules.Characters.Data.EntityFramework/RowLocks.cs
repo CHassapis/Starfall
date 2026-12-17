@@ -13,6 +13,12 @@ internal static class RowLocks
 {
     public static async Task<ICharacterLock> LockAsync(DbContext context, string table, IEnumerable<Guid> rowIds)
     {
+        // the in-memory provider (some integration tests) has neither transactions nor locks: nothing to hold there;
+        // the SQL Server tests cover the locking
+        if (!context.Database.IsRelational())
+        {
+            return NoLock.Instance;
+        }
         var owned = context.Database.CurrentTransaction is null;
         var transaction = owned ? await context.Database.BeginTransactionAsync() : context.Database.CurrentTransaction!;
         var ids = rowIds.Distinct().Order().ToList();
@@ -36,6 +42,15 @@ internal static class RowLocks
             }
         }
         return new RowLock(transaction, owned);
+    }
+
+    private sealed class NoLock : ICharacterLock
+    {
+        public static readonly NoLock Instance = new();
+
+        public Task CommitAsync() => Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class RowLock(IDbContextTransaction transaction, bool owned) : ICharacterLock
