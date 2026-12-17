@@ -131,7 +131,7 @@ on Phase 2 mission 01 (it adds a combat revision and server operations); content
 |---|---|---|---|
 | Off-site | Encrypted (gpg AES-256) database (event log left out), portraits, homebrew; ~86 MB; GitHub releases in a private repository | nightly 05:15; last run 2026-12-16 OK, verified before upload | 14 newest + newest of each of 12 months |
 | Weekly | `weekly-starlights.bak` (verified) in the SQL volume; `.bak.gz` + portraits/homebrew tar on the backup drive | Sundays 03:30 (via the nightly job) | newest only |
-| Pre-deploy | `starlights-*-pre-*.bak`, verified | each deploy | until the next Sunday |
+| Pre-deploy | `starlights-*-pre-*.bak`, verified | each deploy | 7 days (owner, 2026-12-17; pruned nightly) |
 | Rollback images | `starlights-backend/web:rollback-<sha>` | each deploy | 16 tags now; no pruning rule (cleaned by hand) |
 
 **Unique data vs downloadable:** unique: the database (characters, campaigns, players, homebrew elements and the
@@ -143,9 +143,9 @@ Legacy and its pull requests, 5etools and the Compendium build, images.
 
 **Obsolete:** "the test copy's `refresh` deletes every older `starlights-*.bak`". Fixed in the homelab repository
 (55c5a14, 2026-12-08): the test copy now writes `test-copy-*.bak` and prunes only those (seen today: two test-copy
-backups made, the older removed, pre-deploy backups kept). **Still true, by policy (owner, 2026-10-23):** the Sunday
-weekly job deletes every pre-deploy `starlights-*.bak` older than the new weekly. The 7–8 December pre-deploy backups
-named in older notes are gone for that reason.
+backups made, the older removed, pre-deploy backups kept). **Changed by the owner on 2026-12-17:** until then the Sunday
+weekly job deleted every pre-deploy `starlights-*.bak` older than the new weekly (so the 7–8 December pre-deploy
+backups named in older notes are gone). Pre-deploy backups are now kept 7 days, pruned nightly (homelab repository).
 
 **Confirmed gaps:**
 
@@ -155,7 +155,7 @@ named in older notes are gone for that reason.
 | B2 | **RPO is 24 h and there is no point-in-time restore**: FULL recovery model, but all 214 recorded backups are `COPY_ONLY` and there are no log backups (the log is 647 MB allocated, 5 MB used). Because no ordinary full backup was ever taken, the log chain never started and the log truncates as under SIMPLE. One full backup without `COPY_ONLY` (a manual `BACKUP`, or a tool) would start the chain, and with no log backups the log would then grow until the disk fills. | Medium (accept or change) |
 | B3 | **Backup failure visibility depends on the server**: alerts go to ntfy on the same host and only on failure. If cron or the server stops, nothing is sent. No dead-man's switch. **Partly done**: Uptime Kuma push monitors for both jobs (a missed run alerts after 25 h); a dead server still needs an outside heartbeat (owner). | Medium |
 | B4 | The `home-1..5.webp` pictures are outside every Starfall backup (probably in Duplicati's set with the rest of `homelab/config`; not verified). **Done**: `art/` is in the off-site backup since 2026-12-16. | Low |
-| B5 | Rollback for migrations: images roll back, the schema doesn't. Every deploy's rollback is "restore the pre-deploy `.bak`", which disappears on Sunday. | Medium (policy question) |
+| B5 | Rollback for migrations: images roll back, the schema doesn't. Every deploy's rollback is "restore the pre-deploy `.bak`", which used to disappear on Sunday. **Decided 2026-12-17**: pre-deploy backups are kept 7 days, so every deploy of the last week can be rolled back. | Medium → done |
 
 **Plan (rehearsal, not run yet):** 1) on a disposable SQL container on its own Docker network (never the live
 instance), `starlights-offsite-backup.sh restore <tag> <dir>` → restore the database → start an API/web from the
@@ -261,12 +261,12 @@ OpenAPI and release notes wait.
 
 ### Decisions for the owner
 
-- Pre-deploy backups: keep the newest one past Sunday (rollback for migrations), or keep today's rule.
+- ~~Pre-deploy backups~~ **decided 2026-12-17**: kept 7 days.
 - RPO: is 24 h acceptable, or add log backups / more frequent off-site runs? And the recovery model: switch to
   SIMPLE (matches today's behaviour, removes the log-growth trap) or keep FULL with log backups.
 - Web server refresh (S1a): rebuild the web image with fresh base images soon, as its own small deploy.
 - A dead-man's switch for the nightly and off-site jobs (where should a missing run be noticed?).
-- Licensing: keep, replace or remove the upstream pictures, portraits and sheet-template logos for v1.0.
+- ~~Licensing~~ **decided 2026-12-17**: keep the upstream pictures, portraits and sheet-template logos as they are.
 - Lint in CI and "branch must be up to date" before merge.
 - The two unmerged 2026-10 fix branches: merge or close.
 
@@ -302,7 +302,11 @@ Free casts and short-rest pools reuse the character's combat write, which is beh
 
 Not done (Low, deferred with reasons):
 - **CSP header.** pdf.js's worker and inline styles need a careful policy; try it on a disposable install first.
-- **Separate token key (`Players:TokenKey`) in the homelab `.env`.** This is an owner choice: setting it logs everyone out once.
+- **Separate token key (`Players:TokenKey`).** The owner left it to us (2026-12-17); **decision: not set now.** Both keys
+  live in the same `.env`, so a separate key adds no protection against a leaked `.env`, and setting it now would sign
+  every player out for no gain. It matters only when the admin key changes: **when the admin key is ever rotated, set
+  `Players__TokenKey` to the old admin key in the same change**, so player tokens stay valid. Never add the setting with
+  an empty value: an empty key falls back to a random per-process key, which signs everyone out on every restart.
 - **Per-visitor rather than per-account unlock limiter.**
 - **`GET /api/elements/feats` answers 500.** It's an upstream content-administration route the web app doesn't use. Found while testing, not fixed (P4 consolidation).
 
@@ -404,7 +408,8 @@ Docs fixed in this pass:
 
 OpenAPI: drift is enforced by CI. The security description (`X-Player-Token`, `X-Admin-Key`) is left for F-D.
 
-Licensing options for the owner (nothing removed or replaced):
+**Owner decision, 2026-12-17: keep everything below as it is.** Nothing is removed or replaced for v1.0; the README's
+licence and credits section stays the record. The options are kept for reference:
 
 | Asset | In the repository | Options |
 |---|---|---|
@@ -416,8 +421,9 @@ Licensing options for the owner (nothing removed or replaced):
 ## 12. Pull requests
 
 - #59: Phase 3 security. **Merged and live** (d5b23e31, 2026-12-16 15:14).
-- #66: Phase 3 data integrity (D1, D2). In review.
-- This report and the docs fixes: in review.
+- #66: Phase 3 data integrity (D1, D2). **Merged and live** (79d6f4bf, 2026-12-17 02:16).
+- #68: this report and the docs fixes. **Merged and live** with #66.
+- This change: the owner's decisions of 2026-12-17 (backup retention, licensing, token key).
 
 ## 13. v1.0 recommendation *(later)*
 
