@@ -4317,6 +4317,56 @@
         }
       }
     },
+    "/api/campaigns/{campaignId}/party-effect": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "operationId": "StarlightsModulesCharactersEndpointsCampaignsPartyEffectEndpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyEffectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyEffectResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/campaigns/{campaignId}/party-defenses": {
+      "get": {
+        "tags": [
+          "Campaigns"
+        ],
+        "operationId": "StarlightsModulesCharactersEndpointsCampaignsPartyDefensesEndpoint",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyDefensesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns/{campaignId}/trade": {
       "post": {
         "tags": [
@@ -8170,6 +8220,56 @@
           }
         }
       },
+      "DamageOutcome": {
+        "required": [
+          "absorbed",
+          "dropped",
+          "failures",
+          "died",
+          "concentrationEnded",
+          "concentrationDc"
+        ],
+        "type": "object",
+        "properties": {
+          "absorbed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "dropped": {
+            "type": "boolean"
+          },
+          "failures": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "died": {
+            "type": "boolean"
+          },
+          "concentrationEnded": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "concentrationDc": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "DefensesResponse": {
         "required": [
           "resistances",
@@ -11227,6 +11327,193 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "PartyDefenses": {
+        "required": [
+          "characterId",
+          "resistances",
+          "immunities",
+          "vulnerabilities"
+        ],
+        "type": "object",
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resistances": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "immunities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "vulnerabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PartyDefensesResponse": {
+        "required": [
+          "party"
+        ],
+        "type": "object",
+        "properties": {
+          "party": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartyDefenses"
+            }
+          }
+        }
+      },
+      "PartyEffectRequest": {
+        "required": [
+          "requestId",
+          "targets"
+        ],
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targets": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartyEffectTarget"
+            }
+          }
+        }
+      },
+      "PartyEffectResponse": {
+        "required": [
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartyEffectResult"
+            }
+          }
+        }
+      },
+      "PartyEffectResult": {
+        "required": [
+          "characterId",
+          "name",
+          "hitPoints",
+          "maxHitPoints",
+          "temporaryHitPoints",
+          "damage",
+          "repeated"
+        ],
+        "type": "object",
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hitPoints": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "maxHitPoints": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "temporaryHitPoints": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "damage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DamageOutcome"
+              }
+            ]
+          },
+          "repeated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartyEffectTarget": {
+        "required": [
+          "characterId",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "critical": {
+            "type": "boolean",
+            "default": false
+          },
+          "condition": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "on": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
