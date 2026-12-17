@@ -17,7 +17,8 @@ public sealed record FightResponse(Guid CampaignId, string CampaignName, Guid En
 public sealed record SaveFightRequest(JsonElement? Fight, int Revision);
 
 /// <summary>A player marks a condition on a creature (or takes it off), as their character in the party.</summary>
-public sealed record MarkFightRequest(Guid CharacterId, string? CombatantId, string? Condition, bool On);
+/// <summary>WhileConcentrating: the condition lasts while the marking character concentrates (a spell of theirs).</summary>
+public sealed record MarkFightRequest(Guid CharacterId, string? CombatantId, string? Condition, bool On, bool WhileConcentrating = false);
 
 public sealed record ActiveFightsResponse(List<FightResponse> Fights);
 
@@ -194,7 +195,11 @@ public sealed class MarkFightEndpoint : Endpoint<MarkFightRequest, FightResponse
         var fight = FightView.Parse(entry.Fight);
         var character = await _persistence.GetRepository<ICharactersRepository>().GetCharacterAsync(req.CharacterId);
         var by = dm && character is null ? "DM" : character?.Name ?? "?";
-        if (!FightView.Active(fight) || !FightView.Mark(fight, req.CombatantId ?? string.Empty, req.Condition ?? string.Empty, req.On, by))
+        // the marking character's place in the fight, when the condition lasts while they concentrate
+        var marker = req.WhileConcentrating
+            ? (fight["combatants"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(o => o["characterId"]?.ToString() == req.CharacterId.ToString())?["id"]?.ToString()
+            : null;
+        if (!FightView.Active(fight) || !FightView.Mark(fight, req.CombatantId ?? string.Empty, req.Condition ?? string.Empty, req.On, by, marker))
         {
             AddError("No such creature or condition in a running encounter.");
             await Send.ErrorsAsync(cancellation: ct);

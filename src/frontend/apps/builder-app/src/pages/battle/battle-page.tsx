@@ -231,10 +231,10 @@ export function CharacterBattlePage() {
   const ownDisadvantage = [...conditionInfo.filter((c) => c.attackDisadvantage).map((c) => c.name), ...(exhaustion.attackDisadvantage ? ["exhausted"] : [])];
   const rollFor = (melee: boolean) => attackRoll({ melee, within5: melee || within5, manual: advantage, ownDisadvantage, ownInvisible: state.conditions.includes("Invisible"), target: targetConditions });
   const targetSaveFor = (ability: string) => ({ ...targetSave(targetConditions, ability), bonus: target?.saves?.[ability.slice(0, 3).toLowerCase()] });
-  const toggleMark = (name: string, on: boolean) => {
+  const toggleMark = (name: string, on: boolean, whileConcentrating = false) => {
     if (target && pickedFight) {
       markFight.mutate(
-        { campaignId: pickedFight.campaignId, entryId: pickedFight.entryId, characterId: id, combatantId: target.id, condition: name, on },
+        { campaignId: pickedFight.campaignId, entryId: pickedFight.entryId, characterId: id, combatantId: target.id, condition: name, on, whileConcentrating },
         { onError: (e) => toast.error(`Could not mark ${target.name}`, { description: e.message }) },
       );
     } else {
@@ -242,11 +242,12 @@ export function CharacterBattlePage() {
     }
   };
   // a spell that puts a condition on its target offers to mark it ("if it fails its save")
-  const offerMark = (spellName: string) => {
+  // a concentration spell's condition lasts while the caster concentrates (the DM's page ends it with the concentration)
+  const offerMark = (spellName: string, concentration = false) => {
     const mark = SPELL_MARKS[spellName.toLowerCase()];
     if (!mark) return;
     const who = target?.name ?? "the target";
-    toast(`${spellName}: mark ${who} ${mark.condition}?`, { description: mark.when, action: { label: `Mark ${mark.condition}`, onClick: () => toggleMark(mark.condition, true) }, duration: 12000 });
+    toast(`${spellName}: mark ${who} ${mark.condition}?`, { description: mark.when, action: { label: `Mark ${mark.condition}`, onClick: () => toggleMark(mark.condition, true, concentration) }, duration: 12000 });
   };
 
   // slots: the Magic tab's numbers, spent ones shared with it
@@ -345,7 +346,7 @@ export function CharacterBattlePage() {
     } else {
       toast.success(done);
     }
-    offerMark(spell.name);
+    offerMark(spell.name, !!spell.concentration);
   };
 
   const damage = (amount: number) => {

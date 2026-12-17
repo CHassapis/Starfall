@@ -107,4 +107,44 @@ public class FightViewTests
     [DataRow(5, 11, "bloodied")]
     [DataRow(0, 11, "down")]
     public void Health_InWords(int hp, int max, string expected) => FightView.Health(hp, max).Should().Be(expected);
+
+    [TestMethod]
+    public void Timers_PlayersSeeOnlyThoseOnCreaturesTheySee()
+    {
+        var fight = Sample();
+        fight["timers"] = JsonNode.Parse("""
+            [{"id":"t1","target":"m1","condition":"Frightened","at":"end","of":"p1","turns":1},
+             {"id":"t2","target":"m2","condition":"Prone","at":"start","of":"m2","turns":1},
+             {"id":"t3","target":"m1","condition":"Frightened","concentration":"m2"}]
+            """);
+        var shown = FightView.ForPlayers(fight)["timers"]!.AsArray();
+        shown.Should().ContainSingle();
+        shown[0]!["id"]!.GetValue<string>().Should().Be("t1", "t2 is on a hidden creature, t3 names one");
+    }
+
+    [TestMethod]
+    public void Timers_AreCheckedWhenTheDmSaves()
+    {
+        var fight = Sample();
+        fight["timers"] = JsonNode.Parse("""[{"id":"t1","target":"m1","condition":"Prone"}]""");
+        FightView.Validate(fight).Should().BeNull();
+        fight["timers"] = JsonNode.Parse("""[{"id":"t1"}]""");
+        FightView.Validate(fight).Should().NotBeNull();
+        fight["timers"] = JsonNode.Parse("""{"not":"a list"}""");
+        FightView.Validate(fight).Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public void Mark_WhileConcentrating_AddsATimerOnTheMarker()
+    {
+        var fight = Sample();
+        FightView.Mark(fight, "m1", "Restrained", true, "Ash", whileConcentrating: "p1").Should().BeTrue();
+        var timer = fight["timers"]!.AsArray().Single()!;
+        timer["target"]!.GetValue<string>().Should().Be("m1");
+        timer["condition"]!.GetValue<string>().Should().Be("Restrained");
+        timer["concentration"]!.GetValue<string>().Should().Be("p1");
+        FightView.Mark(fight, "m1", "Prone", true, "Ash").Should().BeTrue();
+        fight["timers"]!.AsArray().Should().ContainSingle("a mark without concentration has no timer");
+    }
 }
+

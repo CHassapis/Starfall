@@ -9,7 +9,7 @@ namespace Starlights.Modules.Characters.Tests.Campaigns;
 public class EncounterCopyTests
 {
     private static JsonObject Played() => FightView.Parse("""
-        {"revision":14,"active":true,"round":4,"turn":"m1","shareStats":true,"history":[{"op":"damage"}],
+        {"revision":14,"active":true,"round":4,"turn":"m1","shareStats":true,"history":[{"op":"damage"}],"timers":[{"id":"t","target":"m1","condition":"Frightened"}],
          "combatants":[
            {"id":"p1","kind":"pc","characterId":"0d6e1d8a-1f7e-4c4e-9d55-3a1c1b0e0001","name":"Hero","initiative":17,
             "conditions":[{"name":"Prone","by":"DM"}],"hp":3,"maxHp":30,"tempHp":5,"ac":15,"passive":13,"deathSaves":{"successes":1,"failures":0}},
@@ -35,6 +35,7 @@ public class EncounterCopyTests
         copy["round"]!.GetValue<int>().Should().Be(1);
         copy["turn"].Should().BeNull();
         copy.ContainsKey("history").Should().BeFalse();
+        copy.ContainsKey("timers").Should().BeFalse();
         // set-up stays
         copy["shareStats"]!.GetValue<bool>().Should().BeTrue();
         (copy["combatants"] as JsonArray)!.Count.Should().Be(4);

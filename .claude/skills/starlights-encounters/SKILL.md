@@ -9,6 +9,9 @@ description: Load before working on Starfall encounters — a campaign encounter
   kind pc/monster/npc, `characterId`, `link` {category bestiary|homebrew, key}). Server:
   `Modules.Characters.Endpoints/Campaigns/CampaignFightEndpoints.cs` (DM sees all; players get `FightView`
   without monster HP/notes/hidden). Party members' live HP/AC come from their simulators' combat state.
+- Durations (Phase 2 mission 04): `fight.timers` (`lib/rules/encounter.ts` `FightTimer`, `countDown`, `lapsedTimers`,
+  `withoutTimers`, `expiredOnNextTurn`); players get those on creatures they see (`FightView.ForPlayers`); a player's
+  mark can last `whileConcentrating`. The duplicate resets them.
 - Duplicate (Phase 2 mission 05): `POST /api/campaigns/{c}/entries/{e}/duplicate` (DM only, encounters only;
   `DuplicateEncounterEndpoint`) writes the copy and its fight in one save. `Services/Campaigns/EncounterCopy.cs`
   resets the run: revision 0, inactive, round 1, no turn, no initiative, conditions, uses, recharges, legendary
