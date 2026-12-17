@@ -96,7 +96,7 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 
 | Id | Requirement (merged sources) | Status |
 |---|---|---|
-| P4-R | One mechanical regression gate: stable check ids, recorded outcomes, missing/disappeared checks fail, regressions block promotion, baseline changes need approval; public synthetic fixtures + private content-dependent data; differential checks against Aurora saves; bounded seeded generated and pairwise characters (Borealis gate, Incudo oracle and ADR 0042, Soul Forge, DaybreakBuilder and Aurora Borealis tests, Aurora Lights behaviours: reviewed once each) | outstanding |
+| P4-R | One mechanical regression gate: stable check ids, recorded outcomes, missing/disappeared checks fail, regressions block promotion, baseline changes need approval; public synthetic fixtures + private content-dependent data; differential checks against Aurora saves; bounded seeded generated and pairwise characters (Borealis gate, Incudo oracle and ADR 0042, Soul Forge, DaybreakBuilder and Aurora Borealis tests, Aurora Lights behaviours: reviewed once each) | partly done: CI gate (hand-worked reference characters, mandatory SQL suites) + the homelab gate script against every real character (planted regression caught, clean run passed); external-engine differential checks outstanding |
 | P4-V | Content version grouping and preferred copies in pickers, never changing a character's selection | outstanding |
 | P4-U | Unified selection interface (search, edition/source filters, counts, version marks, Show all options with reasons) on the existing pickers (UI half of P2-L) | outstanding |
 | P4-K | Linked element descriptions (only if small) | outstanding (deferrable) |
