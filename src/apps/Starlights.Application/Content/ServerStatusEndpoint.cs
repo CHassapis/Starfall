@@ -29,7 +29,8 @@ public sealed record ServerStatusResponse(
     string? DatabaseProblem,
     IReadOnlyList<MigrationState> Migrations,
     ServerCounts? Counts,
-    ContentStatus Content);
+    ContentStatus Content,
+    SoftwareRelease Release);
 
 /// <summary>Version, database and content status for the admin (everything under /api/admin needs the admin).</summary>
 public sealed class ServerStatusEndpoint : EndpointWithoutRequest<ServerStatusResponse>
@@ -37,12 +38,14 @@ public sealed class ServerStatusEndpoint : EndpointWithoutRequest<ServerStatusRe
     private readonly IDbContextFactory<CharactersContext> _characters;
     private readonly IDbContextFactory<ElementsContext> _elements;
     private readonly ContentSync _sync;
+    private readonly ReleaseCheck _release;
 
-    public ServerStatusEndpoint(IDbContextFactory<CharactersContext> characters, IDbContextFactory<ElementsContext> elements, ContentSync sync)
+    public ServerStatusEndpoint(IDbContextFactory<CharactersContext> characters, IDbContextFactory<ElementsContext> elements, ContentSync sync, ReleaseCheck release)
     {
         _characters = characters;
         _elements = elements;
         _sync = sync;
+        _release = release;
     }
 
     public override void Configure()
@@ -79,15 +82,17 @@ public sealed class ServerStatusEndpoint : EndpointWithoutRequest<ServerStatusRe
         }
 
         var commit = Config["STARLIGHTS_COMMIT"];
+        var installed = string.IsNullOrWhiteSpace(commit) || commit == "unknown" ? null : commit.Trim();
         await Send.OkAsync(new ServerStatusResponse(
-            string.IsNullOrWhiteSpace(commit) || commit == "unknown" ? null : commit.Trim(),
+            installed,
             new DateTimeOffset(File.GetLastWriteTimeUtc(typeof(Program).Assembly.Location), TimeSpan.Zero),
             new DateTimeOffset(Process.GetCurrentProcess().StartTime.ToUniversalTime(), TimeSpan.Zero),
             problem is null,
             problem,
             migrations,
             counts,
-            _sync.LocalStatus()), ct);
+            _sync.LocalStatus(),
+            await _release.GetAsync(installed, ct)), ct);
     }
 
     /// <summary>The module's migrations against the shared history table (both modules write to the same one).</summary>

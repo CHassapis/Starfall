@@ -7,7 +7,7 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangleIcon, CheckCircle2Icon, CopyIcon, GitCommitHorizontalIcon, RefreshCwIcon, SearchIcon, ServerIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,65 @@ interface ServerStatus {
   databaseProblem?: string | null;
   migrations: { module: string; applied: number; known: number; latest?: string | null; pending: string[] }[];
   counts?: { characters: number; players: number; campaigns: number; campaignEntries: number; elements: number; homebrewFiles: number; homebrewItems: number; homebrewMonsters: number } | null;
+  /** the newest official release against this build (ReleaseCheck on the server; at most one GitHub check a day) */
+  release?: SoftwareRelease | null;
+}
+
+interface SoftwareRelease {
+  status: string;
+  repository: string;
+  installedCommit?: string | null;
+  latestTag?: string | null;
+  latestName?: string | null;
+  publishedAt?: string | null;
+  notesUrl?: string | null;
+  commitsBehind?: number | null;
+  commitsAhead?: number | null;
+  checkedAt?: string | null;
+  problem?: string | null;
+}
+
+/** One line about the newest official release; nothing to the players (this page is the admin's). */
+function ReleaseLine({ release }: { release: SoftwareRelease }) {
+  const tag = release.latestTag;
+  const notes = release.notesUrl ? (
+    <a className="underline" href={release.notesUrl} target="_blank" rel="noreferrer">
+      release notes
+    </a>
+  ) : null;
+  const command = "deploy/maintenance/update.sh --check";
+  const copy = () =>
+    navigator.clipboard?.writeText(command).then(
+      () => toast.success("Update command copied"),
+      () => toast.error("Could not copy"),
+    );
+  const text: Record<string, ReactNode> = {
+    disabled: <span className="text-muted-foreground">Release check off (Updates:CheckForReleases).</span>,
+    "unknown-version": <>Newest release {tag} ({notes}); this build's version is unknown (built without STARLIGHTS_COMMIT).</>,
+    "up-to-date": <><CheckCircle2Icon className="mr-1 inline size-3.5 text-emerald-600" />Up to date with release {tag}.</>,
+    "update-available": (
+      <span className="text-amber-700 dark:text-amber-400">
+        <AlertTriangleIcon className="mr-1 inline size-3.5" />A newer release is available: {tag}
+        {release.commitsBehind ? ` (${count(release.commitsBehind, "commit")} ahead of this build)` : ""} · {notes} ·{" "}
+        <button type="button" className="underline" onClick={copy}>
+          copy <code>{command}</code>
+        </button>
+      </span>
+    ),
+    "development-ahead": <>A development build, {release.commitsAhead ? count(release.commitsAhead, "commit") : "some commits"} past release {tag} ({notes}).</>,
+    diverged: <>Built from the official history beside release {tag} ({notes}): compare before updating.</>,
+    "not-on-official-history": (
+      <>Release {tag} is out ({notes}), but this build is not on {release.repository}'s history (a fork or a local change): merge it into your own copy rather than updating over it.</>
+    ),
+    "no-release": <span className="text-muted-foreground">{release.repository} has no published release yet.</span>,
+    "check-failed": <span className="text-muted-foreground">Could not check for a new release: {release.problem}</span>,
+  };
+  return (
+    <>
+      {text[release.status] ?? release.status}
+      {release.checkedAt && <span className="text-muted-foreground"> · checked {when(release.checkedAt)}</span>}
+    </>
+  );
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -106,6 +165,14 @@ export function ServerSection() {
               · built {when(data.builtAt)} · running since {when(data.startedAt)}
             </span>
           </dd>
+          {data.release && (
+            <>
+              <dt className="text-muted-foreground">Official release</dt>
+              <dd>
+                <ReleaseLine release={data.release} />
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Database</dt>
           <dd className="space-y-1">
             {data.databaseReachable ? (

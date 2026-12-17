@@ -134,6 +134,50 @@ whose `.env` has no `COMPOSE_PROJECT_NAME` (made before the current `setup.sh`) 
 `starlights/*` images can be removed once you are happy with the update). Two such installs both in folders named
 `deploy` would be the same Compose project: give each its own `COMPOSE_PROJECT_NAME` in `.env`.
 
+### Knowing when a new version is out
+
+The admin's **Content** page shows an **Official release** line: the newest published release of
+[CHassapis/Starfall](https://github.com/CHassapis/Starfall/releases) against the version this server was built from.
+The server asks GitHub at most once a day, only when an admin opens that page (a failed check waits an hour). It sends
+two anonymous requests and nothing about your install, characters or players; drafts and prereleases are not counted.
+
+| It says | Meaning |
+|---|---|
+| Up to date | You run that release. |
+| A newer release is available | Your version is on the official history and behind it: read the release notes, then `update.sh --check` and `update.sh` (or `update.sh --to <tag>` for exactly that release). |
+| A development build past release … | You run a newer commit of the development branch than the release. |
+| Beside release … | Your commit is on the official history but on another line: compare before updating. |
+| Not on the official history | A fork or a local change. An official release can't be assumed to install over it: merge it into your copy (below). |
+| Version unknown | The build had no `STARLIGHTS_COMMIT` (built by hand); the newest release is still named. |
+
+To turn the check off, put `STARLIGHTS_RELEASE_CHECK=false` in `deploy/.env` and run `docker compose up -d` (a
+homelab or custom Compose file sets `Updates__CheckForReleases=false` for the API). A fork that publishes its own releases can point
+it at itself with `Updates__Repository=https://github.com/<you>/<repository>`. Nothing is ever downloaded or installed
+by the check; updating stays `update.sh`, run by you.
+
+### Installs from a fork, and changed copies
+
+`update.sh` only fast-forwards: it refuses local changes and a version that doesn't continue yours, and it never
+changes remotes, branches or commits behind your back.
+
+- **A clone of CHassapis/Starfall**: `update.sh --check`, then `update.sh`.
+- **An unchanged fork**: bring your fork up to date first (GitHub's **Sync fork** button, or
+  `git fetch upstream && git merge --ff-only upstream/aurora-server && git push`), then `update.sh` on the server.
+- **A fork with your own changes**: keep them, and merge the official version into them:
+  ```bash
+  git remote add upstream https://github.com/CHassapis/Starfall.git   # once
+  git fetch upstream
+  git log --oneline HEAD..upstream/aurora-server                       # what is new
+  git switch -c merge-upstream
+  git merge upstream/aurora-server                                     # resolve conflicts, keep your changes
+  ```
+  Test the result (a test install or `update.sh --check` on a copy), make a backup (`maintenance/backup.sh`), then
+  merge the branch into the one the server follows and run `update.sh`. Don't reset or force-push to get rid of
+  conflicts: that throws your changes away.
+- **A ZIP download** has no git history, so `update.sh` can't compare or update it. Move to a git checkout once: make
+  a backup, clone the repository next to it, copy `deploy/.env` and `deploy/data/` across, start the clone with
+  `setup.sh`, check the site, and keep the old folder until you're sure.
+
 ## Going back after an update
 
 There are two very different kinds of "going back":
