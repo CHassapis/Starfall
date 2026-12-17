@@ -12024,7 +12024,8 @@
           "databaseProblem",
           "migrations",
           "counts",
-          "content"
+          "content",
+          "release"
         ],
         "type": "object",
         "properties": {
@@ -12069,6 +12070,9 @@
           },
           "content": {
             "$ref": "#/components/schemas/ContentStatus"
+          },
+          "release": {
+            "$ref": "#/components/schemas/SoftwareRelease"
           }
         }
       },
@@ -12221,6 +12225,92 @@
           },
           "description": {
             "type": "string"
+          }
+        }
+      },
+      "SoftwareRelease": {
+        "required": [
+          "status",
+          "repository",
+          "installedCommit",
+          "latestTag",
+          "latestName",
+          "publishedAt",
+          "notesUrl",
+          "commitsBehind",
+          "commitsAhead",
+          "checkedAt",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "installedCommit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "notesUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "commitsBehind": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "commitsAhead": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

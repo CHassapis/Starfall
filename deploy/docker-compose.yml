@@ -67,6 +67,8 @@ services:
       Elements__SampleContent: "false"
       Admin__Key: ${STARLIGHTS_ADMIN_KEY}
       Admin__MasterPassword: ${STARLIGHTS_MASTER_PASSWORD}
+      # the Content page's "Official release" line: at most one anonymous GitHub check a day (docs/maintenance.md)
+      Updates__CheckForReleases: ${STARLIGHTS_RELEASE_CHECK:-true}
       # the app brings its own content in from the links on its Content page (Aurora Legacy, 5etools)
       Content__SelfManaged: "true"
       Content__Folder: /data/content
