@@ -55,6 +55,12 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   chosen under each weapon on the Equipment tab; `weaponLine` uses it for every attack mode.
 
 ## Coordination (shared files touched)
+- Combat state (Phase 2 mission 01a/01b): saves go one at a time per character with a revision, applied to the
+  server's last state (`lib/api/combat-save.ts`); the DM's party effects (`/api/campaigns/{id}/party-effect`) write the
+  same state. `pages/battle/battle-page.tsx` (Codex's): the player's damage uses `takeDamageWithOutcome` for its
+  messages (0 hit points, death saves, death, concentration DC); the main Heal passes `maxHp` (healing at 0 wakes).
+  `pages/characters/sheet/interactive-sheet.tsx` (Codex's): Heal passes `maxHp`. Damage rule: one set of cases
+  (`lib/rules/fixtures/damage-cases.json`) for the web and the server (`CharacterCombat.Damaged`).
 - Free casts + Mystic Arcanum (Phase 1 mission 1): `pages/battle/battle-page.tsx` (Codex's): the spell card's "Cast
   with" menu offers "Free (n/m left)" / "Arcanum (n/m left)" (arcanum: no slot options), `cast(…, free)` spends
   `spell:<name>` uses, `RestDialog` rests `restablesOf(model)` (features + `model.spellUses`).
