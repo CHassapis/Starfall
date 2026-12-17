@@ -552,11 +552,11 @@ function PartyControls({ c, characterId, defenses, onParty }: { c: Combatant; ch
 
 /**
  * A player character's hit points as their own simulator has them (refreshed every few seconds): current of
- * maximum, temporary hit points, and death saves at 0. Unknown until the player opens their simulator once.
+ * maximum, temporary hit points, and death saves at 0. Unknown until the player opens their Battle view or play sheet once.
  */
 function PartyHp({ c }: { c: Combatant }) {
   if (c.hp === undefined || c.maxHp === undefined) {
-    return <span className="text-xs text-muted-foreground">HP shows once they open their simulator</span>;
+    return <span className="text-xs text-muted-foreground">HP shows once they open their Battle view or play sheet</span>;
   }
   const share = c.maxHp > 0 ? c.hp / c.maxHp : 0;
   const tone = c.hp <= 0 ? "bg-zinc-500" : share <= 0.5 ? "bg-red-500" : share < 1 ? "bg-amber-500" : "bg-emerald-500";

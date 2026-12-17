@@ -28,7 +28,8 @@ import {
   PawPrintIcon,
   Undo2Icon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { KeepFightFigures } from "@/components/keep-fight-figures";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { LoreLink } from "@/components/lore/lore-link";
@@ -430,7 +431,7 @@ export function CharacterBattlePage() {
           {readout}
         </pre>
       )}
-      <KeepStats maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
+      <KeepFightFigures maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
       <Header id={id} data={data} model={model} onRest={setRest} />
       <Hud hp={hp} maxHp={maxHp} temp={state.temporaryHitPoints} ac={ac.total} speed={speed} turn={turn} setTurn={setTurn} incapacitated={incapacitated} noReactions={noReactions} onNextTurn={nextTurn} conditions={state.conditions} />
       <Vitals data={data} model={model} state={state} hp={hp} maxHp={maxHp} speed={speed} ac={ac} onDamage={damage} onHeal={(n) => updateCombat((c) => heal(c, n, maxHp))} onTemp={(n) => updateCombat((c) => gainTemporary(c, n))} />
@@ -2024,22 +2025,6 @@ export function RestDialog({ kind, onClose, ctx, totalHitDice }: { kind: RestKin
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Keeps the numbers the DM's fight board shows (maximum HP, armor class with magic items and effects, passive Perception) up to date. */
-function KeepStats({ maxHp, ac, passive, state, ready, update }: { maxHp: number; ac: number; passive: number; state: CombatState; ready: boolean; update: (change: (c: CombatState) => CombatState) => void }) {
-  const stale = maxHp > 0 && (state.maxHitPoints !== maxHp || state.armorClass !== ac || state.passivePerception !== passive);
-  // each set of numbers is saved once: until the save shows in the state, every render would save it again (and
-  // React gives up after 50 in a row)
-  const sent = useRef("");
-  useEffect(() => {
-    const numbers = `${maxHp}|${ac}|${passive}`;
-    if (ready && stale && sent.current !== numbers) {
-      sent.current = numbers;
-      update((c) => ({ ...c, maxHitPoints: maxHp, armorClass: ac, passivePerception: passive }));
-    }
-  }, [ready, stale, maxHp, ac, passive, update]);
-  return null;
 }
 
 // ---- the target (encounter mode)
