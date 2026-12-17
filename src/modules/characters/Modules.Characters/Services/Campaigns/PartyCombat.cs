@@ -89,10 +89,7 @@ public static class PartyCombat
                     break;
                 case Condition:
                     var name = FightView.Markable.First(m => string.Equals(m, t.Condition, StringComparison.OrdinalIgnoreCase));
-                    var has = state.Conditions.Contains(name, StringComparer.OrdinalIgnoreCase);
-                    state = t.On && !has
-                        ? state with { Conditions = [.. state.Conditions, name] }
-                        : !t.On && has ? state with { Conditions = [.. state.Conditions.Where(c => !string.Equals(c, name, StringComparison.OrdinalIgnoreCase))] } : state;
+                    state = state.WithCondition(name, t.On);
                     break;
             }
         }

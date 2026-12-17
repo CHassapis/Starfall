@@ -21,7 +21,7 @@ import { applyDefense, DAMAGE_TYPES, DEFENSE_MODES, defenseFor, type Defenses, t
 import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
-import { health, inOrder, MARKS, nextTurn, type Combatant, type Fight } from "@/lib/rules/encounter";
+import { concentrationCheck, health, inOrder, isConcentrating, MARKS, nextTurn, type Combatant, type Fight } from "@/lib/rules/encounter";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
 import { areaDamage } from "@/lib/rules/monster-actions";
 import { cn } from "@/lib/utils";
@@ -247,7 +247,18 @@ export function EncounterPage() {
           defenses={defenses.data}
           onClear={() => setSelected(new Set())}
           onApply={(hits, party) => {
-            if (hits.size) apply((x) => ({ ...x, combatants: x.combatants.map((c) => (hits.has(c.id) && c.hp !== undefined ? { ...c, hp: Math.max(0, c.hp - hits.get(c.id)!) } : c)) }));
+            if (hits.size) {
+              // concentrating monsters roll their saves now (the same roll for the page and the fight)
+              const lost = new Set(f.combatants.filter((c) => hits.get(c.id) && concentrating(c, hits.get(c.id)!)).map((c) => c.id));
+              apply((x) => ({
+                ...x,
+                combatants: x.combatants.map((c) =>
+                  hits.has(c.id) && c.hp !== undefined
+                    ? { ...c, hp: Math.max(0, c.hp - hits.get(c.id)!), conditions: lost.has(c.id) ? c.conditions.filter((k) => k.name !== "Concentrating") : c.conditions }
+                    : c,
+                ),
+              }));
+            }
             if (party.length) onParty(party);
           }}
         />
@@ -392,7 +403,8 @@ function Row({ c, stats, dm, defenses, onParty, party, current, shareStats, sele
             </span>
             <Input aria-label={`Damage or healing for ${c.name}`} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} className="h-7 w-14 text-center" />
             <Button size="sm" variant="outline" className="h-7" disabled={!n} onClick={() => {
-                update({ hp: Math.max(0, (c.hp ?? 0) - n) });
+                const lost = concentrating(c, n);
+                update({ hp: Math.max(0, (c.hp ?? 0) - n), ...(lost ? { conditions: c.conditions.filter((k) => k.name !== "Concentrating") } : {}) });
                 setAmount("");
               }}>
               Hit
@@ -472,6 +484,23 @@ function Row({ c, stats, dm, defenses, onParty, party, current, shareStats, sele
       )}
     </li>
   );
+}
+
+/**
+ * A concentrating monster hit for `damage`: its Constitution save is rolled (its own bonus) and said; true when it
+ * lost concentration (the caller takes "Concentrating" off). A monster at 0 hit points loses it anyway.
+ */
+function concentrating(c: Combatant, damage: number): boolean {
+  if (!isConcentrating(c) || damage <= 0) return false;
+  if (c.hp !== undefined && c.hp - damage <= 0) {
+    toast.info(`${c.name} drops: concentration ends.`);
+    return true;
+  }
+  const check = concentrationCheck(damage, c.saves?.con ?? 0);
+  const message = `${c.name}'s concentration: Constitution save DC ${check.dc}, rolled ${check.d20} ${(c.saves?.con ?? 0) >= 0 ? "+" : ""}${c.saves?.con ?? 0} = ${check.total}`;
+  if (check.kept) toast.success(`${message}: kept`);
+  else toast.warning(`${message}: lost`);
+  return !check.kept;
 }
 
 /** What the DM's change to party members did: 0 hit points, death saves, death, concentration saves. */

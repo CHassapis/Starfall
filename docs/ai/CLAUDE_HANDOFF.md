@@ -61,6 +61,10 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   messages (0 hit points, death saves, death, concentration DC); the main Heal passes `maxHp` (healing at 0 wakes).
   `pages/characters/sheet/interactive-sheet.tsx` (Codex's): Heal passes `maxHp`. Damage rule: one set of cases
   (`lib/rules/fixtures/damage-cases.json`) for the web and the server (`CharacterCombat.Damaged`).
+- Concentration prompts (Phase 2 mission 03): each hit while concentrating adds `pendingSaves` (both rules);
+  `components/concentration-prompt.tsx` shows them in `battle-page.tsx` and `interactive-sheet.tsx` (Codex's: one
+  component each; the damage toasts for concentration went). The Battle view's condition toggle uses `withCondition`
+  (incapacitating conditions end concentration). DM board: concentrating monsters roll their save when hit.
 - Free casts + Mystic Arcanum (Phase 1 mission 1): `pages/battle/battle-page.tsx` (Codex's): the spell card's "Cast
   with" menu offers "Free (n/m left)" / "Arcanum (n/m left)" (arcanum: no slot options), `cast(…, free)` spends
   `spell:<name>` uses, `RestDialog` rests `restablesOf(model)` (features + `model.spellUses`).
