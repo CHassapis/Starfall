@@ -32,7 +32,16 @@ public static class PartyItemEffect
         return null;
     }
 
-    /// <summary>The other character's state with the effect, counted as a change from outside (see <see cref="CharacterCombat.Received"/>).</summary>
-    public static CharacterCombat Apply(CharacterCombat target, string kind, int amount) =>
-        (kind == Heal ? target.Healed(amount) : target.WithTemporaryHitPoints(amount)) with { Received = target.Received + 1 };
+    /// <summary>
+    /// The other character's state with the effect, counted as a change from outside (see
+    /// <see cref="CharacterCombat.Received"/>, <see cref="CharacterCombat.Revision"/>); a request id already applied
+    /// changes nothing.
+    /// </summary>
+    public static CharacterCombat Apply(CharacterCombat target, string kind, int amount, string? requestId = null) =>
+        target.HasApplied(requestId)
+            ? target
+            : (kind == Heal ? target.Healed(amount) : target.WithTemporaryHitPoints(amount)).ChangedFromOutside(requestId);
+
+    /// <summary>A request id: letters, digits, - and _, up to 64 (a UUID).</summary>
+    public static bool ValidRequestId(string? id) => id is null || (id.Length is > 0 and <= 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'));
 }

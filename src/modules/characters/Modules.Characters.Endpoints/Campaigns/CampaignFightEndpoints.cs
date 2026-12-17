@@ -117,6 +117,8 @@ public sealed class SaveFightEndpoint : Endpoint<SaveFightRequest, FightResponse
             return;
         }
         var campaigns = _persistence.GetRepository<ICampaignsRepository>();
+        // the revision check and the write happen while no other request (a player's mark, another tab) changes the fight
+        await using var locked = await campaigns.LockEntryAsync(Route<Guid>("entryId"));
         var campaign = await campaigns.GetCampaignAsync(Route<Guid>("campaignId"));
         var entry = campaign is null ? null : await campaigns.GetEntryAsync(campaign.Id, Route<Guid>("entryId"));
         if (campaign is null || entry is null || entry.Kind != "encounter")
@@ -144,6 +146,7 @@ public sealed class SaveFightEndpoint : Endpoint<SaveFightRequest, FightResponse
         fight["revision"] = req.Revision + 1;
         entry.SetFight(fight.ToJsonString());
         await _persistence.SaveChangesAsync();
+        await locked.CommitAsync();
         await Send.OkAsync(await CampaignFights.ResponseAsync(_persistence, campaign, entry, dm: true), ct);
     }
 }
@@ -173,6 +176,8 @@ public sealed class MarkFightEndpoint : Endpoint<MarkFightRequest, FightResponse
     public override async Task HandleAsync(MarkFightRequest req, CancellationToken ct)
     {
         var campaigns = _persistence.GetRepository<ICampaignsRepository>();
+        // read, change and write the fight while no other request changes it (two marks at once both count)
+        await using var locked = await campaigns.LockEntryAsync(Route<Guid>("entryId"));
         var campaign = await campaigns.GetCampaignAsync(Route<Guid>("campaignId"));
         var entry = campaign is null ? null : await campaigns.GetEntryAsync(campaign.Id, Route<Guid>("entryId"));
         if (campaign is null || entry is null || entry.Kind != "encounter")
@@ -198,6 +203,7 @@ public sealed class MarkFightEndpoint : Endpoint<MarkFightRequest, FightResponse
         fight["revision"] = FightView.Revision(fight) + 1;
         entry.SetFight(fight.ToJsonString());
         await _persistence.SaveChangesAsync();
+        await locked.CommitAsync();
         await Send.OkAsync(await CampaignFights.ResponseAsync(_persistence, campaign, entry, dm), ct);
     }
 }

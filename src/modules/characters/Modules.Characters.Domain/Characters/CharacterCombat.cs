@@ -79,6 +79,37 @@ public sealed record CharacterCombat
     /// </summary>
     public int Received { get; init; }
 
+    /// <summary>
+    /// How many times this state was written, by anyone (the player's own saves in any tab, a party member's potion,
+    /// the DM). Kept by the server alone. A save that names the revision it was made from is refused with 409 when
+    /// the state changed since (another tab, a second save still on its way), and the app makes its change again on
+    /// top of what is there. A save without one (an API client that does not know revisions) is checked against
+    /// <see cref="Received"/> only, as before. Null in states written before revisions existed: 0.
+    /// </summary>
+    public int? Revision { get; init; }
+
+    /// <summary>
+    /// The request ids of the latest changes made from outside (a potion given, the DM's damage), newest last, so
+    /// a request sent twice (a retry, a double tap) changes the state once. Kept by the server alone.
+    /// </summary>
+    public List<string>? Applied { get; init; }
+
+    /// <summary>How many request ids <see cref="Applied"/> remembers.</summary>
+    public const int AppliedKept = 50;
+
+    /// <summary>Whether a change with this request id was made already.</summary>
+    public bool HasApplied(string? requestId) => requestId is not null && Applied?.Contains(requestId, StringComparer.Ordinal) == true;
+
+    /// <summary>
+    /// This state after a change from outside: counted as received and as a write, with its request id remembered.
+    /// </summary>
+    public CharacterCombat ChangedFromOutside(string? requestId) => this with
+    {
+        Received = Received + 1,
+        Revision = (Revision ?? 0) + 1,
+        Applied = requestId is null ? Applied : [.. (Applied ?? []).Append(requestId).TakeLast(AppliedKept)],
+    };
+
     /// <summary>Healing up to the maximum; any healing ends the death saves (the simulator's heal).</summary>
     public CharacterCombat Healed(int amount) =>
         amount <= 0 ? this : this with { Damage = Math.Max(0, Damage - amount), DeathSaveSuccesses = 0, DeathSaveFailures = 0 };
@@ -90,7 +121,7 @@ public sealed record CharacterCombat
     public string? Validate()
     {
         if (Damage is < 0 or > 100_000 || TemporaryHitPoints is < 0 or > 100_000 || HitDiceSpent is < 0 or > 100 || MaxHitPoints is < 0 or > 100_000
-            || ArmorClass is < 0 or > 100 || PassivePerception is < 0 or > 100 || Received < 0)
+            || ArmorClass is < 0 or > 100 || PassivePerception is < 0 or > 100 || Received < 0 || Revision < 0)
         {
             return "Damage, temporary hit points and hit dice spent must be zero or more (and not absurdly large).";
         }

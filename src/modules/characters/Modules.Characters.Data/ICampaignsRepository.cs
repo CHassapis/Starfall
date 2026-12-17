@@ -15,6 +15,13 @@ public interface ICampaignsRepository : IRepository
 
     Task<int> CountEntriesAsync(Guid campaignId);
 
+    /// <summary>
+    /// Holds an entry's row until the lock is committed or disposed (as <see cref="ICharactersRepository.LockAsync"/>
+    /// does for characters, in the same transaction when both are taken): a fight's revision check and its write happen
+    /// while no other request can change the fight. Take it before loading the entry.
+    /// </summary>
+    Task<ICharacterLock> LockEntryAsync(Guid entryId);
+
     void Add(Campaign campaign);
 
     void Add(CampaignEntry entry);
