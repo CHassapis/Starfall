@@ -308,6 +308,8 @@ install, and never run deployment scripts as tests.
 - **Software**: MIT licence, [LICENSE](./LICENSE) (© 2025 Bas Driessen). [Project Starlights](https://github.com/swdriessen/starlights)
   and [Aurora Builder](https://www.aurorabuilder.com) by **Bas Driessen**: the app, its rules engine and the Aurora way
   of building characters. This fork (Docker packaging, and the features above) by C Hassapis.
+- **Community contributions**: code from Jeroen Jonker (@AutomaticPotato) and Giacomo Macrini (@giacomo-macrini), and
+  the projects consulted, are listed with their source commits in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 - **Content**: [Aurora Legacy](https://github.com/AuroraLegacy/elements) (the community's content files) and
   [5etools](https://github.com/5etools-mirror-3/5etools-src) (the data behind the Compendium of Lore), downloaded by
   your own server for your own table's use. **No book content is in this repository.**
