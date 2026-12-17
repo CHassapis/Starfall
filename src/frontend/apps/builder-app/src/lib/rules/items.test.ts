@@ -343,6 +343,15 @@ describe("armor class", () => {
     expect(armorClass(inv(), catalog, facts({ DEX: 14 })).total).toBe(12);
   });
 
+  it("does not take a negative DEX from heavy armor's AC (it ignores DEX either way)", () => {
+    expect(armorClass(inv(entry("a", "chain", { equipped: "Armor" })), catalog, facts({ DEX: 8 })).total).toBe(16);
+  });
+
+  it("counts only armor that is worn: a suit carried in the pack leaves AC at 10 + DEX", () => {
+    expect(armorClass(inv(entry("a", "chain")), catalog, facts({ DEX: 14 })).total).toBe(12);
+    expect(armorClass(inv(entry("a", "leather", { equipped: null })), catalog, facts({ DEX: 14 })).total).toBe(12);
+  });
+
   it("adds all of DEX to light armor, at most 2 to medium, none to heavy", () => {
     expect(armorClass(inv(entry("a", "leather", { equipped: "Armor" })), catalog, facts({ DEX: 18 })).total).toBe(15);
     expect(armorClass(inv(entry("a", "breastplate", { equipped: "Armor" })), catalog, facts({ DEX: 18 })).total).toBe(16);

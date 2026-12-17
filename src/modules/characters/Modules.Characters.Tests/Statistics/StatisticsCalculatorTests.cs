@@ -186,6 +186,27 @@ public sealed class StatisticsCalculatorTests
     }
 
     [TestMethod]
+    public void Calculate_WithTwoItemsSettingTheSameScore_UsesTheHigherSetValue_EvenAbove20()
+    {
+        // Arrange: Gauntlets of Ogre Power (19) and a Belt of Frost Giant Strength (23): set values never add up; the
+        // higher one counts, above the usual maximum of 20 (DMG: "Your Strength score is 23 while you wear this belt")
+        var character = CreateTestCharacter();
+        AddAbilityScore(character, "Strength", "STR", 10);
+        var registrations = new List<Registration>
+        {
+            CreateRegistrationWithStatisticRule(character, "Gauntlets of Ogre Power", "Magic Item", "strength:score:set", "19", r => r.UpdateStackingBonus("base")),
+            CreateRegistrationWithStatisticRule(character, "Belt of Frost Giant Strength", "Magic Item", "strength:score:set", "23", r => r.UpdateStackingBonus("base")),
+        };
+
+        // Act
+        var result = _calculator.Calculate(character, registrations);
+
+        // Assert
+        result.Statistics.GetValue("strength:score").Should().Be(23);
+        result.Statistics.GetValue("strength:modifier").Should().Be(6);
+    }
+
+    [TestMethod]
     public void Calculate_WithAScoreSetByAnItem_KeepsTheStatisticOfTheSetValue()
     {
         // Arrange: making Strength's halves removed every statistic named strength:score:…, the item's
