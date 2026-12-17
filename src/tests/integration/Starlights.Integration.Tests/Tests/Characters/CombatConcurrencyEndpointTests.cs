@@ -272,6 +272,22 @@ public sealed class CombatConcurrencyEndpointTests : IntegrationTestBase
         state.Concentration.Should().BeNull();
         state.PendingSaves.Should().BeEmpty("the saves lapse with the concentration");
 
+        // undo from the history: put back while nothing changed since, refused after the player's own save
+        (await client.PutAsJsonAsync($"/api/characters/{b}/combat", new CharacterCombat { Revision = 0, MaxHitPoints = 30 }, _integration.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var hitB = (await (await client.PostAsJsonAsync(url, new { requestId = "r4", targets = new[] { Hit(b, 10) } }, _integration.CancellationToken))
+            .Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(_integration.CancellationToken)).GetProperty("results")[0];
+        var undoUrl = $"/api/campaigns/{campaign.Id}/party-effect/undo";
+        var undo = await client.PostAsJsonAsync(undoUrl, new { requestId = "u1", characterId = b, revision = hitB.GetProperty("revision").GetInt32(), before = hitB.GetProperty("before") }, _integration.CancellationToken);
+        undo.StatusCode.Should().Be(HttpStatusCode.OK, await undo.Content.ReadAsStringAsync(_integration.CancellationToken));
+        (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{b}/combat", _integration.CancellationToken))!.Damage.Should().Be(0);
+        var hitAgain = (await (await client.PostAsJsonAsync(url, new { requestId = "r5", targets = new[] { Hit(b, 7) } }, _integration.CancellationToken))
+            .Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(_integration.CancellationToken)).GetProperty("results")[0];
+        var current = (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{b}/combat", _integration.CancellationToken))!;
+        (await client.PutAsJsonAsync($"/api/characters/{b}/combat", current with { HeroicInspiration = true }, _integration.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        var late = await client.PostAsJsonAsync(undoUrl, new { requestId = "u2", characterId = b, revision = hitAgain.GetProperty("revision").GetInt32(), before = hitAgain.GetProperty("before") }, _integration.CancellationToken);
+        late.StatusCode.Should().Be(HttpStatusCode.Conflict, "the player changed the character since");
+        (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{b}/combat", _integration.CancellationToken))!.Damage.Should().Be(7);
+
         // the DM sees the party's defenses
         var defenses = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/campaigns/{campaign.Id}/party-defenses", _integration.CancellationToken);
         defenses.GetProperty("party").GetArrayLength().Should().Be(2);

@@ -10,8 +10,16 @@ namespace Starlights.Modules.Characters.Services.Campaigns;
 /// </summary>
 public sealed record PartyEffectTarget(Guid CharacterId, string? Kind, int Amount = 0, bool Critical = false, string? Condition = null, bool On = true);
 
-/// <summary>What one party member's state is after the DM's changes; Repeated when the request had been applied already.</summary>
-public sealed record PartyEffectResult(Guid CharacterId, string Name, int? HitPoints, int? MaxHitPoints, int TemporaryHitPoints, DamageOutcome? Damage, bool Repeated);
+/// <summary>
+/// What one party member's state is after the DM's changes; Repeated when the request had been applied already. Before
+/// and Revision let the DM undo it (see <see cref="PartyCombat.Undo"/>) while nothing else changed the character.
+/// </summary>
+public sealed record PartyEffectResult(Guid CharacterId, string Name, int? HitPoints, int? MaxHitPoints, int TemporaryHitPoints, DamageOutcome? Damage, bool Repeated,
+    PartySnapshot? Before = null, int? Revision = null);
+
+/// <summary>The part of a fight state the DM's party effects change: what an undo puts back.</summary>
+public sealed record PartySnapshot(int Damage, int TemporaryHitPoints, int DeathSaveSuccesses, int DeathSaveFailures, List<string> Conditions, string? Concentration,
+    List<string> Effects, List<PendingSave>? PendingSaves);
 
 /// <summary>
 /// The DM's changes to party members' fight states (see <see cref="PartyEffectTarget"/>): checked all together before
@@ -100,7 +108,31 @@ public static class PartyCombat
     private static DamageOutcome Combine(DamageOutcome a, DamageOutcome b) =>
         new(a.Absorbed + b.Absorbed, a.Dropped || b.Dropped, a.Failures + b.Failures, a.Died || b.Died, a.ConcentrationEnded ?? b.ConcentrationEnded, b.ConcentrationDc ?? a.ConcentrationDc);
 
-    /// <summary>The character's figures after the change, for the DM's page.</summary>
-    public static PartyEffectResult Result(Guid characterId, string name, CharacterCombat state, DamageOutcome? damage, bool repeated) =>
-        new(characterId, name, state.MaxHitPoints is int max ? Math.Max(0, max - state.Damage) : null, state.MaxHitPoints, state.TemporaryHitPoints, damage, repeated);
+    /// <summary>The character's figures after the change, for the DM's page; with what it was before, for an undo.</summary>
+    public static PartyEffectResult Result(Guid characterId, string name, CharacterCombat state, DamageOutcome? damage, bool repeated, CharacterCombat? before = null) =>
+        new(characterId, name, state.MaxHitPoints is int max ? Math.Max(0, max - state.Damage) : null, state.MaxHitPoints, state.TemporaryHitPoints, damage, repeated,
+            before is null ? null : Snapshot(before), before is null ? null : state.Revision ?? 0);
+
+    public static PartySnapshot Snapshot(CharacterCombat c) =>
+        new(c.Damage, c.TemporaryHitPoints, c.DeathSaveSuccesses, c.DeathSaveFailures, [.. c.Conditions], c.Concentration, [.. c.Effects], c.PendingSaves is null ? null : [.. c.PendingSaves]);
+
+    /// <summary>
+    /// The DM's undo of a party effect: the state as it was before, but only when nothing changed the character since
+    /// (its revision is still the one the effect left), so an undo never takes back what the player or anyone else did
+    /// after it. Null when it changed since (the caller refuses with 409). Counted as a change from outside.
+    /// </summary>
+    public static CharacterCombat? Undo(CharacterCombat current, int revision, PartySnapshot before, string requestId) =>
+        (current.Revision ?? 0) != revision
+            ? null
+            : (current with
+            {
+                Damage = before.Damage,
+                TemporaryHitPoints = before.TemporaryHitPoints,
+                DeathSaveSuccesses = before.DeathSaveSuccesses,
+                DeathSaveFailures = before.DeathSaveFailures,
+                Conditions = [.. before.Conditions],
+                Concentration = before.Concentration,
+                Effects = [.. before.Effects],
+                PendingSaves = before.PendingSaves is null ? current.PendingSaves : [.. before.PendingSaves],
+            }).ChangedFromOutside(requestId);
 }

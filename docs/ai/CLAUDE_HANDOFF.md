@@ -69,6 +69,9 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   while a creature concentrates) in the fight JSON; `nextTurn` ends monsters' run-out conditions, the DM's page ends
   party members' through party effects and lapses concentration timers. `battle-page.tsx` (Codex's): `offerMark`
   passes `whileConcentrating` for concentration spells (the server adds the timer).
+- Encounter history (Phase 2 mission 02): `fight.history` (last 30, `FightHistoryEntry`) records the DM's monster
+  changes (with before/after) and party effects (with the server's `before` + `revision`); undo puts creatures back
+  while unchanged, party members through `POST …/party-effect/undo` (409 when anything changed them since).
 - Free casts + Mystic Arcanum (Phase 1 mission 1): `pages/battle/battle-page.tsx` (Codex's): the spell card's "Cast
   with" menu offers "Free (n/m left)" / "Arcanum (n/m left)" (arcanum: no slot options), `cast(…, free)` spends
   `spell:<name>` uses, `RestDialog` rests `restablesOf(model)` (features + `model.spellUses`).
