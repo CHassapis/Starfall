@@ -42,3 +42,13 @@ or deploys inside one shell command that holds the lock first:
 `exec 9>~/.cache/starfall-deploy.lock; flock 9; …` (the lock ends with the command). Leave `~/starlights` on
 `aurora-server`, clean, at `mine/aurora-server`.
 
+## Regression gate (before any deploy that can change figures)
+`~/homelab/scripts/starlights-regression-gate.sh <ref> [--accept FILE]` (homelab repo; takes the shared lock itself):
+fresh test copy, the candidate built on it, `import --update` of AuroraLegacy.index, pull-requests and homebrew,
+reprocess, every character compared with live. Exit 0 pass, 1 regression (an unexpected change or a failed
+reprocess), 2 could not run. Expected changes are accepted only by naming the characters in a file, a written
+decision. The public half is CI: reference characters with hand-worked figures; SQL Server suites fail, not skip,
+when `STARFALL_REQUIRE_SQLSERVER` is set (CI sets it). Deploy commands: `docker compose build -q` (the backend
+image is built by the migrate-elements service) and `docker compose up -d --no-deps --force-recreate starlights-api
+starlights-web` (without `--no-deps` Compose recreates the database when its image changed).
+
