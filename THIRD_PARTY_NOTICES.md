@@ -33,6 +33,10 @@ does not make it a contributor.
 
 - [Borealis](https://github.com/alon-mini/borealis) (the repository the development directive names): the idea of classifying an import's elements by how much of
   their mechanics came through (Starfall's `ImportEntryCounts`).
+- [Incudo](https://github.com/WCH-Softworks/Incudo) (MIT, reviewed at `802904a8`): its verification suite suggested
+  edge cases Starfall's tests did not pin down (two items setting the same score, heavy armour with a negative
+  Dexterity, armour carried but not worn). Starfall's tests for them were written independently, with expected values
+  from the rules.
 
 ## Third-party packages
 
