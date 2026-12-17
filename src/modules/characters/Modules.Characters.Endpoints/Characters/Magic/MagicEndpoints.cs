@@ -132,7 +132,7 @@ public sealed record DefensesResponse(List<string> Resistances, List<string> Imm
 /// so the rules engine registers the ones whose requirements hold; unconditional grants are also read from the XML
 /// of the elements the character has, for content imported before those elements existed.
 /// </summary>
-public sealed partial class GetDefensesEndpoint : EndpointWithoutRequest<DefensesResponse>
+public sealed class GetDefensesEndpoint : EndpointWithoutRequest<DefensesResponse>
 {
     private readonly IPersistence _persistence;
     private readonly ISpellIndex _spells;
@@ -159,9 +159,22 @@ public sealed partial class GetDefensesEndpoint : EndpointWithoutRequest<Defense
             return;
         }
 
-        var registrations = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationsAsync(character.Id);
+        var result = await CharacterDefenses.ReadAsync(_persistence, _spells, character.Id, ct);
+        await Send.OkAsync(result, ct);
+    }
+}
+
+/// <summary>
+/// A character's damage resistances, immunities and vulnerabilities (see <see cref="GetDefensesEndpoint"/>), for the
+/// character's sheet and for the DM's view of the party in a fight.
+/// </summary>
+internal static partial class CharacterDefenses
+{
+    public static async Task<DefensesResponse> ReadAsync(IPersistence persistence, ISpellIndex spells, CharacterId characterId, CancellationToken ct)
+    {
+        var registrations = await persistence.GetRepository<IRegistrationRepository>().GetRegistrationsAsync(characterId);
         var elementIds = registrations.Select(r => r.AssociatedElementId.Value).Distinct().ToList();
-        var magic = await _spells.GetElementMagicAsync(elementIds, ct);
+        var magic = await spells.GetElementMagicAsync(elementIds, ct);
         var result = new DefensesResponse([], [], []);
         void Add(string kind, string damage)
         {
@@ -197,7 +210,7 @@ public sealed partial class GetDefensesEndpoint : EndpointWithoutRequest<Defense
             }
         }
 
-        await Send.OkAsync(result, ct);
+        return result;
     }
 
     // the built-in condition elements' names: "Damage Resistance (Fire)"

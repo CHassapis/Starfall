@@ -761,18 +761,95 @@ export function currentHitPoints(max: number, state: CombatState): number {
   return Math.max(0, max - state.damage);
 }
 
-/** Damage takes temporary hit points first; at 0 hit points the death saves start over. */
-export function takeDamage(state: CombatState, amount: number, max: number): CombatState {
-  if (amount <= 0) return state;
-  const fromTemp = Math.min(state.temporaryHitPoints, amount);
-  const rest = amount - fromTemp;
-  return { ...state, temporaryHitPoints: state.temporaryHitPoints - fromTemp, damage: Math.min(max, state.damage + rest) };
+/** What a hit did, beyond the numbers: for the DM's and the player's messages. */
+export interface DamageOutcome {
+  /** temporary hit points it took */
+  absorbed: number;
+  /** it brought the character to 0 hit points (unconscious, dying) */
+  dropped: boolean;
+  /** death save failures it added (damage at 0 hit points: 1, a critical hit 2) */
+  failures: number;
+  /** killed outright: damage left over at 0 hit points of at least the hit point maximum */
+  died: boolean;
+  /** the spell concentrated on that it ended (by dropping to 0) */
+  concentrationEnded: string | null;
+  /** the Constitution save to keep concentrating, when the character still concentrates: DC 10 or half the damage (at most 30) */
+  concentrationDc: number | null;
 }
 
-/** Healing up to the maximum; any healing at 0 hit points ends the death saves. */
-export function heal(state: CombatState, amount: number): CombatState {
+/** The concentration save a hit asks for: DC 10 or half the damage, whichever is higher, at most 30. */
+export function concentrationDc(damage: number): number {
+  return Math.min(30, Math.max(10, Math.floor(damage / 2)));
+}
+
+/** Effects that end with the spell concentrated on ("Bless", "Aid@3" for Aid). */
+function withoutConcentrationEffects(effects: string[], concentration: string | null): string[] {
+  if (!concentration) return effects;
+  return effects.filter((k) => k.split("@")[0].toLowerCase() !== concentration.toLowerCase());
+}
+
+/**
+ * Damage (Player's Handbook, both editions): temporary hit points take it first. Dropping to 0 hit points makes the
+ * character unconscious, starts the death saves afresh and ends concentration; damage left over of at least the hit
+ * point maximum kills outright. Damage at 0 hit points is a failed death save (two for a critical hit), or death when
+ * it is at least the maximum. The server applies the same rule to the DM's damage (CharacterCombat.Damaged; the cases
+ * in fixtures/damage-cases.json are checked on both sides).
+ */
+export function takeDamageWithOutcome(state: CombatState, amount: number, max: number, critical = false): { state: CombatState; outcome: DamageOutcome } {
+  const none: DamageOutcome = { absorbed: 0, dropped: false, failures: 0, died: false, concentrationEnded: null, concentrationDc: null };
+  if (amount <= 0) return { state, outcome: none };
+  const absorbed = Math.min(state.temporaryHitPoints, amount);
+  const rest = amount - absorbed;
+  const hp = Math.max(0, max - state.damage);
+  let next: CombatState = { ...state, temporaryHitPoints: state.temporaryHitPoints - absorbed };
+  const outcome: DamageOutcome = { ...none, absorbed };
+  if (rest > 0 && hp === 0) {
+    // already down: a failed death save, or two for a critical hit; death when the damage is at least the maximum
+    const died = rest >= max;
+    const failures = died ? 3 : Math.min(3, state.deathSaveFailures + (critical ? 2 : 1));
+    outcome.failures = failures - state.deathSaveFailures;
+    outcome.died = failures >= 3;
+    next = { ...next, deathSaveFailures: failures };
+  } else if (rest > 0) {
+    const damage = Math.min(max, state.damage + rest);
+    next = { ...next, damage };
+    if (damage >= max) {
+      outcome.dropped = true;
+      outcome.died = rest - hp >= max;
+      outcome.concentrationEnded = state.concentration;
+      next = {
+        ...next,
+        deathSaveSuccesses: 0,
+        deathSaveFailures: outcome.died ? 3 : 0,
+        concentration: null,
+        effects: withoutConcentrationEffects(state.effects ?? [], state.concentration),
+        conditions: state.conditions.includes("Unconscious") ? state.conditions : [...state.conditions, "Unconscious"],
+      };
+    }
+  }
+  if (next.concentration) outcome.concentrationDc = concentrationDc(amount);
+  return { state: next, outcome };
+}
+
+/** Damage (see takeDamageWithOutcome), the state alone. */
+export function takeDamage(state: CombatState, amount: number, max: number, critical = false): CombatState {
+  return takeDamageWithOutcome(state, amount, max, critical).state;
+}
+
+/**
+ * Healing up to the maximum; any healing ends the death saves, and healing at 0 hit points wakes the character
+ * (Unconscious goes). `max` is needed only to tell whether the character was at 0.
+ */
+export function heal(state: CombatState, amount: number, max?: number): CombatState {
   if (amount <= 0) return state;
-  return { ...state, damage: Math.max(0, state.damage - amount), deathSaveSuccesses: 0, deathSaveFailures: 0 };
+  const down = max !== undefined && state.damage >= max;
+  return {
+    ...state,
+    damage: Math.max(0, state.damage - amount),
+    deathSaveSuccesses: 0,
+    deathSaveFailures: 0,
+    conditions: down ? state.conditions.filter((k) => k !== "Unconscious") : state.conditions,
+  };
 }
 
 /** Temporary hit points do not add up: the new amount replaces the old if it is higher. */

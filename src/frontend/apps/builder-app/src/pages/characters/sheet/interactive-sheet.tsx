@@ -184,7 +184,7 @@ export function InteractiveSheetPage() {
             updateCombat((c) => takeDamage(c, n, maxHp));
             if (state.concentration) toast("Check concentration", { description: "Use the battle simulator to resolve the concentration save." });
           }}
-          onHeal={(n) => updateCombat((c) => heal(c, n))}
+          onHeal={(n) => updateCombat((c) => heal(c, n, maxHp))}
           onTemp={(n) => updateCombat((c) => gainTemporary(c, n))}
         />
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">

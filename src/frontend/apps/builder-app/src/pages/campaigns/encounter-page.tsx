@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { CampaignLockedError, useCampaign, useCampaignActions } from "@/lib/api/campaigns";
-import { useChangeFight, useFight } from "@/lib/api/encounters";
+import { partyEffectMessages, useChangeFight, useFight, usePartyDefenses, usePartyEffect, type PartyEffectResult, type PartyEffectTarget } from "@/lib/api/encounters";
+import { applyDefense, DAMAGE_TYPES, DEFENSE_MODES, defenseFor, type Defenses, type DefenseMode } from "@/lib/rules/defenses";
 import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
@@ -38,6 +39,7 @@ export function EncounterPage() {
   const campaign = useCampaign(id, false);
   const fightQuery = useFight(id, entryId);
   const change = useChangeFight(id, entryId);
+  const partyEffect = usePartyEffect(id, entryId);
   const { duplicateEncounter } = useCampaignActions(id);
   const navigate = useNavigate();
   const lore = useLoreMeta();
@@ -46,6 +48,7 @@ export function EncounterPage() {
   // creatures the DM ticked, for damage to several at once (a fireball on the goblins)
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const homebrew = useHomebrewMonsters(!!campaign.data?.campaign.useHomebrew && !!campaign.data.dm);
+  const defenses = usePartyDefenses(id, !!campaign.data?.dm);
 
   if (campaign.error instanceof CampaignLockedError) {
     return (
@@ -98,6 +101,13 @@ export function EncounterPage() {
   const addParty = () => apply((x) => withParty(x, view.party));
 
   const update = (cid: string, patch: Partial<Combatant>) => apply((x) => ({ ...x, combatants: x.combatants.map((c) => (c.id === cid ? { ...c, ...patch } : c)) }));
+  // a party member's damage, healing, temporary hit points or conditions go into their own fight state (the server's
+  // party-effect), which their simulator shows; the fight shows them again on its next read
+  const onParty = (targets: PartyEffectTarget[]) =>
+    partyEffect.mutate(targets, {
+      onSuccess: ({ results }) => announce(results),
+      onError: (e) => toast.error(e.message),
+    });
 
   return (
     <div className="container mx-auto max-w-5xl space-y-5 px-4 py-6 pb-24 3xl:max-w-7xl">
@@ -217,6 +227,8 @@ export function EncounterPage() {
               c={c}
               stats={dm ? homebrewOf(c) : undefined}
               dm={dm}
+              defenses={c.characterId ? defenses.data?.get(c.characterId) : undefined}
+              onParty={onParty}
               party={f.combatants}
               current={f.active && f.turn === c.id}
               shareStats={f.shareStats}
@@ -231,11 +243,13 @@ export function EncounterPage() {
       {!dm && <p className="text-xs text-muted-foreground">Mark conditions on creatures from your Battle Action Simulator: pick the creature as your target there.</p>}
       {dm && selected.size > 0 && (
         <AreaDamage
-          targets={f.combatants.filter((c) => selected.has(c.id) && c.kind !== "pc")}
+          targets={f.combatants.filter((c) => selected.has(c.id))}
+          defenses={defenses.data}
           onClear={() => setSelected(new Set())}
-          onApply={(hits) =>
-            apply((x) => ({ ...x, combatants: x.combatants.map((c) => (hits.has(c.id) && c.hp !== undefined ? { ...c, hp: Math.max(0, c.hp - hits.get(c.id)!) } : c)) }))
-          }
+          onApply={(hits, party) => {
+            if (hits.size) apply((x) => ({ ...x, combatants: x.combatants.map((c) => (hits.has(c.id) && c.hp !== undefined ? { ...c, hp: Math.max(0, c.hp - hits.get(c.id)!) } : c)) }));
+            if (party.length) onParty(party);
+          }}
         />
       )}
 
@@ -333,7 +347,7 @@ function OwnCreature({ onAdd }: { onAdd: (c: Combatant) => void }) {
 
 const HEALTH_TONE: Record<string, string> = { unhurt: "text-emerald-600", hurt: "text-amber-600", bloodied: "text-red-600", down: "text-muted-foreground line-through" };
 
-function Row({ c, stats, dm, party, current, shareStats, selected, onSelect, update, remove }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void }) {
+function Row({ c, stats, dm, defenses, onParty, party, current, shareStats, selected, onSelect, update, remove }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void }) {
   const [amount, setAmount] = useState("");
   const [showStats, setShowStats] = useState(false);
   const [showActions, setShowActions] = useState(false);
@@ -343,7 +357,7 @@ function Row({ c, stats, dm, party, current, shareStats, selected, onSelect, upd
   return (
     <li className={cn("rounded-lg border p-2.5", current && "border-amber-500 bg-amber-500/5 ring-1 ring-amber-500", c.hidden && "border-dashed opacity-70")}>
       <div className="flex flex-wrap items-center gap-2">
-        {dm && c.kind !== "pc" && (
+        {dm && (c.kind !== "pc" || c.characterId) && (
           <input type="checkbox" aria-label={`Select ${c.name} for damage to several`} checked={selected} onChange={(e) => onSelect(e.target.checked)} className="size-5 accent-amber-500" />
         )}
         {dm ? (
@@ -369,6 +383,7 @@ function Row({ c, stats, dm, party, current, shareStats, selected, onSelect, upd
         {dm && c.kind === "pc" && c.passive != null && <span className="text-xs text-muted-foreground" title="Passive Perception">PP {c.passive}</span>}
         <span className="flex-1" />
         {dm && c.kind === "pc" && <PartyHp c={c} />}
+        {dm && c.kind === "pc" && c.characterId && <PartyControls c={c} characterId={c.characterId} defenses={defenses} onParty={onParty} />}
         {dm && c.kind !== "pc" && c.hp !== undefined && (
           <span className="inline-flex items-center gap-1 text-sm">
             <HeartIcon className="size-3.5 text-red-500" />
@@ -420,13 +435,23 @@ function Row({ c, stats, dm, party, current, shareStats, selected, onSelect, upd
                 <XIcon className="size-3" />
               </button>
             )}
+            {dm && k.fromSheet && c.characterId && MARKS.some((m) => m.name === k.name) && k.name !== "Concentrating" && (
+              <button type="button" aria-label={`Take ${k.name} off ${c.name}`} onClick={() => onParty([{ characterId: c.characterId!, kind: "condition", condition: k.name, on: false }])}>
+                <XIcon className="size-3" />
+              </button>
+            )}
           </span>
         ))}
         {dm && (
           <select
             aria-label={`Add a condition to ${c.name}`}
             value=""
-            onChange={(e) => e.target.value && update({ conditions: [...c.conditions, { name: e.target.value, by: "DM" }] })}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              // on a party member: into their own state, so their simulator applies it
+              if (c.kind === "pc" && c.characterId) onParty([{ characterId: c.characterId, kind: "condition", condition: e.target.value, on: true }]);
+              else update({ conditions: [...c.conditions, { name: e.target.value, by: "DM" }] });
+            }}
             className="h-9 rounded-md border bg-transparent px-1 text-xs text-muted-foreground sm:h-7"
           >
             <option value="">+ condition</option>
@@ -446,6 +471,82 @@ function Row({ c, stats, dm, party, current, shareStats, selected, onSelect, upd
         </div>
       )}
     </li>
+  );
+}
+
+/** What the DM's change to party members did: 0 hit points, death saves, death, concentration saves. */
+function announce(results: PartyEffectResult[]) {
+  const lines = partyEffectMessages(results);
+  if (results.length > 0 && results.every((r) => r.repeated)) toast.info("Already applied.");
+  else if (lines.length) toast.warning(lines[0], { description: lines.slice(1).join(" ") || undefined, duration: 12000 });
+  else toast.success(results.length === 1 ? `${results[0].name}: done` : `Done for ${results.length} characters`);
+}
+
+/**
+ * The DM's damage, healing and temporary hit points for a party member: into their own fight state (the server
+ * applies temporary hit points first, 0 hit points, death saves). With a damage type the character's resistance,
+ * immunity or vulnerability from their sheet is suggested; the DM confirms it (effects in play such as Rage count
+ * only when the DM says so). A critical hit matters at 0 hit points (two failed death saves).
+ */
+function PartyControls({ c, characterId, defenses, onParty }: { c: Combatant; characterId: string; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void }) {
+  const [amount, setAmount] = useState("");
+  const [type, setType] = useState("");
+  const [mode, setMode] = useState<DefenseMode | null>(null);
+  const [critical, setCritical] = useState(false);
+  const n = Number(amount) || 0;
+  const suggested = defenseFor(type, defenses);
+  const chosen = mode ?? suggested;
+  const final = applyDefense(n, chosen);
+  const down = c.hp !== undefined && c.hp <= 0;
+  const done = () => {
+    setAmount("");
+    setMode(null);
+    setCritical(false);
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 text-sm">
+      <Input aria-label={`Damage or healing for ${c.name}`} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} className="h-7 w-14 text-center" />
+      <select aria-label={`Damage type for ${c.name}`} value={type} onChange={(e) => { setType(e.target.value); setMode(null); }} className="h-9 rounded-md border bg-transparent px-1 text-xs sm:h-7">
+        <option value="">type…</option>
+        {DAMAGE_TYPES.map((t) => (
+          <option key={t} value={t}>
+            {t}
+          </option>
+        ))}
+      </select>
+      {type && (
+        <select aria-label={`How ${type.toLowerCase()} damage applies to ${c.name}`} value={chosen} onChange={(e) => setMode(e.target.value as DefenseMode)} className={cn("h-9 rounded-md border bg-transparent px-1 text-xs sm:h-7", chosen !== "full" && "border-violet-400 text-violet-700 dark:text-violet-300")} title={suggested !== "full" ? "From their sheet" : undefined}>
+          {DEFENSE_MODES.map((m) => (
+            <option key={m.mode} value={m.mode}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      )}
+      {down && (
+        <label className="flex items-center gap-1 text-xs" title="At 0 hit points a critical hit is two failed death saves">
+          <input type="checkbox" checked={critical} onChange={(e) => setCritical(e.target.checked)} className="size-4" /> crit
+        </label>
+      )}
+      <Button size="sm" variant="outline" className="h-7" disabled={!n} title={n && final !== n ? `${final} after ${chosen === "none" ? "immunity" : chosen === "half" ? "resistance" : "vulnerability"}` : undefined} onClick={() => {
+          onParty([{ characterId, kind: "damage", amount: final, critical }]);
+          done();
+        }}>
+        Hit{n && final !== n ? ` ${final}` : ""}
+      </Button>
+      <Button size="sm" variant="outline" className="h-7" disabled={!n} onClick={() => {
+          onParty([{ characterId, kind: "heal", amount: n }]);
+          done();
+        }}>
+        Heal
+      </Button>
+      <Button size="sm" variant="outline" className="h-7" disabled={!n} onClick={() => {
+          onParty([{ characterId, kind: "tempHp", amount: n }]);
+          done();
+        }}>
+        Temp
+      </Button>
+    </span>
   );
 }
 
@@ -479,18 +580,37 @@ function PartyHp({ c }: { c: Combatant }) {
 }
 
 /**
- * Damage to several creatures at once (a fireball, a breath weapon): the amount, and a saving throw each creature rolls
- * with its own bonus (full damage on a failure, half or none on a success). The rolls show before the DM applies them.
+ * Damage to several creatures at once (a fireball): the DM types the damage, and with a save DC each monster rolls
+ * its save with its own bonus (full damage on a failure, half or none on a success). Party members roll their own
+ * saves at the table: the DM sets saved or failed for each. With a damage type, a party member's resistance, immunity
+ * or vulnerability from their sheet is suggested and can be changed. The results show before the DM applies them;
+ * monsters' hit points change in the fight, party members' in their own fight states.
  */
-function AreaDamage({ targets, onClear, onApply }: { targets: Combatant[]; onClear: () => void; onApply: (hits: Map<string, number>) => void }) {
+function AreaDamage({ targets, defenses, onClear, onApply }: { targets: Combatant[]; defenses?: Map<string, Defenses>; onClear: () => void; onApply: (hits: Map<string, number>, party: PartyEffectTarget[]) => void }) {
   const [amount, setAmount] = useState("");
   const [dc, setDc] = useState("");
   const [ability, setAbility] = useState("dex");
   const [half, setHalf] = useState(true);
+  const [type, setType] = useState("");
   const [rolled, setRolled] = useState<ReturnType<typeof areaDamage> | null>(null);
+  // party members: whether they saved (they roll themselves) and how the damage applies to them
+  const [pcs, setPcs] = useState<Map<string, { saved: boolean; mode: DefenseMode | null }>>(new Map());
   const n = Number(amount) || 0;
+  const monsters = targets.filter((t) => t.kind !== "pc");
+  const party = targets.filter((t) => t.kind === "pc" && t.characterId);
+  const reset = () => {
+    setRolled(null);
+    setPcs(new Map());
+  };
   const roll = () =>
-    setRolled(areaDamage(targets.map((t) => ({ id: t.id, name: t.name, bonus: t.saves?.[ability] ?? 0 })), n, dc ? { dc: Number(dc), halfOnSuccess: half } : null));
+    setRolled(areaDamage(monsters.map((t) => ({ id: t.id, name: t.name, bonus: t.saves?.[ability] ?? 0 })), n, dc ? { dc: Number(dc), halfOnSuccess: half } : null));
+  const pcState = (t: Combatant) => pcs.get(t.id) ?? { saved: false, mode: null };
+  const pcDamage = (t: Combatant) => {
+    const p = pcState(t);
+    const base = dc && p.saved ? (half ? Math.floor(n / 2) : 0) : n;
+    return applyDefense(base, p.mode ?? defenseFor(type, t.characterId ? defenses?.get(t.characterId) : undefined));
+  };
+  const setPc = (t: Combatant, patch: Partial<{ saved: boolean; mode: DefenseMode | null }>) => setPcs((m) => new Map(m).set(t.id, { ...pcState(t), ...patch }));
   return (
     <section className="sticky bottom-2 z-10 space-y-2 rounded-lg border border-amber-500/60 bg-background/95 p-3 shadow-lg backdrop-blur" aria-label="Damage to several creatures">
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -499,6 +619,17 @@ function AreaDamage({ targets, onClear, onApply }: { targets: Combatant[]; onCle
         <label className="flex flex-col text-[11px] text-muted-foreground">
           Damage
           <Input aria-label="Damage" inputMode="numeric" placeholder="20" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/\D/g, "")); setRolled(null); }} className="h-9 w-20 text-sm text-foreground" />
+        </label>
+        <label className="flex flex-col text-[11px] text-muted-foreground">
+          Type
+          <select aria-label="Damage type" value={type} onChange={(e) => { setType(e.target.value); reset(); }} className="h-9 rounded-md border bg-transparent px-2 text-sm text-foreground">
+            <option value="">any</option>
+            {DAMAGE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="flex flex-col text-[11px] text-muted-foreground">
           Save DC (or none)
@@ -519,7 +650,7 @@ function AreaDamage({ targets, onClear, onApply }: { targets: Combatant[]; onCle
           </>
         )}
         <Button size="sm" variant="outline" className="h-9" disabled={!n} onClick={roll}>
-          <DicesIcon /> {dc ? "Roll their saves" : "Work it out"}
+          <DicesIcon /> {dc && monsters.length ? "Roll their saves" : "Work it out"}
         </Button>
         <Button size="sm" variant="ghost" className="h-9" onClick={onClear}>
           Clear
@@ -537,14 +668,39 @@ function AreaDamage({ targets, onClear, onApply }: { targets: Combatant[]; onCle
                 </span>
               </li>
             ))}
+            {party.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-sky-500/10 px-2 py-1">
+                <span className="text-sky-700 dark:text-sky-300">{t.name}</span>
+                <span className="flex flex-wrap items-center gap-1">
+                  {dc && (
+                    <select aria-label={`${t.name}'s save`} value={pcState(t).saved ? "saved" : "failed"} onChange={(e) => setPc(t, { saved: e.target.value === "saved" })} className="h-8 rounded border bg-transparent px-1 text-xs">
+                      <option value="failed">failed</option>
+                      <option value="saved">saved</option>
+                    </select>
+                  )}
+                  {type && (
+                    <select aria-label={`How the damage applies to ${t.name}`} value={pcState(t).mode ?? defenseFor(type, t.characterId ? defenses?.get(t.characterId) : undefined)} onChange={(e) => setPc(t, { mode: e.target.value as DefenseMode })} className="h-8 rounded border bg-transparent px-1 text-xs">
+                      {DEFENSE_MODES.map((m) => (
+                        <option key={m.mode} value={m.mode}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <span className="font-semibold">{pcDamage(t)}</span>
+                </span>
+              </li>
+            ))}
           </ul>
           <Button
             size="sm"
             className="h-9 bg-amber-500 text-black hover:bg-amber-400"
             onClick={() => {
-              onApply(new Map(rolled.map((r) => [r.id, r.damage])));
-              toast.success(`Damage applied to ${rolled.length} creatures`);
-              setRolled(null);
+              const hits = new Map(rolled.map((r) => [r.id, r.damage]));
+              const toParty: PartyEffectTarget[] = party.map((t) => ({ characterId: t.characterId!, kind: "damage" as const, amount: pcDamage(t) })).filter((t) => t.amount > 0);
+              onApply(hits, toParty);
+              if (!toParty.length) toast.success(`Damage applied to ${rolled.length} creatures`);
+              reset();
             }}
           >
             Apply the damage
