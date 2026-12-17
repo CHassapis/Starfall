@@ -733,6 +733,8 @@ export interface CombatState {
   revision?: number;
   /** request ids of the latest changes from outside (kept by the server) */
   applied?: string[] | null;
+  /** concentration saves still to make, oldest first: each hit while concentrating asks for one (see takeDamageWithOutcome) */
+  pendingSaves?: PendingSave[] | null;
 }
 
 export const EMPTY_COMBAT: CombatState = {
@@ -761,6 +763,13 @@ export function currentHitPoints(max: number, state: CombatState): number {
   return Math.max(0, max - state.damage);
 }
 
+/** A concentration save a hit asked for, still to be made (the DM's damage, or the player's own). */
+export interface PendingSave {
+  dc: number;
+  /** the spell concentrated on when the hit came */
+  spell: string;
+}
+
 /** What a hit did, beyond the numbers: for the DM's and the player's messages. */
 export interface DamageOutcome {
   /** temporary hit points it took */
@@ -786,6 +795,39 @@ export function concentrationDc(damage: number): number {
 function withoutConcentrationEffects(effects: string[], concentration: string | null): string[] {
   if (!concentration) return effects;
   return effects.filter((k) => k.split("@")[0].toLowerCase() !== concentration.toLowerCase());
+}
+
+/** Concentration ends: the spell, what it does, and the saves still asked for it. */
+export function endConcentration(state: CombatState): CombatState {
+  if (!state.concentration) return state.pendingSaves?.length ? { ...state, pendingSaves: [] } : state;
+  return { ...state, concentration: null, effects: withoutConcentrationEffects(state.effects ?? [], state.concentration), pendingSaves: [] };
+}
+
+/** The conditions that leave a creature incapacitated (Player's Handbook): they end concentration. */
+export const INCAPACITATING = ["Incapacitated", "Paralyzed", "Petrified", "Stunned", "Unconscious"];
+
+/**
+ * A condition put on or taken off; an incapacitating one ends concentration (the server's CharacterCombat.WithCondition
+ * does the same for the DM's conditions; the cases in fixtures/damage-cases.json are checked on both sides).
+ */
+export function withCondition(state: CombatState, name: string, on: boolean): CombatState {
+  const has = state.conditions.includes(name);
+  if (on === has) return state;
+  const next = { ...state, conditions: on ? [...state.conditions, name] : state.conditions.filter((c) => c !== name) };
+  return on && INCAPACITATING.includes(name) ? endConcentration(next) : next;
+}
+
+/** The concentration saves still to make for the spell concentrated on now (older ones lapsed with their spell). */
+export function pendingConcentrationSaves(state: CombatState): PendingSave[] {
+  return (state.pendingSaves ?? []).filter((p) => !!state.concentration && p.spell.toLowerCase() === state.concentration.toLowerCase());
+}
+
+/** The oldest concentration save made: kept, it goes; failed, concentration ends. */
+export function resolveConcentrationSave(state: CombatState, kept: boolean): CombatState {
+  if (!kept) return endConcentration(state);
+  const pending = state.pendingSaves ?? [];
+  const at = pending.findIndex((p) => !!state.concentration && p.spell.toLowerCase() === state.concentration.toLowerCase());
+  return at < 0 ? state : { ...state, pendingSaves: pending.filter((_, i) => i !== at) };
 }
 
 /**
@@ -824,10 +866,15 @@ export function takeDamageWithOutcome(state: CombatState, amount: number, max: n
         concentration: null,
         effects: withoutConcentrationEffects(state.effects ?? [], state.concentration),
         conditions: state.conditions.includes("Unconscious") ? state.conditions : [...state.conditions, "Unconscious"],
+        pendingSaves: [],
       };
     }
   }
-  if (next.concentration) outcome.concentrationDc = concentrationDc(amount);
+  if (next.concentration) {
+    // the save is asked for; the player makes it (their Battle view or play sheet shows it)
+    outcome.concentrationDc = concentrationDc(amount);
+    next = { ...next, pendingSaves: [...(next.pendingSaves ?? []), { dc: outcome.concentrationDc, spell: next.concentration }] };
+  }
   return { state: next, outcome };
 }
 

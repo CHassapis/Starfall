@@ -94,6 +94,42 @@ public sealed record CharacterCombat
     /// </summary>
     public List<string>? Applied { get; init; }
 
+    /// <summary>
+    /// Concentration saves still to make, oldest first: each hit while concentrating asks for one (the DM's damage,
+    /// the player's own). The player makes them in the Battle view or the play sheet. Null in a save from an app that
+    /// does not know them: the stored ones are kept.
+    /// </summary>
+    public List<PendingSave>? PendingSaves { get; init; }
+
+    /// <summary>The conditions that leave a creature incapacitated (Player's Handbook): they end concentration.</summary>
+    public static readonly IReadOnlyList<string> Incapacitating = ["Incapacitated", "Paralyzed", "Petrified", "Stunned", "Unconscious"];
+
+    /// <summary>Concentration ends: the spell, what it does, and the saves still asked for it.</summary>
+    public CharacterCombat ConcentrationEnded() =>
+        Concentration is null
+            ? PendingSaves is { Count: > 0 } ? this with { PendingSaves = [] } : this
+            : this with
+            {
+                Concentration = null,
+                Effects = [.. Effects.Where(e => !string.Equals(e.Split('@')[0], Concentration, StringComparison.OrdinalIgnoreCase))],
+                PendingSaves = [],
+            };
+
+    /// <summary>
+    /// A condition put on or taken off; an incapacitating one ends concentration (the web app's withCondition, the
+    /// cases in lib/rules/fixtures/damage-cases.json).
+    /// </summary>
+    public CharacterCombat WithCondition(string name, bool on)
+    {
+        var has = Conditions.Contains(name, StringComparer.OrdinalIgnoreCase);
+        if (on == has)
+        {
+            return this;
+        }
+        var next = this with { Conditions = on ? [.. Conditions, name] : [.. Conditions.Where(c => !string.Equals(c, name, StringComparison.OrdinalIgnoreCase))] };
+        return on && Incapacitating.Contains(name, StringComparer.OrdinalIgnoreCase) ? next.ConcentrationEnded() : next;
+    }
+
     /// <summary>How many request ids <see cref="Applied"/> remembers.</summary>
     public const int AppliedKept = 50;
 
@@ -174,10 +210,18 @@ public sealed record CharacterCombat
                         ? Effects
                         : [.. Effects.Where(e => !string.Equals(e.Split('@')[0], Concentration, StringComparison.OrdinalIgnoreCase))],
                     Conditions = Conditions.Contains("Unconscious") ? Conditions : [.. Conditions, "Unconscious"],
+                    PendingSaves = [],
                 };
             }
         }
-        return (next, new DamageOutcome(absorbed, dropped, failures, died, ended, next.Concentration is null ? null : ConcentrationDc(amount)));
+        int? dc = null;
+        if (next.Concentration is { } spell)
+        {
+            // the save is asked for; the player makes it
+            dc = ConcentrationDc(amount);
+            next = next with { PendingSaves = [.. next.PendingSaves ?? [], new PendingSave(dc.Value, spell)] };
+        }
+        return (next, new DamageOutcome(absorbed, dropped, failures, died, ended, dc));
     }
 
     /// <summary>Temporary hit points do not add up: the new amount replaces the old if it is higher.</summary>
@@ -224,6 +268,10 @@ public sealed record CharacterCombat
         {
             return rolls.Select(r => r?.Validate()).FirstOrDefault(p => p is not null) ?? "At most 40 favorite rolls, each with an id of its own.";
         }
+        if (PendingSaves is { } pending && (pending.Count > 20 || pending.Any(p => p is null || p.Dc is < 0 or > 100 || p.Spell is not { Length: > 0 and <= 200 })))
+        {
+            return "At most 20 concentration saves waiting, each with a DC and its spell.";
+        }
         if (Exhaustion is < 0 or > 10 || DeathSaveSuccesses is < 0 or > 3 || DeathSaveFailures is < 0 or > 3)
         {
             return "Exhaustion is 0 to 10; death saves 0 to 3 each.";
@@ -238,6 +286,9 @@ public sealed record CharacterCombat
 /// concentration save when the character still concentrates.
 /// </summary>
 public sealed record DamageOutcome(int Absorbed, bool Dropped, int Failures, bool Died, string? ConcentrationEnded, int? ConcentrationDc);
+
+/// <summary>A concentration save a hit asked for, still to be made: its DC and the spell concentrated on then.</summary>
+public sealed record PendingSave(int Dc, string Spell);
 
 /// <summary>A familiar, companion or summoned creature: a creature from the Compendium of Lore (or one named by hand).</summary>
 public sealed record CharacterCompanion

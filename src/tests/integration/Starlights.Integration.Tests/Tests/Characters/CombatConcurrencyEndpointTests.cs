@@ -256,6 +256,11 @@ public sealed class CombatConcurrencyEndpointTests : IntegrationTestBase
         state.TemporaryHitPoints.Should().Be(0);
         state.Conditions.Should().Equal("Prone");
         state.Revision.Should().Be(2);
+        state.PendingSaves.Should().ContainSingle().Which.Should().Be(new PendingSave(10, "Bless"), "the player makes the concentration save");
+        // the player's app saves without knowing pending saves (an older app): they stay
+        (await client.PutAsJsonAsync($"/api/characters/{a}/combat", state with { PendingSaves = null }, _integration.CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        state = (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{a}/combat", _integration.CancellationToken))!;
+        state.PendingSaves.Should().ContainSingle();
 
         // down to 0: unconscious, concentration ends
         var down = await client.PostAsJsonAsync(url, new { requestId = "r3", targets = new[] { Hit(a, 15) } }, _integration.CancellationToken);
@@ -265,6 +270,7 @@ public sealed class CombatConcurrencyEndpointTests : IntegrationTestBase
         state = (await client.GetFromJsonAsync<CharacterCombat>($"/api/characters/{a}/combat", _integration.CancellationToken))!;
         state.Conditions.Should().Contain("Unconscious");
         state.Concentration.Should().BeNull();
+        state.PendingSaves.Should().BeEmpty("the saves lapse with the concentration");
 
         // the DM sees the party's defenses
         var defenses = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"/api/campaigns/{campaign.Id}/party-defenses", _integration.CancellationToken);
