@@ -17,11 +17,13 @@ from `~/starlights` at whatever `aurora-server` points to. Nothing is tried on l
      `172.24.0.1` is the server itself (your own scripts);
    - verified backup (`BACKUP … WITH CHECKSUM` + `RESTORE VERIFYONLY`), tag rollback images;
    - `STARLIGHTS_COMMIT=$(git -C ~/starlights rev-parse --short HEAD) docker compose build -q`, then
-     `docker compose up -d --force-recreate starlights-api starlights-web` (plain `up -d` may keep an old web image);
+     `docker compose up -d --no-deps --force-recreate starlights-api starlights-web` (plain `up -d` may keep an old web
+     image; without `--no-deps` it also recreates the database container, e.g. onto a newly pulled SQL Server image);
    - importer changed → `--replace` imports (AuroraLegacy.index, pull-requests, homebrew, 5etools, starlights) +
      `reprocess`, only with nobody playing (a replace during play broke a level-up);
    - checks: version via `/api/admin/status`, character snapshot before/after (`starlights-snapshot.py`),
-     sheets (`~/.cache/starlights-test/pw/sheet-pdfs.mjs`), public door still 401.
+     a read-only Playwright pass over the sheets (the old `~/.cache/starlights-test/pw/` scripts were deleted
+     2026-11-23), public door still 401, 0 `[ERR]` lines in `docker logs starlights-api`.
 3. **Publish**: run the checks from `~/homelab/scripts/starlights-publish.sh` (everything before `user=`) on the
    commits you add, push your **feature branch** and open a pull request to `aurora-server`; CI ("Build & Test
    Solution") runs on it and must pass. `aurora-server` itself takes no direct, force or deleting pushes (repository

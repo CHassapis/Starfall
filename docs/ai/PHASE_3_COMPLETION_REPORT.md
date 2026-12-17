@@ -1,0 +1,424 @@
+# Phase 3: final hardening, verification and v1.0 release
+
+Status: **missions in progress** (2026-12-16, evening): done so far in §5; the gap analysis below was written first. Baseline `aurora-server` 582fa39a (code 1ed505ee, live). No code changed,
+no pull request, nothing pushed, merged, deployed or tagged. All checks below were read-only; nothing was tried on
+production beyond GET requests that answer 401/403. Sections marked *(later)* are filled in as missions finish.
+
+Phases 1 and 2 are in progress, not complete: Phase 1 mission 1 is in review (#55) and mission 2 is under way; Phase 2
+has a gap analysis (`docs/phase-2-gap-analysis`) and no merged mission. Every Phase 3 item below says whether it can
+start now or waits for them.
+
+## 1. Repository baseline
+
+| Item | State on 2026-12-16 |
+|---|---|
+| Branch / head | `aurora-server` 582fa39a (#54, handoff notes) on top of 1ed505ee (#53). Remote `mine` matches. |
+| Live | API and web built from 1ed505ee (`STARLIGHTS_COMMIT` in the image), containers recreated 2026-12-16 10:28 local. SQL Server 2022 Express. |
+| Releases | Tags v0.10.0, v0.11.0, v0.11.1. **142 commits / 41 merged pull requests (#21–#54) since v0.11.1 are unreleased.** |
+| Open work | #55 (Phase 1 mission 1) in CI; worktrees for Phase 1 and 2 reports, free casts, and two older fix branches (`fix/export-summary-species`, `fix/sheet-feature-class-level`, both at fbea1764, not merged). |
+| CI | `.github/workflows/ci.yml` on every PR and push to `aurora-server`. Last 200 runs: 100 success, 4 failure, 35 cancelled (superseded), rest running. Rulesets: PR + green CI required, no force push or deletion. |
+| Size | 125 endpoint classes; OpenAPI 148 paths / 195 operations; ~718 .NET test methods in 119 files; 40 Vitest files. |
+| Data (counts only) | 31 characters, 1 campaign, 1 player record, which has a password (inferred: players without a password have no record). Database 767 MB used (Express cap: 10 GB per database). |
+| Docs read | `CLAUDE.md`, `AGENTS.md`, `docs/ai/` (CLAUDE_HANDOFF, FINAL_HANDOFF, PROJECT_STATUS, DECISIONS, CI, DEVELOPMENT_DIRECTIVE), README, `docs/installation.md`, the deployment skill, the Phase 1 and Phase 2 reports, homelab `starlights-*` scripts and compose file. |
+
+## 2. Initial gap analysis
+
+Severity: **Critical** (data loss or exposure now), **High** (likely to cause loss/exposure or blocks v1.0),
+**Medium** (real defect or missing safety net with a workaround), **Low** (hygiene, docs, defence in depth).
+"Confirmed" means reproduced or read directly from code/config/data; "hypothetical" means the code allows it but
+it has not been reproduced.
+
+### Mission 1: security hardening
+
+**What exists (verified):**
+- Content writes (`/api/elements` non-GET, `/initialize`) and `/api/admin` (except unlock) need the admin key or the
+  admin token (`Program.cs` middleware, fixed-time compare). All homebrew writes, including the XML upload, sit under
+  `/api/elements`, so the XML surface is admin-only. 15 HTTP-level access-control tests
+  (`AccessControlEndpointTests`).
+- Everything under `/api/characters/{id}` of a password-locked player needs that player's token (middleware, case- and
+  GUID-format-insensitive, fails closed). Campaign endpoints check DM/campaign tokens in each endpoint; server-side
+  filtering in `CampaignView.Entries` and `FightView.ForPlayers` (unit-tested).
+- Passwords: PBKDF2-SHA256, 210,000 iterations, 16-byte salt. Tokens: HMAC-SHA256 over name, expiry and the current
+  password hash, 180 days; changing a password ends its tokens (admin: changing the master password). A campaign
+  needs a DM password unless the admin creates it; the one live campaign has one.
+- Rate limits: nginx 6 requests/minute per visitor on every unlock route (any letter case), 20 r/s (burst 200) per
+  visitor on the public door; `UnlockLimiter` 5 tries/minute per account in the API.
+- Uploads: portraits/story/campaign images checked by magic bytes (JPEG/PNG/WebP), 3 MB, random 128-bit names, name
+  regex on read; homebrew XML 5 MB; nginx body limit 8 MB. Content download (`GitHubArchive`): no redirects, size and
+  file-count caps, rejects `..`, absolute paths, links and anything outside the target (tested).
+- Exposure: public door answers **401** for `/` and `/api/...` (checked locally and end to end through the Funnel
+  address); only `/manifest.webmanifest` and `/icons/` answer 200 without the password, by design (static branding
+  for "Add to Home Screen", DECISIONS 2026-10-21); Tailscale passes the visitor's address in `X-Forwarded-For`, so per-visitor limits work. LAN door: admin
+  routes 403. OpenAPI/Scalar only in development. Headers: nosniff, `X-Frame-Options`, referrer policy, HSTS.
+  README and `docs/installation.md` say never to forward ports or use Funnel without a site password; the community
+  compose file publishes only the LAN port and `installer.py` generates random SA/admin/master secrets.
+- Dependencies (.NET): `dotnet list package --vulnerable --include-transitive` on the application (all modules
+  transitively) and service defaults: **no vulnerable packages**. `System.Security.Cryptography.Pkcs` resolves to the
+  pinned 10.0.13 (the old advisory is closed); SqlClient 6.1.1.
+
+**Confirmed defects:**
+
+| # | Finding | Severity |
+|---|---|---|
+| S1a | **The web server (nginx) image is behind upstream security releases.** Builds reuse cached `FROM` images (no `--pull`, no refresh since early October). Upstream nginx has published several security releases since the cached one, some in core HTTP request handling (others in TLS, HTTP/2–3 and modules this config doesn't use). nginx is the one component a visitor reaches *before* the site password on the public door. Exact versions and the per-CVE applicability check are kept out of this public file (owner's private notes). **Resolved 2026-12-16**: fresh base images pulled; the 15:07 deploy runs the current nginx and .NET. | High |
+| S1b | The same applies to the .NET runtime image (several servicing releases behind), Node (in the API image, for the Compendium build) and the SQL Server image. The runtime is reached only after the site password (public door) or from the LAN/tailnet. **Resolved 2026-12-16** (SQL Server too: 2022 CU28 since 15:11; restoring the newest backup on the new image was rehearsed first). | Medium |
+| S2 | **npm audit: 25 advisories** (1 critical, 7 high, 17 moderate), not 9 as the handoff says. By what ships in the browser bundle: dompurify 3.4.16 (advisories need SAFE_FOR_TEMPLATES, the XHTML parser or IN_PLACE; the app uses only `FORBID_ATTR`), react-router 7.18.4 (SSR / turbo-stream; the app is a client-side `createBrowserRouter`), zod 4.4.3 (memory use when validating in the user's own browser): **none applies**, all have non-major fixes. The rest is build tooling: vite dev server, shadcn CLI and its MCP SDK / hono / express / dotenvx tree (listed under `dependencies` of `packages/ui-framework`, so `--omit=dev` misreports them as runtime), eslint, cross-spawn (Windows). `@tailwindcss/typography` needs a major. | Low (bundle) / Low (tooling) |
+| S3 | **No HTTP-level tests for campaign privacy.** Spoiler filtering is unit-tested on the view functions, but no test calls the campaign, fight, notes, export, trade or item-effect endpoints as a non-DM and checks hidden entries, DM notes and other players' hit points stay out. **Fixed in #59** (live 2026-12-16): 6 HTTP tests; all passed against the existing code, so the filtering held. | Medium |
+| S4 | Comment in `HomebrewEndpoints.cs` says "XDocument.Parse refuses DTDs". It doesn't: probe on .NET 10 shows internal entities are expanded (capped at 10 million characters), external entities resolve to nothing. No XXE; bounded expansion on an admin-only route. The comment is wrong and the cap is implicit. **Fixed in #59**: uploads refuse any DTD (`HomebrewUploadXml.Parse`), with tests. | Low |
+| S5 | .NET AppHost (Aspire 13.4.6) has a critical and a high advisory. Development launcher only; not in any image. | Low (dev-only) |
+
+**Hypothetical concerns (to test, not reproduced):**
+- `UnlockLimiter` counts per account across all visitors: anyone can make a player's (or the admin's) unlock wait a
+  minute by trying wrong passwords. Inconvenience, not a bypass.
+- Token key = `Players:TokenKey`, else the admin key. Without a separate token key, a leaked admin key lets
+  someone forge any token; the admin key already grants admin, so this adds only player/DM impersonation.
+- Story and portrait images are served outside the lock gate; their names are random 128-bit values, so only someone
+  who already saw the story can fetch them.
+- No Content-Security-Policy header. HTML from content is sanitised (DOMPurify, 3 sinks); a CSP would be defence in depth.
+- The Compendium build (`node`) inherits the API's environment (connection string, admin key, master password). It runs
+  only first-party code: `lore-ingest` reads 5etools' `parser.js`/`render.js` as text and never executes them. Keep it
+  that way, or clear the environment.
+- Character import (`/api/characters/import`, player-reachable): JSON with embedded images, each checked like an
+  upload. Size relies on nginx 8 MB. Needs a malformed/oversized-file test.
+
+**Intentional limits (owner's design):** no accounts; a player without a password, and their characters, are open
+to anyone who reaches the site; anyone may start a campaign; the LAN door has no site password; tokens can't be
+revoked one by one (change the password).
+
+**Plan:** (a) security review of every endpoint against an access matrix (who may read/write), as HTTP integration
+tests for S3: hidden entries, DM notes, fight HP, export, trade, item effect, notes scopes, a locked character via
+every route family; (b) rebuild the web image with fresh base images as its own small deploy soon (S1a, owner's OK), the API image with the next deploy (S1b), `--pull` in the deploy routine and a monthly check; (c) npm bumps
+without majors (dompurify, react-router, zod, vite, typescript-eslint) between missions, then re-audit; (d) explicit
+`XmlReaderSettings` (DTD prohibited) for homebrew uploads and fix the comment; (e) a CSP trial on a disposable
+install. **Starts now:** (a) for existing endpoints, (b) planning, (d), (e). **Waits:** authorisation tests for new
+Phase 1/2 endpoints (free casts, combat operations, duplication) after they merge; dependency bumps between missions
+(lockfiles are shared with open branches).
+
+### Mission 2: data integrity and concurrency
+
+**What exists (verified):** inventory, combat, trades, gifts, item effects, reprocess and Discard take
+`ICharactersRepository.LockAsync` (database `UPDLOCK` row locks in key order, in one transaction). Inventory carries a
+revision (stale PUTs get 409). Discard restores name, sources, story, extras, inventory and magic plus all
+components/registrations from the snapshot; combat is not in it. Trades and DM gifts write into open builder
+snapshots, so Discard neither returns a traded item nor removes a gift.
+
+**Confirmed defects:** D1 and D2 (extras), reproduced on a throwaway restore of live data; both fixed in #66.
+
+**Hypothetical (read from code, to reproduce on a disposable install):**
+
+| # | Concern | Severity if real |
+|---|---|---|
+| D1 | **Battle-view inventory changes during an open builder session.** Using a potion, charges or ammunition writes inventory; only trades and gifts update the snapshot, so a later Discard in the builder would undo those uses. **Confirmed 2026-12-16** on a restored copy (an inventory change during an open builder was undone by Discard); **fixed in #66** (Battle-view saves `?play=true` also go into the snapshot). | Medium |
+| D2 | Extras (add/remove), story, magic (prepared spells), sources and rename are read-modify-write with no lock and no revision (`Version = 1` on magic is a schema version). Two tabs: last writer wins; two quick extra adds could lose one. **Extras confirmed** (10 concurrent adds, 5 kept); **fixed in #66** (row lock). Story/magic/sources/rename are whole-document saves from one editor: not reproduced as a defect. | Low–Medium |
+| D3 | Reprocess during an open builder: Discard restores the pre-reprocess registrations and inventory. | Low (rerun reprocess) |
+| D4 | Known limit still listed: an edit in the first seconds after levelling isn't undone by Discard. Re-check. | Low |
+
+**Historical contradictions to check:** "content updates need `--replace` + reprocess only while nobody plays"
+(a replace during play broke a level-up): confirm whether the nightly `--update` imports and reprocess are safe during
+play; homebrew save on a `--skip-content` install (two different descriptions in the handoffs, see mission 8).
+
+**Plan:** a concurrency test set on a disposable install (parallel requests, two simulated tabs): D1–D4, trade vs Save,
+gift vs Discard, two DMs ending a fight, reprocess during a builder session; controlled failures (API killed mid-import,
+SQL stopped mid-request, disk full on uploads) with a before/after character snapshot. **Waits:** combat concurrency
+on Phase 2 mission 01 (it adds a combat revision and server operations); content-update safety on Phase 2 mission 08
+(validation on update). D1–D4 and the failure tests can start now.
+
+### Mission 3: backup and disaster recovery
+
+**What exists (verified on the server):**
+
+| Layer | What | When | Kept |
+|---|---|---|---|
+| Off-site | Encrypted (gpg AES-256) database (event log left out), portraits, homebrew; ~86 MB; GitHub releases in a private repository | nightly 05:15; last run 2026-12-16 OK, verified before upload | 14 newest + newest of each of 12 months |
+| Weekly | `weekly-starlights.bak` (verified) in the SQL volume; `.bak.gz` + portraits/homebrew tar on the backup drive | Sundays 03:30 (via the nightly job) | newest only |
+| Pre-deploy | `starlights-*-pre-*.bak`, verified | each deploy | until the next Sunday |
+| Rollback images | `starlights-backend/web:rollback-<sha>` | each deploy | 16 tags now; no pruning rule (cleaned by hand) |
+
+**Unique data vs downloadable:** unique: the database (characters, campaigns, players, homebrew elements and the
+imported rule ids characters point at), portraits/story/campaign pictures, homebrew files, `compose/starlights/.env`
+and the htpasswd (passwords, admin key; in the owner's password manager, not in any backup by design), the off-site
+passphrase and token. **Also unique and not in the off-site backup:** five home-page pictures in `config/starlights-art`
+(`home-1..5.webp`, not bundled; the other four files there are identical to the bundled art). Downloadable again: Aurora
+Legacy and its pull requests, 5etools and the Compendium build, images.
+
+**Obsolete:** "the test copy's `refresh` deletes every older `starlights-*.bak`". Fixed in the homelab repository
+(55c5a14, 2026-12-08): the test copy now writes `test-copy-*.bak` and prunes only those (seen today: two test-copy
+backups made, the older removed, pre-deploy backups kept). **Still true, by policy (owner, 2026-10-23):** the Sunday
+weekly job deletes every pre-deploy `starlights-*.bak` older than the new weekly. The 7–8 December pre-deploy backups
+named in older notes are gone for that reason.
+
+**Confirmed gaps:**
+
+| # | Finding | Severity |
+|---|---|---|
+| B1 | **No recent restore rehearsal from off-site into an isolated environment**: none in the off-site job's log, the last known check is the owner's note of 2026-10-14; no measured RTO. `restore-copy` restores into the *live* SQL instance as `starlights_copy` (the instance and SA login are shared with production). **Done 2026-12-16**: `starlights-dr-rehearsal.sh` (homelab), see §7. | High (for v1.0) |
+| B2 | **RPO is 24 h and there is no point-in-time restore**: FULL recovery model, but all 214 recorded backups are `COPY_ONLY` and there are no log backups (the log is 647 MB allocated, 5 MB used). Because no ordinary full backup was ever taken, the log chain never started and the log truncates as under SIMPLE. One full backup without `COPY_ONLY` (a manual `BACKUP`, or a tool) would start the chain, and with no log backups the log would then grow until the disk fills. | Medium (accept or change) |
+| B3 | **Backup failure visibility depends on the server**: alerts go to ntfy on the same host and only on failure. If cron or the server stops, nothing is sent. No dead-man's switch. **Partly done**: Uptime Kuma push monitors for both jobs (a missed run alerts after 25 h); a dead server still needs an outside heartbeat (owner). | Medium |
+| B4 | The `home-1..5.webp` pictures are outside every Starfall backup (probably in Duplicati's set with the rest of `homelab/config`; not verified). **Done**: `art/` is in the off-site backup since 2026-12-16. | Low |
+| B5 | Rollback for migrations: images roll back, the schema doesn't. Every deploy's rollback is "restore the pre-deploy `.bak`", which disappears on Sunday. | Medium (policy question) |
+
+**Plan (rehearsal, not run yet):** 1) on a disposable SQL container on its own Docker network (never the live
+instance), `starlights-offsite-backup.sh restore <tag> <dir>` → restore the database → start an API/web from the
+tag's commit against it → character snapshot and sheet checks against the test copy; 2) time each step (download,
+decrypt, restore, first page) for RTO; RPO from the backup time; 3) the same from the weekly `.bak.gz` on the backup
+drive (local path); 4) a clean-install inputs checklist (`.env` values, htpasswd, passphrase, token, the art folder,
+Tailscale serve/funnel config, cron lines) tested by building from a fresh clone; 5) decide with the owner: keep one
+pre-deploy backup beyond Sunday, log backups or not, a dead-man's check (e.g. Uptime Kuma push monitor or an external
+heartbeat). **Starts now** (rehearsal is read-only for production). Needs the owner's OK to download a backup.
+
+### Mission 4: performance baseline and storage maintenance
+
+**Measured 2026-12-16** (§8). An earlier `docker stats` snapshot was contaminated by another session's work and is not reported. Storage, measured: root filesystem 70% used (137 GB free); SQL backup folder 4.5 GB (6 `.bak` + the
+off-site staging folder); database files 776 MB data + 648 MB log, the same again for the test copy while it exists;
+Docker (whole server) 61.8 GB images, build cache 16.9 GB (12.9 GB reclaimable); 23 `starlights-*` image tags.
+
+**Plan:** at a quiet time, on the test copy (never live): p50/p95 of character list, sheet data, builder choices, item
+catalog, spell index, campaign page, PDF generation (Playwright), cold start after restart; SQL waits and top queries
+(read-only DMVs); web bundle sizes from the build. Storage: rollback-image and build-cache pruning rule (keep last N),
+log file size decision (B2), Express 10 GB headroom trend. **Starts now.**
+
+### Mission 5: technical debt and maintainability
+
+**Confirmed:** CI merge skew: the 15 Dec red `aurora-server` run was a Vitest failure (`items.test.ts`, First Wound
++3) from two PRs that were each green; the next merge fixed it. Lint (38 errors + 1 warning per PROJECT_STATUS) is not
+in CI. Two stale fix branches with worktrees (fbea1764) are neither merged nor closed.
+**Unconfirmed:** the intermittent `ReorderElementRulesEndpointTests` failure; none of the readable failed runs showed
+it, which neither confirms nor clears it.
+**Plan:** confirmed defects only: require branches to be up to date before merging (or re-run CI on the merge result),
+decide on lint in CI, close or merge the two old branches (owner). **Waits:** review of the Phase 2 recognisers
+(mission 06) after it lands.
+
+### Mission 6: installation and devices
+
+**What exists:** `deploy/setup.sh` + `installer.py`, maintenance scripts (backup/verify/restore/update/rollback),
+`deploy/installer-tests/docker_smoke.py`; all verified on disposable Linux installs on 2026-10-20, 142 commits ago.
+**Unverified:** Windows/WSL2 and `setup.ps1` (never run on Windows); PWA install only in emulation (iPhone 13, Pixel 7).
+**Plan:** Linux kit from a fresh clone of the release candidate on a disposable install (`docker_smoke.py --run`,
+then update from v0.11.1, backup/verify/restore/rollback); a device matrix that says physical vs emulated per row
+(desktop Chrome/Firefox/Safari, iPhone Safari + installed PWA, Android Chrome + PWA, tablet); Windows stays
+"unverified" unless really run. **Starts now** for the kit; device runs need the owner's devices.
+
+### Mission 7: final integrated regression *(plan only)*
+
+After Phases 1–2 and Phase 3 missions 1–6 merge: test copy of live, every character before/after (snapshot, sheets,
+battle check, compare-magic/compare-sheet), the access matrix, the concurrency set, a full content `--replace` +
+reprocess, the community kit install/update, then a release candidate tag only with the owner's OK. **Waits** on all.
+
+### Mission 8: documentation and v1.0 preparation
+
+**Obsolete or contradictory statements (confirmed):**
+
+| Where | Statement | Now |
+|---|---|---|
+| FINAL_HANDOFF, PROJECT_STATUS | v0.11.1 live as `24fd60b`; "maintenance mode"; "Parallel work: none" | live 1ed505ee, 142 commits unreleased; Phases 1–3 running |
+| FINAL_HANDOFF | "No CI runs were returned for the verified remote baseline" | CI runs on every PR (100 of 104 finished runs green) |
+| CLAUDE_HANDOFF | "Task (open): warnings and errors" | merged as #33 long ago |
+| CLAUDE_HANDOFF, PROJECT_STATUS | "9 npm advisories" | 25 by npm's count (S2) |
+| CLAUDE_HANDOFF "How to verify", deployment skill | `~/.cache/starlights-test/mk2/e2e-setup.sh`, `pw/mk2-e2e.mjs`, `pw/sheet-pdfs.mjs`, `deploy-cf3eb56/deploy.sh` | deleted (2026-11-23 clean-up); the disposable-install and PDF-check recipes need rewriting before missions 2, 3, 6, 7 |
+| FINAL_HANDOFF vs CLAUDE_HANDOFF | homebrew on a `--skip-content` install "errors" vs "needs `/api/elements/initialize` first" | one limit, two descriptions: test and keep one |
+| HomebrewEndpoints.cs | "XDocument.Parse refuses DTDs" | wrong (S4) |
+| nginx.conf, Program.cs comments | "the Cloudflare address", "Cloudflare Access" | the public door is Tailscale Funnel; check and reword |
+| Mission brief | test copy refresh deletes older `starlights-*.bak` | fixed 2026-12-08 (mission 3) |
+
+**OpenAPI:** structurally accurate by construction: an integration test fails when `docs/api/openapi.json` differs
+from the endpoints. It doesn't describe security: no scheme for `X-Player-Token` / `X-Admin-Key`, no per-operation
+"who may call this" (only `docs/api/README.md` explains the headers). **Waits** for Phase 1/2 endpoints.
+
+**Licensing and attribution (owner decides):** MIT © Bas Driessen kept; README has a licence/credits section; sheet
+fonts are OFL 1.1 with licence files and renamed as the OFL requires. Open: `public/images` (5 upstream pictures,
+one with an artist's name in its file name: `spiritdragon_olivierbernard_full.jpg`), `public/portraits` (20 upstream
+portraits), the 27 Aurora sheet-template PDFs with D&D logos, and the bundled background art: README records "no grant
+on record; the owner chose to publish them". For v1.0: confirm or replace each, and add a third-party notice
+listing them.
+
+**Plan:** reconcile the handoffs into one current status doc; README pass; OpenAPI security description; licensing
+table + NOTICE; `docs/releases/V1_0_RELEASE_NOTES.md` draft *(later)*. **Starts now** for docs and licensing;
+OpenAPI and release notes wait.
+
+## 3. What starts now and what waits
+
+| Can start now (no Phase 1/2 dependency) | Waits on Phase 1/2 |
+|---|---|
+| Security review + HTTP access tests for existing endpoints (S3); XML settings (S4); CSP trial | Authorisation tests for new endpoints (free casts, combat operations, duplication) |
+| Web image refresh (S1a, deploy needs OK); base-image refresh routine (S1b); npm bumps *between* missions (S2) | Combat concurrency (Phase 2 mission 01) |
+| Backup retention decision, DR rehearsal on an isolated SQL container (B1–B5) | Content-update safety (Phase 2 mission 08) |
+| Performance baseline on the test copy; storage pruning rules | Recogniser review (Phase 2 mission 06) |
+| D1–D4 reproduction, failure tests | OpenAPI security description, release notes, final regression |
+| Linux kit on a disposable install; device matrix; docs and licensing | |
+
+## 4. Proposed order (one mission and pull request each)
+
+1. **Verification recipes** (docs only): rewrite the disposable-install and sheet-PDF recipes that no longer exist;
+   every later mission depends on them.
+2. **DR rehearsal** (homelab scripts only, no app change): isolated restore from off-site and from the weekly copy,
+   measured RTO/RPO, clean-install checklist, owner decisions on retention, log backups and a dead-man's switch.
+3. **Security tests + small fixes**: HTTP access matrix tests (S3), XML settings (S4), CSP if the trial is clean.
+4. **Concurrency reproduction** (D1–D4) and controlled failures; fixes as separate missions if confirmed.
+5. **Performance baseline + storage rules.**
+6. **Dependency and base-image refresh** (between Phase 1/2 merges; deploy only with the owner's OK).
+7. **Install and devices** on the release candidate.
+8. **Docs, OpenAPI, licensing, v1.0 notes**, then **final regression** and the release decision.
+
+### Decisions for the owner
+
+- Pre-deploy backups: keep the newest one past Sunday (rollback for migrations), or keep today's rule.
+- RPO: is 24 h acceptable, or add log backups / more frequent off-site runs? And the recovery model: switch to
+  SIMPLE (matches today's behaviour, removes the log-growth trap) or keep FULL with log backups.
+- Web server refresh (S1a): rebuild the web image with fresh base images soon, as its own small deploy.
+- A dead-man's switch for the nightly and off-site jobs (where should a missing run be noticed?).
+- Licensing: keep, replace or remove the upstream pictures, portraits and sheet-template logos for v1.0.
+- Lint in CI and "branch must be up to date" before merge.
+- The two unmerged 2026-10 fix branches: merge or close.
+
+## 5. Missions completed
+
+Owner's go-ahead for Phase 3 ("ship it all") given in this session on 2026-12-16. Every deploy used the guarded routine
+under the shared deploy lock.
+
+| Item | What | Where | State |
+|---|---|---|---|
+| P3-S S1a/S1b | Fresh base images (web server, .NET runtime, Node, SDK) and SQL Server 2022 CU28 | pulled 15:10; picked up by the 15:07/15:11 deploys | **live** |
+| P3-S S3/S4 | Homebrew uploads refuse a DTD; 6 HTTP campaign-privacy tests | #59 (d5b23e31) | **merged, live** 15:14 (snapshot identical, door 401, 0 API errors) |
+| P3-D D1/D2 | Extras under the row lock; Battle-view inventory changes survive the builder's Discard | #66 | in review (CI) |
+| P3-B B1 | `starlights-dr-rehearsal.sh`: newest off-site backup → throwaway SQL + API, timed, removed afterwards; `--keep`, `API_IMAGE=` | homelab c4deae3, eae8a1f, e296700 | **done** |
+| P3-B B3/B4 | Uptime Kuma push monitors "Starfall off-site backup" and "Starfall nightly content job" (25 h); `art/` in the off-site backup | homelab a05284e | **live** (both monitors green; local encrypted test backup verified with `art/`, 9 files) |
+| P3-P | Performance baseline on an isolated restored copy | §8 | **done** |
+| P3-I | Linux kit on a disposable install | §9 | **done** (Linux); devices and Windows open |
+| Docs | Handoff verification recipe, deployment skill (`--no-deps`, deleted kits), stale Cloudflare comments, this report | this pull request | in review |
+
+## 6. Security review results and access matrix
+
+| Route family | Who may read | Who may write | Enforced by | Tested |
+|---|---|---|---|---|
+| `/api/elements` (content) | anyone who reaches the site | admin key or admin token | `Program.cs` middleware | AccessControl (8) |
+| `/api/admin/*` | admin | admin | middleware (`unlock` excepted, rate-limited) | AccessControl |
+| `/api/characters/{id}/…` | anyone; a password-locked player's: that player or admin | same | middleware (`LockedCharacterId`, fails closed) | AccessControl (5) |
+| `/api/campaigns/{id}` | open campaign: anyone, filtered; protected: campaign token; DM view: DM token or admin | entries, fights, notebook, archive, password, DM: DM only | per endpoint (`CampaignAccess`) | **CampaignPrivacy (6), new** |
+| Fight marks, trades, item effects | party members acting for their own character, or the DM | same | per endpoint + `CanEditCharacter` | unit tests |
+| `/api/story-images`, `/api/portraits` | anyone with the 128-bit random name | upload: the character's gate | name regex | — |
+
+New endpoints from Phases 1–2 (#55–#62): one, `POST …/entries/{entryId}/duplicate` (#61). It is DM-only (`IsDmAsync` → 403).
+Free casts and short-rest pools reuse the character's combat write, which is behind the character gate.
+
+Not done (Low, deferred with reasons):
+- **CSP header.** pdf.js's worker and inline styles need a careful policy; try it on a disposable install first.
+- **Separate token key (`Players:TokenKey`) in the homelab `.env`.** This is an owner choice: setting it logs everyone out once.
+- **Per-visitor rather than per-account unlock limiter.**
+- **`GET /api/elements/feats` answers 500.** It's an upstream content-administration route the web app doesn't use. Found while testing, not fixed (P4 consolidation).
+
+## 7. Disaster recovery rehearsal: RTO/RPO measured
+
+`~/homelab/scripts/starlights-dr-rehearsal.sh [tag]` runs these steps:
+1. `restore` the off-site backup (download, decrypt, checksum every file).
+2. Start a new SQL Server 2022 container in network `starfall-dr` with random passwords, then RESTORE and DBCC CHECKDB.
+3. Check the counts against the manifest.
+4. Start the API image on the restored database, with the restored pictures and homebrew.
+5. Read every character through the API.
+6. Remove everything.
+
+Production and the test copy are never touched.
+
+| Run (2026-12-16) | Backup | Engine | Download+decrypt | SQL up | Restore | CHECKDB | API up | Reads | **Total (data RTO)** |
+|---|---|---|---|---|---|---|---|---|---|
+| 14:48 | 05:15 (9 h old) | CU27 image | 7 s | 11 s | 8 s | 3 s | 5 s | 14 s | **48 s** |
+| 15:02 | same | CU27 image | — | — | — | — | — | — | **105 s** (host busy: other sessions building) |
+| 15:12 | same | **CU28 image** | — | — | — | — | — | 2 s | **27 s** |
+
+Each run restored 31 characters, 1 campaign and 620 campaign entries, matching the manifest. CHECKDB was clean and the API listed every character.
+
+**RPO:** up to 24 h. The off-site job runs nightly at 05:15. The weekly and pre-deploy copies are local only. Point-in-time restore isn't possible (B2).
+
+**Clean-install RTO** (a new machine) was not measured. It adds the build: the kit's install took 2 min with a warm Docker cache (§9); a cold build takes longer.
+
+Clean-install inputs:
+- the four `.env` values and the htpasswd (owner's password manager);
+- the off-site passphrase and the GitHub token (password manager);
+- a clone of `CHassapis/Starfall` at the live commit;
+- the Aurora Legacy / 5etools clones (downloaded again);
+- the Tailscale serve/funnel lines (homelab README);
+- the cron lines (nightly 03:30, off-site 05:15);
+- the two Kuma push monitors (`~/.config/starfall-heartbeats`).
+
+Rollback matrix:
+
+| Change | Way back | Verified |
+|---|---|---|
+| Web / API code | `starlights-web/backend:rollback-<sha>` images (tagged at each deploy) + `up -d --no-deps --force-recreate` | used in earlier deploys |
+| Database migration / data | the deploy's verified `…-pre-<what>.bak`, kept until the Sunday weekly job; after that the off-site history (14 daily + 12 monthly) | off-site path: today |
+| Content import | re-import from the clones (`--replace`) + reprocess, or the pre-deploy `.bak` | earlier deploys |
+| SQL Server engine | image tag `mcr.microsoft.com/mssql/server:rollback-cu27`; database files stay 2022-format within CUs (not tried) | not tried |
+
+## 8. Performance baseline
+
+Measured 2026-12-16 15:05 on an isolated restored copy of live: 31 characters, the API image of that time, SQL Server
+in its own container. The host's 1-minute load was ~5 on 12 threads, because other sessions were building. Each request
+was sent sequentially, 30 times after the first; times are the client's wall clock.
+
+| Request | First | p50 | p95 | Size |
+|---|---|---|---|---|
+| Character list | 60 ms | 45 ms | 77 ms | 6 KB |
+| Character details / inventory / magic | 11 ms | 11–12 ms | 12–14 ms | ≤ 4 KB |
+| Statistics | 49 ms | 48 ms | 60 ms | 9 KB |
+| Features | 38 ms | 34 ms | 44 ms | 3 KB |
+| Spellcasting | 876 ms | 51 ms | 63 ms | 5 KB |
+| Builder choices | **13.6 s** (cold database) / 1.9 s (after an API restart) | 68 ms | 87 ms | 13 KB |
+| Item catalog | 683 ms | 3 ms | 12 ms | 1.1 MB |
+| Spell index | 8 ms | 2 ms | 2 ms | 427 KB |
+| Compendium list | 132 ms | 111 ms | 197 ms | 2.3 MB |
+| Campaign page | 138 ms | 67 ms | 85 ms | 1.7 MB |
+
+- All 31 characters, details + statistics, sequentially: 1.4 s.
+- 10 parallel readers × 20 statistics requests: 94 req/s, p50 92 ms, p95 145 ms.
+- API restart to `/alive`: 3.0 s.
+- Memory: API 337 MB, SQL Server 988 MB.
+
+Findings, none of which needs work now:
+- The first builder open after a *database* restart or restore is slow (~14 s) while SQL Server warms its cache. After an API-only restart it takes 1.9 s.
+- The campaign page is 1.7 MB of JSON for one campaign with 620 entries, and it grows with the campaign. Watch it; consider paging when it passes ~5 MB.
+
+Storage (2026-12-16):
+- root filesystem 70% used;
+- SQL backup folder 4.5 GB, pruned weekly;
+- 23 `starlights-*` image tags, of which 16 are rollback tags, with no pruning rule;
+- Docker build cache 16.9 GB (12.9 GB reclaimable, all projects).
+
+Recommended rule: keep the rollback tags of the last 3 deploys, and prune the build cache monthly. Both are owner housekeeping and were not done here.
+
+## 9. Installation and device matrix
+
+| Target | How | Result |
+|---|---|---|
+| Linux, community kit | `deploy/installer-tests/docker_smoke.py --run`: isolated Compose project, random 127.0.0.1 port, `aurora-server` 5f948af3, warm build cache | **PASS** ×3: clean start + health; repeated setup keeps credentials and data; recovery with a stopped API keeps data. 2 min 5 s. Content download and browser flows not covered (`--skip-content`) |
+| Windows / WSL2 / `setup.ps1` | — | **unverified** (never run on Windows) |
+| Phones, PWA | earlier emulation (iPhone 13, Pixel 7) | emulated only; physical devices need the owner |
+| Desktop browsers | — | not run in this pass (planned for the final regression, F-V) |
+
+## 10. Final integrated regression *(later; F-V in the development plan)*
+
+## 11. Documentation, OpenAPI and licensing
+
+Docs fixed in this pass:
+- the handoff's verification recipe now uses the rehearsal script, replacing the deleted `mk2`/`pw` kits;
+- the deployment skill now says `--no-deps` (without it the database container is recreated too) and notes the deleted PDF script;
+- two stale Cloudflare comments.
+
+OpenAPI: drift is enforced by CI. The security description (`X-Player-Token`, `X-Admin-Key`) is left for F-D.
+
+Licensing options for the owner (nothing removed or replaced):
+
+| Asset | In the repository | Options |
+|---|---|---|
+| `public/images` (5 upstream pictures, one with an artist's name in its file name) | from upstream Starlights | keep as now (README states no grant on record) · replace with the group's own or CC0 pictures · remove (pages fall back to the theme colours) |
+| `public/portraits` (20 upstream portrait choices) | from upstream | keep · replace with CC0/own portraits · remove the gallery (players upload their own) |
+| Sheet templates (27 Aurora PDFs, D&D logos in headers) | built in since 2026-10-14 | keep · blank the logo areas (field positions unchanged; the sheet comparison scripts still work) · make the logos optional per install |
+| `public/art` background pictures | owner-approved 2026-10-16 | keep (approved) |
+
+## 12. Pull requests
+
+- #59: Phase 3 security. **Merged and live** (d5b23e31, 2026-12-16 15:14).
+- #66: Phase 3 data integrity (D1, D2). In review.
+- This report and the docs fixes: in review.
+
+## 13. v1.0 recommendation *(later)*
+
+The development plan's release gate applies: v1.0.0 is tagged only after the owner reviews the final report and release notes (Phase 4).

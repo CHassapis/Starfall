@@ -21,7 +21,7 @@ cd ~/homelab/scripts; for i in AuroraLegacy.index pull-requests homebrew 5etools
 # character snapshot (before/after must match)
 python3 ~/homelab/scripts/starlights-snapshot.py http://localhost:8093/api "$MASTER" > before.json
 
-# every sheet as a PDF through the web app
+# every sheet as a PDF through the web app (pw/ was deleted 2026-11-23: put sheet-pdfs.mjs back first)
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v ~/.cache/starlights-test/pw:/w -w /w \
   mcr.microsoft.com/playwright:v1.55.0-noble node sheet-pdfs.mjs "$TOKEN" http://127.0.0.1:8093 /w/out
 
@@ -34,7 +34,7 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -v "$W/src/front
 
 # rollback (before cleanup)
 git -C ~/starlights checkout <old>; docker tag starlights-backend:rollback-<old> starlights-backend; docker tag starlights-web:rollback-<old> starlights-web
-docker compose up -d --force-recreate starlights-api starlights-web   # database: restore the .bak only if needed
+docker compose up -d --no-deps --force-recreate starlights-api starlights-web   # database: restore the .bak only if needed
 ```
 Nightly at 03:30 (`starlights-nightly.sh`: pulls and imports content) and off-site backup at 05:15 run from cron;
 don't overlap a `--replace` import with 03:30.
