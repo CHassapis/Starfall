@@ -102,13 +102,13 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | P4-K | Linked element descriptions (only if small) | outstanding (deferrable) |
 | P4-F | Combined feature presentation (only if small) | outstanding (deferrable) |
 | P4-C | Code consolidation with demonstrated equivalence (+ P3 technical debt) | outstanding |
-| P4-A | Attribution and licensing: third-party notices, bundled art/logos/sheet templates options for the owner (+ P3 licensing, + 4B.8) | outstanding |
-| P4-B1..B3 | Local/Windows development setup, CORS ordering, Aspire simplification (Giacomo Macrini's fork) | outstanding |
-| P4-B4 | Identifier generation without `crypto.randomUUID()` on plain-HTTP LAN origins (AutomaticPotato) | outstanding |
-| P4-B5 | Bestiary stat-block-only printing (AutomaticPotato) | outstanding |
-| P4-B6 | Deployment maintenance reconciliation (AutomaticPotato's custom-Compose backup) | likely done (#25, adapted with credit): verify |
-| P4-B7 | Moon Druid / feature replacement reconciliation | likely done (#38): add missing test cases |
-| P4-B9 | Community update awareness: release check in Server Status (opt-out, cached, no telemetry), fork/provenance awareness, safe fork-sync docs | outstanding |
+| P4-A | Attribution and licensing: third-party notices, bundled art/logos/sheet templates options for the owner (+ P3 licensing, + 4B.8) | partly done: THIRD_PARTY_NOTICES.md (#72); asset decisions with the owner (Phase 3 report) |
+| P4-B1..B3 | Local/Windows development setup, CORS ordering, Aspire simplification (Giacomo Macrini's fork) | done (#70, cherry-picked; CORS tests; Windows runtime not verified) |
+| P4-B4 | Identifier generation without `crypto.randomUUID()` on plain-HTTP LAN origins (AutomaticPotato) | done (#65, adapted, co-authored) |
+| P4-B5 | Bestiary stat-block-only printing (AutomaticPotato) | done (#67, cherry-picked) |
+| P4-B6 | Deployment maintenance reconciliation (AutomaticPotato's custom-Compose backup) | done earlier (#25; the author's commit is in history); verified, no change |
+| P4-B7 | Moon Druid / feature replacement reconciliation | done (#38 engine; #69 the missing removal test, adapted) |
+| P4-B9 | Community update awareness: release check in Server Status (opt-out, cached, no telemetry), fork/provenance awareness, safe fork-sync docs | done (#71) |
 | P4-M12 | Metric units (DaybreakBuilder addendum) | done earlier (#24, Imperial/Metric display) |
 | P4-X | Remaining external-reference findings not covered above (Tome & Table permissions, Priority C repositories only on a specific question) | outstanding (bounded) |
 
