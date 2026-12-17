@@ -1,9 +1,11 @@
+using Microsoft.Extensions.Logging;
 ﻿using FastEndpoints;
 using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain;
 using Starlights.Modules.Characters.Domain.Characters;
 using Starlights.Modules.Characters.Domain.Registrations;
 using Starlights.Modules.Characters.Services.Processing;
+using Starlights.Modules.Characters.Services.Statistics;
 using Starlights.Modules.Elements.Integration;
 using Starlights.Platform.Data;
 
@@ -14,12 +16,16 @@ public class RegisterSelectionRuleEndpoint : Endpoint<RegisterSelectionRuleReque
     private readonly IPersistence _persistence;
     private readonly IElementsModuleQueries _elements;
     private readonly IRegistrationManager _registrationManager;
+    private readonly ISpellIndex _spells;
+    private readonly StatisticsCalculator _statistics;
 
-    public RegisterSelectionRuleEndpoint(IPersistence persistence, IElementsModuleQueries elements, IRegistrationManager registrationManager)
+    public RegisterSelectionRuleEndpoint(IPersistence persistence, IElementsModuleQueries elements, IRegistrationManager registrationManager, ISpellIndex spells, StatisticsCalculator statistics)
     {
         _persistence = persistence;
         _elements = elements;
         _registrationManager = registrationManager;
+        _spells = spells;
+        _statistics = statistics;
     }
 
     public override void Configure()
@@ -68,6 +74,30 @@ public class RegisterSelectionRuleEndpoint : Endpoint<RegisterSelectionRuleReque
             AddError($"The element '{req.ElementId}' does not exist.");
             await Send.NotFoundAsync(cancellation: ct);
             return;
+        }
+
+        // the pick must be one the choice offers (its type, its supports, the character's books, no duplicate), and
+        // one the character meets the requirements of (SelectionOptions, as the options list works them out):
+        // the server decides, so a direct request or a page left open on an older build cannot slip one in
+        var characterRegistrations = await registrations.GetRegistrationsAsync(character.Id);
+        var offered = (await new SelectionOptions(_elements, _spells, _statistics).ForAsync(character, characterRegistrations, selectionRule, ct))
+            .FirstOrDefault(o => o.Element.Id == element.Id);
+        if (offered is null)
+        {
+            AddError(r => r.ElementId, $"{element.Name} is not one of the options of {selectionRule.Name}.");
+            await Send.ErrorsAsync(cancellation: ct);
+            return;
+        }
+        if (!offered.Eligible && !req.AllowIneligible)
+        {
+            var needs = string.IsNullOrWhiteSpace(element.Prerequisite) ? "a requirement this character does not meet yet" : element.Prerequisite;
+            AddError(r => r.ElementId, $"{element.Name} needs {needs}.");
+            await Send.ErrorsAsync(cancellation: ct);
+            return;
+        }
+        if (!offered.Eligible)
+        {
+            Logger.LogInformation("registering {Element} for {Choice} without its requirements met (allowIneligible)", element.Name, selectionRule.Name);
         }
 
         // picking another option replaces the current pick, and everything that pick brought with it

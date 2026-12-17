@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpellOptionDataModel } from "@starlights/api-client";
-import { castingKind, facetValues, filterOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet } from "./option-filters";
+import { castingKind, facetValues, filterOptions, pickerOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount } from "./option-filters";
 
 const fireball: SpellOptionDataModel = { level: 3, school: "Evocation", castingTime: "1 action", range: "150 feet", duration: "Instantaneous", components: "V, S, M", lists: ["Wizard", "Sorcerer", "Damaging Spell", "Spell Saving Throw", "UA Wizard"] };
 const shield: SpellOptionDataModel = { level: 1, school: "Abjuration", castingTime: "1 reaction", range: "Self", duration: "1 round" };
@@ -43,6 +43,34 @@ describe("filtering a list", () => {
   it("searches names and hints, and can leave out what can't be taken yet", () => {
     expect(filterOptions(options, "abjur", {}).map((o) => o.name)).toEqual(["Shield"]);
     expect(filterOptions(options, "", {}, true).map((o) => o.name)).not.toContain("Light");
+  });
+
+  // character legality: a picker lists what can be taken now; "Show all options" adds the rest, still disabled
+  describe("a choice's picker", () => {
+    const invocations = [
+      { id: "agonizing", name: "Agonizing Blast" },
+      { id: "thirsting", name: "Thirsting Blade", disabled: true, needs: "Pact of the Blade, level 5" },
+      { id: "lifedrinker", name: "Lifedrinker", disabled: true, needs: "level 12" },
+      { id: "mask", name: "Mask of Many Faces" },
+    ];
+
+    it("shows only the options the character can take by default", () => {
+      expect(pickerOptions(invocations, "", {}, false).map((o) => o.id)).toEqual(["agonizing", "mask"]);
+      expect(unavailableCount(invocations)).toBe(2);
+    });
+
+    it("shows every option when asked, the unavailable ones still disabled", () => {
+      const all = pickerOptions(invocations, "", {}, true);
+      expect(all.map((o) => o.id)).toEqual(["agonizing", "thirsting", "lifedrinker", "mask"]);
+      expect(all.filter((o) => o.disabled).map((o) => o.id)).toEqual(["thirsting", "lifedrinker"]);
+    });
+
+    it("keeps an older pick that is no longer available in view, first, and does not count it", () => {
+      expect(pickerOptions(invocations, "", {}, false, "lifedrinker").map((o) => o.id)).toEqual(["lifedrinker", "agonizing", "mask"]);
+      expect(unavailableCount(invocations, "lifedrinker")).toBe(1);
+      // the search still applies to it
+      expect(pickerOptions(invocations, "mask", {}, false, "lifedrinker").map((o) => o.id)).toEqual(["mask"]);
+    });
   });
 
   it("offers chips only for groups that tell the options apart, in their own order", () => {

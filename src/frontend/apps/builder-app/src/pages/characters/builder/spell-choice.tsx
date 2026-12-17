@@ -4,6 +4,7 @@ import { SpellBrowser, SpellCard } from "@/components/spells/spell-browser";
 import { Button } from "@/components/ui/button";
 import { useBuilderChoices, useChoiceOptions, useClearChoice, usePickChoice, type BuilderChoice } from "@/lib/api/builder";
 import { editionOf, useCharacterSources, useSources } from "@/lib/api/sources";
+import { serverMessage } from "@/lib/api/character-portability";
 import { useSpellPrintings } from "@/lib/api/spell-printings";
 import { groupSpellOptions, spellPrintingKey, spellComparisonIds } from "@/lib/rules/spell-options";
 
@@ -24,10 +25,15 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
   const comparisonIds = spellComparisonIds([...(options.data?.options ?? []), ...otherSelections]);
   const printingFacts = useSpellPrintings(comparisonIds, open);
   const identity = { sources: sources.data?.sources ?? [], facts: printingFacts.data ?? new Map() };
-  const groups = groupSpellOptions(options.data?.options ?? [], edition, choice.selected?.elementId, identity);
+  const allGroups = groupSpellOptions(options.data?.options ?? [], edition, choice.selected?.elementId, identity);
+  // only what the character can learn now, unless "Show all spells" (they stay disabled, the server refuses them too)
+  const [showAll, setShowAll] = useState(false);
+  const available = (g: (typeof allGroups)[number]) => g.printings.some((v) => v.eligible !== false || v.elementId === choice.selected?.elementId);
+  const unavailable = allGroups.filter((g) => !available(g)).length;
+  const groups = showAll ? allGroups : allGroups.filter(available);
   // Block equivalent printings only within this feature; other classes and distinct versions keep their choices.
   const learned = new Set(otherSelections.map((selected) => spellPrintingKey(selected, identity)));
-  const fail = (e: Error) => toast.error("Could not update spells", { description: e.message });
+  const fail = (e: Error) => toast.error("Could not update spells", { description: serverMessage(e) });
   return (
     <section className="surface spell-browser p-3 sm:p-4" data-open-choice={(!choice.optional && !choice.selected) || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -42,6 +48,7 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
           {open ? "Close list" : choice.selected ? "Replace spell" : "Choose spell"}
         </Button>
       </div>
+      {choice.selected?.warning && <p className="mt-2 text-sm text-destructive">{choice.selected.warning}</p>}
       {choice.selected ? (
         <div className="mt-3">
           <SpellCard
@@ -87,6 +94,12 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
           ) : (
             <>
               {printingFacts.error && <p role="status">Could not compare printings. Entries remain separate; no saved spells were changed.</p>}
+              {unavailable > 0 && (
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                  <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="size-4 accent-primary" />
+                  Show all spells ({unavailable} not available yet)
+                </label>
+              )}
               <SpellBrowser
                 label="available spells"
                 entries={groups.map(({ key, option, printings: versions }) => {

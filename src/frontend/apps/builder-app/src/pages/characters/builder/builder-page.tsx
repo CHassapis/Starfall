@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowLeftIcon, CheckIcon, ChurchIcon, CircleAlertIcon, CircleCheckIcon, FileTextIcon, ImageIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScaleIcon, ScrollTextIcon, SparklesIcon, SwordsIcon, Trash2Icon, UserIcon, UsersIcon, XIcon } from "lucide-react";
+import { AlertTriangleIcon, ArrowDownIcon, ArrowLeftIcon, CheckIcon, ChurchIcon, CircleAlertIcon, CircleCheckIcon, FileTextIcon, ImageIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScaleIcon, ScrollTextIcon, SparklesIcon, SwordsIcon, Trash2Icon, UserIcon, UsersIcon, XIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { SaveBar } from "./save-bar";
@@ -49,6 +49,7 @@ import { isOpen, openByTab, stepChoices, type BuilderTab } from "@/lib/rules/wiz
 import { cn } from "@/lib/utils";
 
 import { useUnits } from "@/components/units-provider";
+import { serverMessage } from "@/lib/api/character-portability";
 const SECTION_ORDER = ["Class", "Species", "Background", "Alignment", "Deity"];
 const SECTION_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   Class: SwordsIcon,
@@ -399,10 +400,14 @@ function ClassLevels({
   const add = useAddMulticlass(characterId);
   const remove = useRemoveMulticlass(characterId);
   const [adding, setAdding] = useState(false);
+  const [showAllClasses, setShowAllClasses] = useState(false);
   const total = classes.reduce((n, c) => n + c.level, 0);
   const sorted = [...classes].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const takenOf = (name: string) => multiclass.data?.taken.find((t) => t.name === `${name} (multiclass)`);
-  const options = [...(multiclass.data?.options ?? [])].sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.name.localeCompare(b.name));
+  const allOptions = [...(multiclass.data?.options ?? [])].sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.name.localeCompare(b.name));
+  // the classes the character qualifies for, unless "Show all classes" (the rest stay disabled with what they need)
+  const notMet = allOptions.filter((o) => !o.eligible).length;
+  const options = showAllClasses ? allOptions : allOptions.filter((o) => o.eligible);
   return (
     <div className="flex flex-wrap items-center gap-2">
       {sorted.map((c) => {
@@ -448,6 +453,15 @@ function ClassLevels({
               The new class starts at level 1 and raises the character's level by one. You get its hit die and features, but only some of its starting proficiencies. You need the ability scores it asks for.
             </DialogDescription>
           </DialogHeader>
+          {notMet > 0 && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input type="checkbox" checked={showAllClasses} onChange={(e) => setShowAllClasses(e.target.checked)} className="size-4 accent-primary" />
+              Show all classes ({notMet} not available yet)
+            </label>
+          )}
+          {!multiclass.isLoading && options.length === 0 && (
+            <p className="text-sm text-muted-foreground">No class is available yet: each one asks for ability scores this character does not have.</p>
+          )}
           {multiclass.isLoading ? (
             <Spinner className="mx-auto my-4 size-5" />
           ) : (
@@ -463,7 +477,7 @@ function ClassLevels({
                           setAdding(false);
                           toast.success(`${o.name} added at level 1`);
                         },
-                        onError: (e) => toast.error("Could not add the class", { description: e.message }),
+                        onError: (e) => toast.error("Could not add the class", { description: serverMessage(e) }),
                       })
                     }
                     className={cn("flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left", o.eligible ? "hover:bg-muted" : "cursor-not-allowed opacity-50")}
@@ -641,6 +655,7 @@ function ChoiceRow({
             )}
           </div>
           {meta.length > 0 && <div className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</div>}
+          {choice.selected?.warning && <div className="text-xs text-destructive">{choice.selected.warning}</div>}
         </div>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -662,7 +677,7 @@ function ChoiceRow({
             onPicked(elementId);
             pickChoice.mutate(
               { choice, elementId },
-              { onError: (e) => toast.error(`Could not pick for ${choice.name}`, { description: e.message }) },
+              { onError: (e) => toast.error(`Could not pick for ${choice.name}`, { description: serverMessage(e) }) },
             );
           }}
           onClear={() =>
@@ -673,9 +688,16 @@ function ChoiceRow({
           <Spinner className="mx-2 size-4 shrink-0" />
         ) : (
           choice.selected && (
-            <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={`About ${choice.selected.name}`} onClick={() => onInspect(choice.selected!.elementId)}>
-              <InfoIcon />
-            </Button>
+            <>
+              {choice.selected.warning && hideLabel && (
+                <span role="img" aria-label={choice.selected.warning} title={choice.selected.warning} className="shrink-0 text-destructive">
+                  <AlertTriangleIcon className="size-4" />
+                </span>
+              )}
+              <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={`About ${choice.selected.name}`} onClick={() => onInspect(choice.selected!.elementId)}>
+                <InfoIcon />
+              </Button>
+            </>
           )
         )}
       </div>

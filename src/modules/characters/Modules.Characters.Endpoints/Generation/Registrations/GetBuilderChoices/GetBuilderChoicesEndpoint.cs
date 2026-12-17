@@ -3,13 +3,19 @@ using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain;
 using Starlights.Modules.Characters.Domain.Characters;
 using Starlights.Modules.Characters.Domain.Registrations;
+using Starlights.Modules.Characters.Services.Processing;
+using Starlights.Modules.Characters.Services.Statistics;
 using Starlights.Modules.Elements.Integration;
 using Starlights.Modules.Elements.Integration.Models;
 using Starlights.Platform.Data;
 
 namespace Starlights.Modules.Characters.Endpoints.Generation.Registrations.GetBuilderChoices;
 
-public sealed record BuilderChoiceSelection(Guid ElementId, string Name, string? Source);
+/// <summary>
+/// A choice's current pick. <c>Warning</c>: the pick's own requirements are not met (now, with this character as it is):
+/// an older pick after a change, a character built elsewhere, a DM's exception. Shown, never removed.
+/// </summary>
+public sealed record BuilderChoiceSelection(Guid ElementId, string Name, string? Source, string? Warning = null);
 
 /// <summary>
 /// One choice slot of a character, in build order. A "choose 2" rule gives two slots (Slot 1 and 2 of 2).
@@ -55,11 +61,13 @@ public sealed class GetBuilderChoicesEndpoint : EndpointWithoutRequest<GetBuilde
 
     private readonly IPersistence _persistence;
     private readonly IElementsModuleQueries _elements;
+    private readonly StatisticsCalculator _statistics;
 
-    public GetBuilderChoicesEndpoint(IPersistence persistence, IElementsModuleQueries elements)
+    public GetBuilderChoicesEndpoint(IPersistence persistence, IElementsModuleQueries elements, StatisticsCalculator statistics)
     {
         _persistence = persistence;
         _elements = elements;
+        _statistics = statistics;
     }
 
     public override void Configure()
@@ -92,6 +100,21 @@ public sealed class GetBuilderChoicesEndpoint : EndpointWithoutRequest<GetBuilde
 
         var choices = new List<BuilderChoice>();
         var visited = new HashSet<RegistrationId>();
+
+        // a pick whose own requirements fail now is marked, the way the options list marks one it would not offer
+        // (an option never counts against itself)
+        var owned = registrations.Select(r => r.AssociatedElementId.Value).ToHashSet();
+        StatisticValuesGroupCollection? statistics = null;
+        var values = CharacterRequirementValues.For(character, () => registrations, () => statistics ??= _statistics.Calculate(character, [.. registrations]).Statistics);
+        string? WarningFor(ElementDataModel? picked)
+        {
+            if (picked is null || string.IsNullOrWhiteSpace(picked.PrerequisiteRequirements)
+                || RequirementsExpression.Evaluate(picked.PrerequisiteRequirements, id => id != picked.Id && owned.Contains(id), values))
+            {
+                return null;
+            }
+            return $"Not legal now: it needs {(string.IsNullOrWhiteSpace(picked.Prerequisite) ? "a requirement this character does not meet" : picked.Prerequisite)}.";
+        }
 
         void Walk(Registration registration, int depth, string? section)
         {
@@ -144,7 +167,8 @@ public sealed class GetBuilderChoicesEndpoint : EndpointWithoutRequest<GetBuilde
                         Selected = selected is null ? null : new BuilderChoiceSelection(
                             selected.AssociatedElementId.Value,
                             selected.AssociatedElementName,
-                            SourceOf(elements.GetValueOrDefault(selected.AssociatedElementId.Value)))
+                            SourceOf(elements.GetValueOrDefault(selected.AssociatedElementId.Value)),
+                            WarningFor(elements.GetValueOrDefault(selected.AssociatedElementId.Value)))
                     });
 
                     if (selected is not null)

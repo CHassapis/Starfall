@@ -27,6 +27,28 @@ export function filterOptions<T extends FilterableOption>(options: readonly T[],
 }
 
 /**
+ * What a choice's picker lists: by default only what the character can take now (the rest is disabled and the server
+ * refuses it); with "Show all options" every option, the unavailable ones still disabled. The current pick stays
+ * listed even when it is no longer available, so an older pick that the builder marks can be seen and replaced.
+ */
+export function pickerOptions<T extends FilterableOption & { id: string }>(
+  options: readonly T[],
+  query: string,
+  selection: FacetSelection,
+  showAll: boolean,
+  value?: string | null,
+): T[] {
+  const list = filterOptions(options, query, selection, !showAll);
+  const picked = options.find((o) => o.id === value);
+  return picked && !list.includes(picked) && filterOptions([picked], query, selection).length ? [picked, ...list] : list;
+}
+
+/** How many options "Show all options" would add: the unavailable ones, not counting the current pick. */
+export function unavailableCount(options: readonly (FilterableOption & { id: string })[], value?: string | null): number {
+  return options.filter((o) => o.disabled && o.id !== value).length;
+}
+
+/**
  * The chips a filter group gets: the values its options have, in the group's order (others after it, A to Z). A
  * group is only worth showing when it tells the options apart, so one with fewer than two values gets none, except
  * a tag some options have and others don't (Ritual).

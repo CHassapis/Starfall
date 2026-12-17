@@ -4967,6 +4967,12 @@
               "null",
               "string"
             ]
+          },
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11867,6 +11873,9 @@
           "elementId": {
             "type": "string",
             "format": "uuid"
+          },
+          "allowIneligible": {
+            "type": "boolean"
           }
         }
       },

@@ -28,7 +28,8 @@ export interface BuilderChoice {
   slots: number;
   /** may stay empty (a deity, Aurora's optional choices) */
   optional: boolean;
-  selected: { elementId: string; name: string; source: string | null } | null;
+  /** the pick; `warning`: its requirements are not met now (an older pick, a character built elsewhere): shown, never removed */
+  selected: { elementId: string; name: string; source: string | null; warning?: string | null } | null;
 }
 
 export interface PlayerSummary {
