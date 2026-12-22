@@ -90,4 +90,25 @@ public class PartyCombatTests
         r.TemporaryHitPoints.Should().Be(3);
         PartyCombat.Result(A, "Hero", new CharacterCombat(), null, repeated: true).HitPoints.Should().BeNull();
     }
+
+    [TestMethod]
+    public void Undo_PutsTheStateBack_OnlyAtTheRevisionTheEffectLeft()
+    {
+        var start = new CharacterCombat { MaxHitPoints = 20, Damage = 2, Concentration = "Bless", Effects = ["Bless"], Revision = 4 };
+        var (after, _) = PartyCombat.Apply(start, [new(A, PartyCombat.Damage, 30)], "r1");
+        var result = PartyCombat.Result(A, "Hero", after, null, repeated: false, start);
+        result.Revision.Should().Be(5);
+
+        var undone = PartyCombat.Undo(after, result.Revision!.Value, result.Before!, "u1");
+        undone!.Damage.Should().Be(2);
+        undone.Concentration.Should().Be("Bless");
+        undone.Effects.Should().Equal("Bless");
+        undone.Conditions.Should().NotContain("Unconscious");
+        undone.Revision.Should().Be(6);
+        undone.MaxHitPoints.Should().Be(20, "the figures are not part of it");
+
+        var playerChanged = after with { Revision = 6 };
+        PartyCombat.Undo(playerChanged, result.Revision.Value, result.Before!, "u2").Should().BeNull("something changed the character since");
+    }
 }
+

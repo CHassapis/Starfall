@@ -126,6 +126,9 @@ export interface PartyEffectResult {
   temporaryHitPoints: number;
   damage: DamageOutcome | null;
   repeated: boolean;
+  /** the state before and the revision the change left: for an undo from the history */
+  before?: unknown;
+  revision?: number | null;
 }
 
 /**
@@ -170,4 +173,20 @@ export function partyEffectMessages(results: PartyEffectResult[]): string[] {
     if (d.concentrationDc) lines.push(`${r.name} is concentrating: Constitution save DC ${d.concentrationDc}.`);
   }
   return lines;
+}
+
+/**
+ * The DM takes back a party effect from the fight's history: the server puts the character's state back while nothing
+ * changed it since (409 otherwise: the error says so).
+ */
+export function usePartyUndo(campaignId: string, entryId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (u: { characterId: string; revision: number; before: unknown }) =>
+      apiClient.post<object, PartyEffectResult>(`/api/campaigns/${campaignId}/party-effect/undo`, { requestId: requestId(), ...u }),
+    onSuccess: (_r, u) => {
+      qc.invalidateQueries({ queryKey: fightKey(campaignId, entryId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: ["builder", u.characterId, "combat"] }).catch(() => {});
+    },
+  });
 }

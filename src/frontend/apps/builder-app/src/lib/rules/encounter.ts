@@ -60,7 +60,84 @@ export interface Fight {
   combatants: Combatant[];
   /** how long conditions last (see FightTimer); missing in fights saved before durations */
   timers?: FightTimer[];
+  /** what the DM did lately, oldest first (see FightHistoryEntry); the DM's only */
+  history?: FightHistoryEntry[];
 }
+
+/** What a monster or NPC looked like before and after a change the DM can undo (only the fields it changed). */
+export interface CreatureChange {
+  target: string;
+  before: Partial<Pick<Combatant, "hp" | "conditions">>;
+  after: Partial<Pick<Combatant, "hp" | "conditions">>;
+}
+
+/** A party member's state before a party effect, and the revision the effect left (the server's PartySnapshot). */
+export interface PartyChange {
+  characterId: string;
+  revision: number;
+  before: unknown;
+}
+
+/**
+ * One thing the DM did in the fight, in words, and how to take it back: creatures' fields put back while they still
+ * look as the change left them, party members' states put back by the server while nothing else changed them.
+ */
+export interface FightHistoryEntry {
+  id: string;
+  /** ISO time */
+  at: string;
+  text: string;
+  creatures?: CreatureChange[];
+  party?: PartyChange[];
+  undone?: boolean;
+}
+
+/** How many entries the fight keeps (the newest). */
+export const HISTORY_KEPT = 30;
+
+/** The fight with one more history entry, the oldest dropped past HISTORY_KEPT. */
+export function withHistory(fight: Fight, entry: FightHistoryEntry): Fight {
+  return { ...fight, history: [...(fight.history ?? []), entry].slice(-HISTORY_KEPT) };
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Creatures that changed since the entry (an undo would take back more than it): empty when it can be undone. */
+export function changedSince(fight: Fight, entry: FightHistoryEntry): string[] {
+  return (entry.creatures ?? []).flatMap((ch) => {
+    const c = fight.combatants.find((x) => x.id === ch.target);
+    if (!c) return [ch.target];
+    return Object.entries(ch.after).every(([k, v]) => sameJson(c[k as keyof Combatant], v)) ? [] : [c.name];
+  });
+}
+
+/** The fight with the entry's creature changes taken back and the entry marked undone (check changedSince first). */
+export function undoCreatures(fight: Fight, entryId: string): Fight {
+  const entry = (fight.history ?? []).find((e) => e.id === entryId);
+  if (!entry || entry.undone || changedSince(fight, entry).length) return fight;
+  return {
+    ...fight,
+    combatants: fight.combatants.map((c) => {
+      const ch = (entry.creatures ?? []).find((x) => x.target === c.id);
+      return ch ? { ...c, ...ch.before } : c;
+    }),
+    history: (fight.history ?? []).map((e) => (e.id === entryId ? { ...e, undone: true } : e)),
+  };
+}
+
+/** The fight with changed creatures, and the history entry that can take the change back. */
+export function changeCreatures(fight: Fight, patches: { target: string; patch: Partial<Pick<Combatant, "hp" | "conditions">> }[], entry: { id: string; at: string; text: string }): Fight {
+  const creatures: CreatureChange[] = [];
+  const combatants = fight.combatants.map((c) => {
+    const p = patches.find((x) => x.target === c.id);
+    if (!p) return c;
+    const before = Object.fromEntries(Object.keys(p.patch).map((k) => [k, c[k as keyof Combatant]])) as CreatureChange["before"];
+    creatures.push({ target: c.id, before, after: p.patch });
+    return { ...c, ...p.patch };
+  });
+  return withHistory({ ...fight, combatants }, { ...entry, creatures });
+}
+
 
 /**
  * How long a condition on a creature lasts: until the start or end of a creature's turn, after `turns` of them (1: its

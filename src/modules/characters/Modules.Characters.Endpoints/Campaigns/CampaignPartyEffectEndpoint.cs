@@ -1,4 +1,5 @@
 using FastEndpoints;
+using Microsoft.AspNetCore.Http;
 using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain.Characters;
 using Starlights.Modules.Characters.Endpoints.Characters.Magic;
@@ -91,13 +92,91 @@ public sealed class PartyEffectEndpoint : Endpoint<PartyEffectRequest, PartyEffe
                 results.Add(PartyCombat.Result(character.Id.Value, character.Name, character.Combat, null, repeated: true));
                 continue;
             }
-            var (state, damage) = PartyCombat.Apply(character.Combat, targets, req.RequestId!);
+            var before = character.Combat;
+            var (state, damage) = PartyCombat.Apply(before, targets, req.RequestId!);
             character.UpdateCombat(state);
-            results.Add(PartyCombat.Result(character.Id.Value, character.Name, state, damage, repeated: false));
+            results.Add(PartyCombat.Result(character.Id.Value, character.Name, state, damage, repeated: false, before));
         }
         await _persistence.SaveChangesAsync();
         await locked.CommitAsync();
         await Send.OkAsync(new PartyEffectResponse(results), ct);
+    }
+}
+
+/// <summary>The DM's undo of one party effect (see <see cref="PartyCombat.Undo"/>): Revision is the one the effect left.</summary>
+public sealed record PartyUndoRequest(string? RequestId, Guid CharacterId, int Revision, PartySnapshot? Before);
+
+/// <summary>
+/// The DM takes back a party effect from the encounter's history: the character's state as it was before, only while
+/// nothing changed it since (409 and the current figures otherwise). Held and checked like the effect itself.
+/// </summary>
+public sealed class PartyUndoEndpoint : Endpoint<PartyUndoRequest, PartyEffectResult>
+{
+    private readonly IPersistence _persistence;
+    private readonly PlayerAccess _access;
+
+    public PartyUndoEndpoint(IPersistence persistence, PlayerAccess access)
+    {
+        _persistence = persistence;
+        _access = access;
+    }
+
+    public override void Configure()
+    {
+        Post("{campaignId:guid}/party-effect/undo");
+        Group<CampaignsGroup>();
+        AllowAnonymous();
+    }
+
+    public override async Task HandleAsync(PartyUndoRequest req, CancellationToken ct)
+    {
+        if (!await CampaignAccess.IsDmAsync(HttpContext, _access, Route<Guid>("campaignId")))
+        {
+            await Send.ForbiddenAsync(ct);
+            return;
+        }
+        var campaign = await _persistence.GetRepository<ICampaignsRepository>().GetCampaignAsync(Route<Guid>("campaignId"));
+        if (campaign is null)
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
+        if (req.RequestId is null || !PartyItemEffect.ValidRequestId(req.RequestId) || req.Before is null || !campaign.Party.Contains(req.CharacterId))
+        {
+            AddError("An undo needs a request id, a party member and what it was before.");
+            await Send.ErrorsAsync(cancellation: ct);
+            return;
+        }
+        var characters = _persistence.GetRepository<ICharactersRepository>();
+        await using var locked = await characters.LockAsync(req.CharacterId);
+        var character = await characters.GetCharacterAsync(new CharacterId(req.CharacterId));
+        if (character is null)
+        {
+            await Send.NotFoundAsync(ct);
+            return;
+        }
+        if (character.Combat.HasApplied(req.RequestId))
+        {
+            await Send.OkAsync(PartyCombat.Result(character.Id.Value, character.Name, character.Combat, null, repeated: true), ct);
+            return;
+        }
+        var undone = PartyCombat.Undo(character.Combat, req.Revision, req.Before, req.RequestId);
+        if (undone is null)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+            await HttpContext.Response.WriteAsJsonAsync(PartyCombat.Result(character.Id.Value, character.Name, character.Combat, null, repeated: false), ct);
+            return;
+        }
+        if (undone.Validate() is { } problem)
+        {
+            AddError(problem);
+            await Send.ErrorsAsync(cancellation: ct);
+            return;
+        }
+        character.UpdateCombat(undone);
+        await _persistence.SaveChangesAsync();
+        await locked.CommitAsync();
+        await Send.OkAsync(PartyCombat.Result(character.Id.Value, character.Name, undone, null, repeated: false), ct);
     }
 }
 

@@ -4347,6 +4347,36 @@
         }
       }
     },
+    "/api/campaigns/{campaignId}/party-effect/undo": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "operationId": "StarlightsModulesCharactersEndpointsCampaignsPartyUndoEndpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartyUndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyEffectResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/campaigns/{campaignId}/party-defenses": {
       "get": {
         "tags": [
@@ -11485,6 +11515,25 @@
           },
           "repeated": {
             "type": "boolean"
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartySnapshot"
+              }
+            ]
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -11582,6 +11631,119 @@
           },
           "missing": {
             "type": "boolean"
+          }
+        }
+      },
+      "PartySnapshot": {
+        "required": [
+          "damage",
+          "temporaryHitPoints",
+          "deathSaveSuccesses",
+          "deathSaveFailures",
+          "conditions",
+          "concentration",
+          "effects",
+          "pendingSaves"
+        ],
+        "type": "object",
+        "properties": {
+          "damage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "temporaryHitPoints": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "deathSaveSuccesses": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "deathSaveFailures": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "concentration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pendingSaves": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PendingSave"
+            }
+          }
+        }
+      },
+      "PartyUndoRequest": {
+        "required": [
+          "requestId",
+          "characterId",
+          "revision",
+          "before"
+        ],
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "characterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartySnapshot"
+              }
+            ]
           }
         }
       },

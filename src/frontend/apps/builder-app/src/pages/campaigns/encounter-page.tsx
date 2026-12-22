@@ -16,12 +16,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { CampaignLockedError, useCampaign, useCampaignActions } from "@/lib/api/campaigns";
-import { partyEffectMessages, useChangeFight, useFight, usePartyDefenses, usePartyEffect, type PartyEffectResult, type PartyEffectTarget } from "@/lib/api/encounters";
+import { partyEffectMessages, useChangeFight, useFight, usePartyDefenses, usePartyEffect, usePartyUndo, type PartyEffectResult, type PartyEffectTarget } from "@/lib/api/encounters";
 import { applyDefense, DAMAGE_TYPES, DEFENSE_MODES, defenseFor, type Defenses, type DefenseMode } from "@/lib/rules/defenses";
 import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
-import { concentrationCheck, expiredOnNextTurn, health, inOrder, isConcentrating, lapsedTimers, MARKS, nextTurn, timerLabel, withoutTimers, type Combatant, type Fight, type FightTimer } from "@/lib/rules/encounter";
+import { changeCreatures, changedSince, concentrationCheck, expiredOnNextTurn, undoCreatures, withHistory, type FightHistoryEntry, health, inOrder, isConcentrating, lapsedTimers, MARKS, nextTurn, timerLabel, withoutTimers, type Combatant, type Fight, type FightTimer } from "@/lib/rules/encounter";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
 import { areaDamage } from "@/lib/rules/monster-actions";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,7 @@ export function EncounterPage() {
   const fightQuery = useFight(id, entryId);
   const change = useChangeFight(id, entryId);
   const partyEffect = usePartyEffect(id, entryId);
+  const partyUndo = usePartyUndo(id, entryId);
   const { duplicateEncounter } = useCampaignActions(id);
   const navigate = useNavigate();
   const lore = useLoreMeta();
@@ -121,9 +122,30 @@ export function EncounterPage() {
   // party-effect), which their simulator shows; the fight shows them again on its next read
   const onParty = (targets: PartyEffectTarget[]) =>
     partyEffect.mutate(targets, {
-      onSuccess: ({ results }) => announce(results),
+      onSuccess: ({ results }) => {
+        announce(results);
+        // the history keeps what it was before, for an undo while nothing else changed them
+        const done = results.filter((r) => !r.repeated && r.before && r.revision != null);
+        if (done.length)
+          apply((x) => withHistory(x, { ...stamp(), text: describeParty(targets, results), party: done.map((r) => ({ characterId: r.characterId, revision: r.revision!, before: r.before })) }));
+      },
       onError: (e) => toast.error(e.message),
     });
+  // a change to monsters or NPCs, kept in the history with what it was before
+  const changeMonsters = (patches: { target: string; patch: Partial<Pick<Combatant, "hp" | "conditions">> }[], text: string, extra?: (x: Fight) => Fight) =>
+    apply((x) => changeCreatures(extra ? extra(x) : x, patches, { ...stamp(), text }));
+  const undo = (entry: FightHistoryEntry) => {
+    if (entry.creatures?.length) {
+      const changed = changedSince(f, entry);
+      if (changed.length) return toast.error(`Can't undo: ${changed.join(", ")} changed since.`);
+      apply((x) => undoCreatures(x, entry.id));
+    }
+    for (const p of entry.party ?? [])
+      partyUndo.mutate(p, {
+        onSuccess: () => apply((x) => ({ ...x, history: (x.history ?? []).map((e) => (e.id === entry.id ? { ...e, undone: true } : e)) })),
+        onError: (e) => toast.error(e.message.includes("409") ? "Can't undo: they changed since (their own simulator, or another change)." : e.message),
+      });
+  };
   // a party member's conditions whose time ran out come off their own state
   const endForParty = (timers: FightTimer[]) => {
     const off = timers
@@ -134,7 +156,10 @@ export function EncounterPage() {
   };
   const next = () => {
     endForParty(expiredOnNextTurn(f));
-    apply(nextTurn);
+    apply((x) => {
+      const n = nextTurn(x);
+      return withHistory(n, { ...stamp(), text: `Round ${n.round}: ${n.combatants.find((c) => c.id === n.turn)?.name ?? "?"}'s turn` });
+    });
   };
   // a condition put on a creature, for as long as the DM chose
   const addCondition = (c: Combatant, name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => {
@@ -143,11 +168,7 @@ export function EncounterPage() {
       onParty([{ characterId: c.characterId, kind: "condition", condition: name, on: true }]);
       if (t) apply((x) => ({ ...x, timers: [...(x.timers ?? []), t] }));
     } else {
-      apply((x) => ({
-        ...x,
-        combatants: x.combatants.map((y) => (y.id === c.id ? { ...y, conditions: [...y.conditions, { name, by: "DM" }] } : y)),
-        timers: t ? [...(x.timers ?? []), t] : x.timers,
-      }));
+      changeMonsters([{ target: c.id, patch: { conditions: [...c.conditions, { name, by: "DM" }] } }], `${name} on ${c.name}`, (x) => ({ ...x, timers: t ? [...(x.timers ?? []), t] : x.timers }));
     }
   };
 
@@ -272,6 +293,7 @@ export function EncounterPage() {
               defenses={c.characterId ? defenses.data?.get(c.characterId) : undefined}
               onParty={onParty}
               timers={(f.timers ?? []).filter((t) => t.target === c.id)}
+              log={(patch, text) => changeMonsters([{ target: c.id, patch }], text)}
               addCondition={(name, timer) => addCondition(c, name, timer)}
               party={f.combatants}
               current={f.active && f.turn === c.id}
@@ -285,6 +307,7 @@ export function EncounterPage() {
         </ol>
       )}
       {!dm && <p className="text-xs text-muted-foreground">Mark conditions on creatures from your Battle Action Simulator: pick the creature as your target there.</p>}
+      {dm && <FightHistory history={f.history ?? []} onUndo={undo} />}
       {dm && selected.size > 0 && (
         <AreaDamage
           targets={f.combatants.filter((c) => selected.has(c.id))}
@@ -294,14 +317,11 @@ export function EncounterPage() {
             if (hits.size) {
               // concentrating monsters roll their saves now (the same roll for the page and the fight)
               const lost = new Set(f.combatants.filter((c) => hits.get(c.id) && concentrating(c, hits.get(c.id)!)).map((c) => c.id));
-              apply((x) => ({
-                ...x,
-                combatants: x.combatants.map((c) =>
-                  hits.has(c.id) && c.hp !== undefined
-                    ? { ...c, hp: Math.max(0, c.hp - hits.get(c.id)!), conditions: lost.has(c.id) ? c.conditions.filter((k) => k.name !== "Concentrating") : c.conditions }
-                    : c,
-                ),
-              }));
+              const hit = f.combatants.filter((c) => hits.has(c.id) && c.hp !== undefined);
+              changeMonsters(
+                hit.map((c) => ({ target: c.id, patch: { hp: Math.max(0, c.hp! - hits.get(c.id)!), ...(lost.has(c.id) ? { conditions: c.conditions.filter((k) => k.name !== "Concentrating") } : {}) } })),
+                `Area damage: ${hit.map((c) => `${c.name} ${hits.get(c.id)}`).join(", ")}`,
+              );
             }
             if (party.length) onParty(party);
           }}
@@ -402,7 +422,7 @@ function OwnCreature({ onAdd }: { onAdd: (c: Combatant) => void }) {
 
 const HEALTH_TONE: Record<string, string> = { unhurt: "text-emerald-600", hurt: "text-amber-600", bloodied: "text-red-600", down: "text-muted-foreground line-through" };
 
-function Row({ c, stats, dm, defenses, onParty, timers, addCondition, party, current, shareStats, selected, onSelect, update, remove }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; timers: FightTimer[]; addCondition: (name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void }) {
+function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party, current, shareStats, selected, onSelect, update, remove }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; timers: FightTimer[]; addCondition: (name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => void; log: (patch: Partial<Pick<Combatant, "hp" | "conditions">>, text: string) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void }) {
   const [amount, setAmount] = useState("");
   const [lasts, setLasts] = useState("");
   const [showStats, setShowStats] = useState(false);
@@ -449,13 +469,13 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, party, cur
             <Input aria-label={`Damage or healing for ${c.name}`} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} className="h-7 w-14 text-center" />
             <Button size="sm" variant="outline" className="h-7" disabled={!n} onClick={() => {
                 const lost = concentrating(c, n);
-                update({ hp: Math.max(0, (c.hp ?? 0) - n), ...(lost ? { conditions: c.conditions.filter((k) => k.name !== "Concentrating") } : {}) });
+                log({ hp: Math.max(0, (c.hp ?? 0) - n), ...(lost ? { conditions: c.conditions.filter((k) => k.name !== "Concentrating") } : {}) }, `${c.name} takes ${n}`);
                 setAmount("");
               }}>
               Hit
             </Button>
             <Button size="sm" variant="outline" className="h-7" disabled={!n} onClick={() => {
-                update({ hp: Math.min(c.maxHp ?? 0, (c.hp ?? 0) + n) });
+                log({ hp: Math.min(c.maxHp ?? 0, (c.hp ?? 0) + n) }, `${c.name} heals ${n}`);
                 setAmount("");
               }}>
               Heal
@@ -489,7 +509,7 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, party, cur
             {k.name}
             {timers.some((t) => t.condition === k.name) && <TimerIcon className="size-3 text-violet-500" aria-label={timerLabel(timers.find((t) => t.condition === k.name)!, (id) => party.find((p) => p.id === id)?.name ?? "?")} />}
             {dm && !k.fromSheet && (
-              <button type="button" aria-label={`Take ${k.name} off ${c.name}`} onClick={() => update({ conditions: c.conditions.filter((x) => x.name !== k.name) })}>
+              <button type="button" aria-label={`Take ${k.name} off ${c.name}`} onClick={() => log({ conditions: c.conditions.filter((x) => x.name !== k.name) }, `${k.name} off ${c.name}`)}>
                 <XIcon className="size-3" />
               </button>
             )}
@@ -544,6 +564,49 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, party, cur
         </div>
       )}
     </li>
+  );
+}
+
+/** A history entry's id and time. */
+const stamp = () => ({ id: newCombatantId(), at: new Date().toISOString() });
+
+/** A party effect in words, for the history ("Ash takes 12", "Prone on Ash"). */
+function describeParty(targets: PartyEffectTarget[], results: PartyEffectResult[]): string {
+  const name = (id: string) => results.find((r) => r.characterId === id)?.name ?? "?";
+  return targets
+    .map((t) =>
+      t.kind === "damage" ? `${name(t.characterId)} takes ${t.amount}${t.critical ? " (critical)" : ""}`
+      : t.kind === "heal" ? `${name(t.characterId)} heals ${t.amount}`
+      : t.kind === "tempHp" ? `${name(t.characterId)} gets ${t.amount} temporary HP`
+      : `${t.condition} ${t.on ? "on" : "off"} ${name(t.characterId)}`,
+    )
+    .join(", ");
+}
+
+/**
+ * What the DM did lately in this fight, newest first (the last 30), with an undo for each change: creatures put back
+ * while they still look as the change left them, party members while nothing else changed them (the server checks).
+ * Turns are listed but not undone. Players never see it.
+ */
+function FightHistory({ history, onUndo }: { history: FightHistoryEntry[]; onUndo: (e: FightHistoryEntry) => void }) {
+  if (history.length === 0) return null;
+  return (
+    <details className="rounded-lg border p-3 text-sm">
+      <summary className="cursor-pointer select-none font-medium text-muted-foreground">History ({history.length})</summary>
+      <ol className="mt-2 space-y-1">
+        {[...history].reverse().map((e) => (
+          <li key={e.id} className="flex flex-wrap items-center gap-2">
+            <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">{new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            <span className={cn("min-w-0 flex-1", e.undone && "text-muted-foreground line-through")}>{e.text}</span>
+            {!e.undone && (e.creatures?.length || e.party?.length) ? (
+              <Button size="sm" variant="ghost" className="h-7" onClick={() => onUndo(e)}>
+                Undo
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

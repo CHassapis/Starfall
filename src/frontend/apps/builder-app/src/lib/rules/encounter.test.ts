@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attackRoll, concentrationCheck, countDown, expiredOnNextTurn, lapsedTimers, timerLabel, withoutTimers, type FightTimer, failChanceWith, health, inOrder, isConcentrating, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
+import { attackRoll, changeCreatures, changedSince, HISTORY_KEPT, undoCreatures, withHistory, concentrationCheck, countDown, expiredOnNextTurn, lapsedTimers, timerLabel, withoutTimers, type FightTimer, failChanceWith, health, inOrder, isConcentrating, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
 
 const roll = (target: string[], o: Partial<Parameters<typeof attackRoll>[0]> = {}) =>
   attackRoll({ melee: true, within5: true, manual: "normal", ownDisadvantage: [], ownInvisible: false, target, ...o });
@@ -181,6 +181,46 @@ describe("condition timers", () => {
     expect(timerLabel(t({ at: "end", of: "a", turns: 1 }), name)).toBe("until the end of Ogre's next turn");
     expect(timerLabel(t({ at: "start", of: "b", turns: 10 }), name)).toBe("10 rounds (at the start of Wolf's turn)");
     expect(timerLabel(t({ concentration: "a" }), name)).toBe("while Ogre concentrates");
+  });
+});
+
+describe("fight history", () => {
+  const fight: Fight = {
+    revision: 0, active: true, round: 1, turn: null, shareStats: false,
+    combatants: [
+      { id: "a", kind: "monster", name: "Ogre", hp: 50, maxHp: 50, conditions: [] },
+      { id: "b", kind: "monster", name: "Wolf", hp: 20, maxHp: 20, conditions: [{ name: "Prone", by: "DM" }] },
+    ],
+  };
+  const entry = { id: "e1", at: "2026-12-17T10:00:00Z", text: "Area damage" };
+
+  it("a change keeps what it was before, and undoes while nothing changed since", () => {
+    const hit = changeCreatures(fight, [{ target: "a", patch: { hp: 40 } }, { target: "b", patch: { hp: 12, conditions: [] } }], entry);
+    expect(hit.combatants.map((c) => c.hp)).toEqual([40, 12]);
+    expect(hit.history![0].creatures).toEqual([
+      { target: "a", before: { hp: 50 }, after: { hp: 40 } },
+      { target: "b", before: { hp: 20, conditions: [{ name: "Prone", by: "DM" }] }, after: { hp: 12, conditions: [] } },
+    ]);
+    expect(changedSince(hit, hit.history![0])).toEqual([]);
+    const undone = undoCreatures(hit, "e1");
+    expect(undone.combatants.map((c) => c.hp)).toEqual([50, 20]);
+    expect(undone.combatants[1].conditions).toEqual([{ name: "Prone", by: "DM" }]);
+    expect(undone.history![0].undone).toBe(true);
+    expect(undoCreatures(undone, "e1")).toBe(undone);
+  });
+
+  it("refuses when a creature changed since", () => {
+    const hit = changeCreatures(fight, [{ target: "a", patch: { hp: 40 } }], entry);
+    const later = { ...hit, combatants: hit.combatants.map((c) => (c.id === "a" ? { ...c, hp: 30 } : c)) };
+    expect(changedSince(later, later.history![0])).toEqual(["Ogre"]);
+    expect(undoCreatures(later, "e1")).toBe(later);
+  });
+
+  it("keeps the newest entries only", () => {
+    let f = fight;
+    for (let i = 0; i < HISTORY_KEPT + 5; i++) f = withHistory(f, { id: `e${i}`, at: "", text: `${i}` });
+    expect(f.history).toHaveLength(HISTORY_KEPT);
+    expect(f.history![0].id).toBe("e5");
   });
 });
 
