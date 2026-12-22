@@ -269,7 +269,7 @@ export function damageOptions(m: HomebrewMonster): DamageOption[] {
     out.push({ key: `${named}:${nth}`, section: a.section as DamageOption["section"], name: a.name, average: Math.round(average_ * 10) / 10, attackBonus, dc, limit, perRound: 0 });
   });
 
-  // how many of each a round: Multiattack's own words ("Three First Wound attacks", "two with its claws"), else the strongest
+  // how many of each a round: Multiattack's own words ("Three Great Cleaver attacks", "two with its claws"), else the strongest
   const everyRound = out.filter((o) => o.section === "action" && !o.limit);
   const bare = (name: string) => name.toLowerCase().replace(/^the\s+/, "").trim();
   let named = false;

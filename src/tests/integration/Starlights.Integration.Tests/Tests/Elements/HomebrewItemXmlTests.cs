@@ -17,8 +17,8 @@ public sealed class HomebrewItemXmlTests
 
     private static HomebrewItemModel Item(string kind, string? @base, int? enhancement) => new()
     {
-        Name = "The First Wound",
-        Source = "Curse of Strahd (homebrew)",
+        Name = "Blade of Dawn",
+        Source = "The Test Campaign (homebrew)",
         Kind = kind,
         Rarity = "Artifact",
         Base = @base,

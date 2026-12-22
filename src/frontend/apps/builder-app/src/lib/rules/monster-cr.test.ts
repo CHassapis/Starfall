@@ -150,14 +150,14 @@ describe("reading a homebrew stat block", () => {
   it("reads attacks written the short way, and leaves recharge actions out of every round", () => {
     const m = monster({
       actions: [
-        "Multiattack. Three First Wound attacks.",
-        "The First Wound. +15 to hit, reach 10 ft. Hit: 2d8 + 9 slashing plus 2d8 force (27 on average).",
-        "Rupture Cleave (Recharge 5–6). A 60-ft × 10-ft line. DC 19 Dexterity save: 8d8 force damage and pushed 10 ft sideways; on a success, half damage and no push.",
+        "Multiattack. Three Great Cleaver attacks.",
+        "The Great Cleaver. +15 to hit, reach 10 ft. Hit: 2d8 + 9 slashing plus 2d8 force (27 on average).",
+        "Sweeping Blow (Recharge 5–6). A 60-ft × 10-ft line. DC 19 Dexterity save: 8d8 force damage and knocked prone; on a success, half damage and not prone.",
       ].join("\n"),
     });
-    const [wound, cleave] = damageOptions(m);
-    expect(wound).toMatchObject({ name: "The First Wound", average: 27, attackBonus: 15, perRound: 3 });
-    expect(cleave).toMatchObject({ name: "Rupture Cleave", average: 36, dc: 19, limit: "Recharge 5–6", perRound: 0 });
+    const [cleaver, blow] = damageOptions(m);
+    expect(cleaver).toMatchObject({ name: "The Great Cleaver", average: 27, attackBonus: 15, perRound: 3 });
+    expect(blow).toMatchObject({ name: "Sweeping Blow", average: 36, dc: 19, limit: "Recharge 5–6", perRound: 0 });
   });
 
   it("keeps an attack's key when another action is written above it", () => {

@@ -119,9 +119,9 @@ describe("weight", () => {
 
 describe("magic weapons with dice of their own", () => {
   it("take their damage from the item and everything else from the base weapon", () => {
-    const unbodied: ItemInfo = { id: "unbodied", name: "Dagger of the Unbodied", elementType: "Magic Item", auroraId: "ID_UNBODIED", categories: ["Magic Weapons"], magic: { rarity: "Uncommon" } as ItemInfo["magic"], weapon: { damage: "1d6" } };
-    const withIt = new Map(catalog).set("unbodied", unbodied);
-    const r = resolve(entry("u", "unbodied", { baseElementId: "dagger" }), withIt);
+    const dagger1d6: ItemInfo = { id: "dawndagger", name: "Dagger of Dawn", elementType: "Magic Item", auroraId: "ID_DAWN_DAGGER", categories: ["Magic Weapons"], magic: { rarity: "Uncommon" } as ItemInfo["magic"], weapon: { damage: "1d6" } };
+    const withIt = new Map(catalog).set("dawndagger", dagger1d6);
+    const r = resolve(entry("u", "dawndagger", { baseElementId: "dagger" }), withIt);
     expect(r.weapon?.damage).toBe("1d6");
     expect(r.weapon?.damageType).toBe("piercing");
     expect(r.weapon?.properties).toEqual(["Finesse", "Light", "Thrown"]);
@@ -129,20 +129,20 @@ describe("magic weapons with dice of their own", () => {
   });
 
   it("are the weapon they name when the DM gave them without picking one (no base on the entry)", () => {
-    const unbodied: ItemInfo = {
-      id: "unbodied", name: "Dagger of the Unbodied", elementType: "Magic Item", auroraId: "ID_UNBODIED", categories: ["Magic Weapons"],
+    const dagger1d6: ItemInfo = {
+      id: "dawndagger", name: "Dagger of Dawn", elementType: "Magic Item", auroraId: "ID_DAWN_DAGGER", categories: ["Magic Weapons"],
       magic: { rarity: "Uncommon" } as ItemInfo["magic"], weapon: { damage: "1d6" }, base: { kind: "Weapon", rule: "Dagger" },
     };
     const dagger2024: ItemInfo = { ...catalog.get("dagger")!, id: "dagger24", source: "Player’s Handbook (2024)", weapon: { ...catalog.get("dagger")!.weapon!, mastery: "Nick" } };
-    const withIt = new Map(catalog).set("unbodied", unbodied).set("dagger24", dagger2024);
-    const r = resolve(entry("u", "unbodied"), withIt);
+    const withIt = new Map(catalog).set("dawndagger", dagger1d6).set("dagger24", dagger2024);
+    const r = resolve(entry("u", "dawndagger"), withIt);
     expect(r.weapon).toMatchObject({ damage: "1d6", damageType: "piercing", range: "20/60", properties: ["Finesse", "Light", "Thrown"], mastery: "Nick" });
     expect(r.base?.id).toBe("dagger24");
     expect(r.baseImplied).toBe(true);
-    expect(r.name).toBe("Dagger of the Unbodied");
+    expect(r.name).toBe("Dagger of Dawn");
     // finesse: Dexterity for its attack and damage, like any dagger
-    const lines = sheetAttacks(inv(entry("u", "unbodied", { equipped: "Main Hand" })), withIt, facts({ STR: 8, DEX: 18 }, {}, ["ID_PROFICIENCY_WEAPON_PROFICIENCY_DAGGER"]));
-    expect(lines[0]).toMatchObject({ name: "Dagger of the Unbodied", attack: "+7 vs AC", damage: "1d6+4 piercing" });
+    const lines = sheetAttacks(inv(entry("u", "dawndagger", { equipped: "Main Hand" })), withIt, facts({ STR: 8, DEX: 18 }, {}, ["ID_PROFICIENCY_WEAPON_PROFICIENCY_DAGGER"]));
+    expect(lines[0]).toMatchObject({ name: "Dagger of Dawn", attack: "+7 vs AC", damage: "1d6+4 piercing" });
   });
 
   it("imply no base when their rule is a category of weapons (+1 Weapon)", () => {
@@ -521,16 +521,16 @@ describe("attacks", () => {
   // Homebrew page items with a "Magic bonus", as the server catalogs them (HomebrewItemXml + ItemClassifier): a weapon
   // made from a named base, a whole shield whose rules put its own +2 and its +N in ac:shield, armor made from a base
   const homebrew = new Map(catalog);
-  homebrew.set("firstwound", { id: "firstwound", name: "The First Wound", elementType: "Magic Item", auroraId: "ID_HB_FIRST_WOUND", categories: ["Magic Weapons", "Weapons"],
+  homebrew.set("hbblade", { id: "hbblade", name: "Blade of Dawn", elementType: "Magic Item", auroraId: "ID_HB_BLADE", categories: ["Magic Weapons", "Weapons"],
     magic: { rarity: "Artifact", attunement: true, enhancement: 3 }, base: { kind: "Weapon", rule: "Longsword" } });
   homebrew.set("hbshield", { id: "hbshield", name: "Shield of Dawn", elementType: "Magic Item", auroraId: "ID_HB_SHIELD", categories: ["Magic Armor", "Armor"],
     magic: { rarity: "Rare", enhancement: 2 }, armor: { kind: "Shield", armorClass: 2 }, hasRules: true });
   homebrew.set("hbshirt", { id: "hbshirt", name: "Mail of Dusk", elementType: "Magic Item", auroraId: "ID_HB_SHIRT", categories: ["Magic Armor", "Armor"],
     magic: { rarity: "Rare", enhancement: 1 }, base: { kind: "Armor", rule: "Chain Shirt" }, hasRules: true });
 
-  it("adds a homebrew weapon's magic bonus (The First Wound +3) to attack and damage", () => {
+  it("adds a homebrew weapon's magic bonus (Blade of Dawn +3) to attack and damage", () => {
     // it needs attunement: its +3 counts once attuned
-    const [sword] = attacks(inv(entry("m", "firstwound", { equipped: "Main Hand", attuned: true })), homebrew, facts({ STR: 16 }, {}, proficient));
+    const [sword] = attacks(inv(entry("m", "hbblade", { equipped: "Main Hand", attuned: true })), homebrew, facts({ STR: 16 }, {}, proficient));
     expect(sword).toMatchObject({ attack: "+9 vs AC", damage: "1d8+6 slashing" });
   });
 

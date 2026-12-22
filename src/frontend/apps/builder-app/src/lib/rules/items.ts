@@ -187,7 +187,7 @@ const withRanged = (w: WeaponInfo | null | undefined) => (w && !w.ranged && isRa
 export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
   const item = entry.elementId ? catalog.get(entry.elementId) : undefined;
   const chosen = entry.baseElementId ? catalog.get(entry.baseElementId) : undefined;
-  // a magic item that names its weapon or armor outright (the Dagger of the Unbodied's "Dagger") is that weapon even
+  // a magic item that names its weapon or armor outright (a homebrew dagger's "Dagger") is that weapon even
   // when no base was picked for it (the DM gave it, a trade): its finesse, damage type, range and proficiency
   const implied = chosen ? undefined : namedBase(item, catalog);
   const base = chosen ?? implied;
@@ -208,7 +208,7 @@ export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
     categories: item ? [...new Set([...item.categories, ...(base?.categories ?? [])])] : custom?.category ? [custom.category] : ["Adventuring Gear"],
     magic: !!item?.magic || !!custom?.magic,
     requiresAttunement: !!item?.magic?.attunement || !!custom?.attunement,
-    // a magic weapon with dice of its own (a homebrew "Dagger of the Unbodied" doing 1d6) keeps its base's other figures
+    // a magic weapon with dice of its own (a homebrew dagger doing 1d6) keeps its base's other figures
     weapon: withRanged(base?.weapon && item?.weapon ? { ...base.weapon, damage: item.weapon.damage, damageType: item.weapon.damageType ?? base.weapon.damageType } : (base?.weapon ?? item?.weapon)),
     armor: base?.armor ?? item?.armor,
     container,

@@ -85,7 +85,7 @@ describe("turns", () => {
     const fight: Fight = {
       revision: 0, active: true, round: 1, turn: "p", shareStats: false,
       combatants: [
-        { id: "p", kind: "pc", name: "Vorin", initiative: 20, conditions: [] },
+        { id: "p", kind: "pc", name: "Rowan", initiative: 20, conditions: [] },
         { id: "d", kind: "monster", name: "Dragon", initiative: 10, conditions: [], recharging: { "Fire Breath": 5 }, legendarySpent: 3 },
       ],
     };
