@@ -11404,6 +11404,42 @@
           }
         }
       },
+      "NightlyHold": {
+        "required": [
+          "since",
+          "content",
+          "differences",
+          "promoteCommand"
+        ],
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "promoteCommand": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "NightlyStatus": {
         "required": [
           "running",
@@ -11457,6 +11493,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "held": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NightlyHold"
+              }
+            ]
           }
         }
       },

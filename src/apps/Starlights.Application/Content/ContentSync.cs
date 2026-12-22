@@ -28,7 +28,14 @@ public sealed record ContentJobStatus(bool Running, string? Step, IReadOnlyList<
 public sealed record ContentSourceStatus(string Name, string Link, string? Commit, string? Version, string? VersionDate, DateTimeOffset? ChangedAt, DateTimeOffset? CheckedAt);
 
 /// <summary>What the server's own nightly job (the homelab's) is doing or last did, from the status file it writes.</summary>
-public sealed record NightlyStatus(bool Running, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, bool? Ok, IReadOnlyList<string> Changes, IReadOnlyList<string> Failures, DateTimeOffset? LastSuccessAt);
+public sealed record NightlyStatus(bool Running, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, bool? Ok, IReadOnlyList<string> Changes, IReadOnlyList<string> Failures, DateTimeOffset? LastSuccessAt, NightlyHold? Held = null);
+
+/// <summary>
+/// A content update the nightly job tried on the test copy first and held back from the live database, because it
+/// would change existing characters' figures (P2-C3): what it would import, how each character would change (from
+/// the copy-against-live comparison) and the command that applies it once the admin has looked.
+/// </summary>
+public sealed record NightlyHold(DateTimeOffset? Since, IReadOnlyList<string> Content, IReadOnlyList<string> Differences, string? PromoteCommand);
 
 /// <summary>
 /// The content as it is here: each source, whether an update is running, the last one that worked, and on a server
