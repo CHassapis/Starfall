@@ -95,3 +95,36 @@ update takes first as the way back.
 - A held update's content files are already on disk; only the live database is held. A manual import of that index
   applies them.
 - 5etools copies of other entries (`_copy` that the loader cannot resolve) are left out, not guessed.
+
+## Generated copies Aurora has since caught up with
+
+The 5etools import fills gaps: once Aurora (or one of its pull requests) has an entry, the entry is no longer generated.
+A copy imported earlier stays in the database. Measured on a copy of a real install on 2026-12-22: 4 of 521 stored
+copies are superseded (three gods and one spell), and one of the four is in use by a character.
+
+They are **not removed automatically**, on purpose:
+
+- A character that uses one would lose it, and moving the character to Aurora's entry by name is a guess.
+- "No longer generated" does not prove "superseded". The same measurement found five published elements that had
+  stopped being generated only because a private playtest file used the same name. Automatic removal would have deleted
+  them. (Fixed: entries from Unearthed Arcana no longer stand in for published ones.)
+
+The cost of keeping them is a second entry of the same name in a picker, labelled with its book.
+
+## Class and subclass features, feats and species traits
+
+These keep Aurora's rules; effects recognised from their text are **not** applied, and that was checked rather than
+assumed. Read sentence by sentence, 26 class and subclass features of the official and pull-request content state an
+effect that looks always-on and has no rule. In context, 24 of them only hold in a form, a stance, an armor model or armor worn, a
+mutagen or a choice (Bladesong, Wrath of the Sea, the Armorer's Infiltrator), or belong to a companion (the steel
+defender's AC). Applying them from text would have been wrong for nearly all.
+
+What the check found missing became reviewed corrections instead (`BuiltInContent`):
+
+- Grants that write the id they grant as `name`, which were left out: resistance to radiant damage (2024 Celestial
+  Patron), resistance to psychic damage (2024 Great Old One Patron) and the githyanki's and githzerai's innate spells.
+- Superior darkvision of the Shadow Sorcery sorcerer in Ravenloft: The Horrors Within (its Blindsight stays text).
+- The 5 feet of Speed of the feat Transmuted Anatomy (Arcana Unleashed).
+
+Features 5etools has and Aurora lacks are translated from their structured fields (proficiencies, choices, spellcasting,
+ability scores). In the Content health counts, "manual" for these types includes stated effects without a rule.

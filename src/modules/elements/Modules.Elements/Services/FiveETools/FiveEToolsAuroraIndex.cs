@@ -36,10 +36,12 @@ internal sealed partial class FiveEToolsAuroraIndex
         var all = elements.ToList();
         _byId = all.GroupBy(e => e.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         _byTypeAndName = all.ToLookup(e => Key(e.Type, Words(e.Name)), StringComparer.Ordinal);
+        // a playtest version (kept as private homebrew) does not stand in for the published one
+        var published = all.Where(e => e.Source?.StartsWith("Unearthed Arcana", StringComparison.OrdinalIgnoreCase) != true).ToList();
         foreach (var (family, types) in Families)
         {
-            _namesByFamily[family] = all.Where(e => types.Contains(e.Type)).SelectMany(e => Variants(e.Name)).ToHashSet(StringComparer.Ordinal);
-            _wordsByFamily[family] = all.Where(e => types.Contains(e.Type)).SelectMany(e => Variants(e.Name).Select(v => (e.Source ?? "", v))).ToList();
+            _namesByFamily[family] = published.Where(e => types.Contains(e.Type)).SelectMany(e => Variants(e.Name)).ToHashSet(StringComparer.Ordinal);
+            _wordsByFamily[family] = published.Where(e => types.Contains(e.Type)).SelectMany(e => Variants(e.Name).Select(v => (e.Source ?? "", v))).ToList();
         }
         Sources = all.Select(e => e.Source).OfType<string>().Distinct().ToList();
     }

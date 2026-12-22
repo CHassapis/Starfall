@@ -222,6 +222,36 @@ public class FiveEToolsContentTests
     }
 
     [TestMethod]
+    public void APlaytestVersion_DoesNotHideThePublishedOne()
+    {
+        var data = Directory.CreateTempSubdirectory("fivetools-playtest").FullName;
+        File.WriteAllText(Path.Combine(data, "items.json"), """
+            {"item": [{"name": "Test Band", "source": "XDMG", "rarity": "rare", "type": "RG|XDMG", "entries": ["A band."]}]}
+            """);
+        var books = new Dictionary<string, (string Name, DateTime? Published)>(StringComparer.OrdinalIgnoreCase) { ["XDMG"] = ("Dungeon Master's Guide (2024)", new DateTime(2024, 11, 12)) };
+        int Made(string source) => new FiveEToolsContent(new FiveEToolsJson(data),
+            new FiveEToolsAuroraIndex([new("ID_TEST_BAND", "Test Band", "Magic Item", source, [], XElement.Parse("<element />"))]), books, NullLogger.Instance)
+            .Generate().Root!.Elements().Count();
+
+        Made("Unearthed Arcana 2025: Test (2024 rules)").Should().Be(1, "the playtest text is not the published item");
+        Made("Some Published Book").Should().Be(0, "Aurora has it");
+    }
+
+    [TestMethod]
+    public void Deities_MatchAurorasNames_WhateverTheAccentOrApostrophe()
+    {
+        var data = Directory.CreateTempSubdirectory("fivetools-deities").FullName;
+        File.WriteAllText(Path.Combine(data, "deities.json"), """
+            {"deity": [{"name": "Tést", "source": "XDMG", "pantheon": "P"}, {"name": "Te'sta", "source": "XDMG", "pantheon": "P"}, {"name": "Other", "source": "XDMG", "pantheon": "P"}]}
+            """);
+        var lore = new FiveEToolsData(new FiveEToolsOptions(data), NullLogger<FiveEToolsData>.Instance);
+
+        var made = lore.DeitiesAsAurora(new HashSet<string> { "Test", "Te’sta" }, [])!;
+
+        made.Root!.Elements().Select(e => (string)e.Attribute("name")!).Should().Equal("Other");
+    }
+
+    [TestMethod]
     public void ACopyThatRewordsASentence_ByPattern_ShowsTheNewWords()
     {
         // 5etools' "_copy" with "replaceArr" and a regex: the stronger ring rewords the first sentence of the weaker one

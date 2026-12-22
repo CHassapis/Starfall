@@ -205,7 +205,7 @@ public static partial class TextMechanics
             "initiative" => ByStat(n => n == "initiative"),
             "ability-set" => ByStat(n => n.StartsWith(target, StringComparison.Ordinal)),
             "walk" => ByStat(n => n.StartsWith("speed", StringComparison.Ordinal) || n.StartsWith("innate speed", StringComparison.Ordinal)),
-            "fly" or "climb" or "swim" => ByStat(n => n.StartsWith($"speed:{e.Kind}", StringComparison.Ordinal)),
+            "fly" or "climb" or "swim" => ByStat(n => n.StartsWith($"speed:{e.Kind}", StringComparison.Ordinal) || n.StartsWith($"innate speed:{e.Kind}", StringComparison.Ordinal)),
             "darkvision" => grants.Any(g => g.Contains("VISION", StringComparison.Ordinal)) || stats.Any(s => s.Name.StartsWith("darkvision", StringComparison.Ordinal)) ? (true, true) : (false, false),
             "resistance" => grants.Any(g => g.Contains("DAMAGE_RESISTANCE", StringComparison.Ordinal)) || stats.Any(s => s.Name.Contains("resist", StringComparison.Ordinal)) ? (true, true) : (false, false),
             "immunity" => grants.Any(g => g.Contains("DAMAGE_IMMUNITY", StringComparison.Ordinal)) || stats.Any(s => s.Name.Contains("immun", StringComparison.Ordinal)) ? (true, true) : (false, false),
