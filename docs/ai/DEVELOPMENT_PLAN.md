@@ -70,9 +70,9 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | P2-A4 | Small encounter history with safe undo | outstanding |
 | P2-A5 | Encounter duplication with state reset | done (#61, live 0f3a5c8f) |
 | P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | outstanding |
-| P2-C1 | Content interpretation audit, written source precedence, deterministic recognisers with conditions kept, Structured/Recognised/Partial/Manual/Conflict classification, duplicate-effect prevention, reason codes and Content Health section (+ P4.2 diagnostics, + Aurora XML Helper, + Heroquill conditional effects) | outstanding |
-| P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | outstanding |
-| P2-C3 | Validation on content update: changed ids, affected characters, before/after figures, compatibility report, hold-and-promote, known-good recovery (+ P4.6 import preview) | outstanding |
+| P2-C1 | Content interpretation audit, written source precedence, deterministic recognisers with conditions kept, Structured/Recognised/Partial/Manual/Conflict classification, duplicate-effect prevention, reason codes and Content Health section (+ P4.2 diagnostics, + Aurora XML Helper, + Heroquill conditional effects) | done (this PR): importer recogniser for always-on magic item effects (precision first; 9 items, 0 conflicts on all content), Content health section, mechanic-recognised/-conflict diagnostics; docs/content-compatibility.md |
+| P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | done (this PR): 220 5etools magic items Aurora lacks, from their structured fields; recogniser below them |
+| P2-C3 | Validation on content update: changed ids, affected characters, before/after figures, compatibility report, hold-and-promote, known-good recovery (+ P4.6 import preview) | done (this PR + homelab 27c7408): nightly tries updates on the test copy, holds them when characters would change, --promote applies; Content page shows a held update. Kit installs import directly (backup first) |
 
 ### Unearthed Arcana 2025–2026
 
