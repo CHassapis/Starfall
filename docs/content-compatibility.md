@@ -85,8 +85,14 @@ them with live:
   with `~/homelab/scripts/starlights-nightly.sh --promote`. A held update is tried again every night until it is clean
   or promoted. `STARLIGHTS_NIGHTLY_STAGE=0` imports at once, as before.
 
-Community-kit installs (the Content page's own update) import and re-run directly; they keep the verified backup the
-update takes first as the way back.
+Community-kit installs have no second copy to try on: the Content page's own update imports straight away, when the
+administrator starts it. It notes every character first, and afterwards the page lists
+
+- **what changed for whom**: figures, features and spells gained or lost, or replaced by another version of the same name;
+- **characters it could not update**: they stay as they were, the others go on.
+
+The update makes **no backup of its own**: run `deploy/maintenance/backup.sh` first (the page says so); that backup is the
+way back (`deploy/maintenance/restore.sh`).
 
 ## Limits
 
