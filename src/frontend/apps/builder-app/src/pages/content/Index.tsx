@@ -15,6 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { apiClient } from "@/lib/api-client";
 import type { ImportDiagnostic, ImportEntryCounts } from "@/lib/import-diagnostics";
 import { useIsAdmin } from "@/lib/player";
+import { ContentHealthSection } from "./health";
 import { ContentStatusSection, ServerSection, type ContentStatus } from "./status";
 
 interface ContentSources {
@@ -75,6 +76,7 @@ export function ContentPage() {
       </header>
       <ServerSection />
       <ContentStatusSection status={data.status} step={data.job.step} onUpdate={data.selfManaged ? () => update.mutate() : undefined} updating={update.isPending} />
+      <ContentHealthSection />
       {data.selfManaged ? <Sources data={data} busy={save.isPending} onSave={(body) => save.mutate(body, { onError: (e) => toast.error("Could not save", { description: e.message.match(/"generalErrors":\["([^"]+)/)?.[1] ?? e.message }) })} /> : <ManagedElsewhere data={data} />}
       <Job job={data.job} />
     </div>
