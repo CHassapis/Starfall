@@ -153,7 +153,7 @@ backups named in older notes are gone). Pre-deploy backups are now kept 7 days, 
 |---|---|---|
 | B1 | **No recent restore rehearsal from off-site into an isolated environment**: none in the off-site job's log, the last known check is the owner's note of 2026-10-14; no measured RTO. `restore-copy` restores into the *live* SQL instance as `starlights_copy` (the instance and SA login are shared with production). **Done 2026-12-16**: `starlights-dr-rehearsal.sh` (homelab), see §7. | High (for v1.0) |
 | B2 | **RPO is 24 h and there is no point-in-time restore**: FULL recovery model, but all 214 recorded backups are `COPY_ONLY` and there are no log backups (the log is 647 MB allocated, 5 MB used). Because no ordinary full backup was ever taken, the log chain never started and the log truncates as under SIMPLE. One full backup without `COPY_ONLY` (a manual `BACKUP`, or a tool) would start the chain, and with no log backups the log would then grow until the disk fills. **Decided 2026-12-17**: the owner accepts an RPO of up to 24 h (no log backups); the live database was switched to SIMPLE recovery the same day, which matches how it already behaved and removes the log-growth trap. | Medium → done |
-| B3 | **Backup failure visibility depends on the server**: alerts go to ntfy on the same host and only on failure. If cron or the server stops, nothing is sent. No dead-man's switch. **Partly done**: Uptime Kuma push monitors for both jobs (a missed run alerts after 25 h); a dead server still needs an outside heartbeat (owner). **Done 2026-12-17 (owner chose an outside alert)**: a scheduled workflow on GitHub, in the private backup repository, runs every 2 hours and fails (GitHub emails the owner) when the newest off-site backup is over 28 h old; it also checks that the public door answers 401 once its address is stored as a repository secret. Source in the homelab repository. | Medium → done |
+| B3 | **Backup failure visibility depends on the server**: alerts go to ntfy on the same host and only on failure. If cron or the server stops, nothing is sent. No dead-man's switch. **Partly done**: Uptime Kuma push monitors for both jobs (a missed run alerts after 25 h); a dead server still needs an outside heartbeat (owner). **Done (owner chose an outside alert on 2026-12-17)**: a scheduled workflow on GitHub, in the private backup repository, runs every 2 hours and fails (GitHub emails the owner) when the newest off-site backup is over 28 h old, so a dead server is noticed within about 30 hours. Its second check, that the public door answers 401, runs since 2026-12-22 (the owner OK'd storing the door's address as a repository secret; first run: both checks passed), so a dead site is noticed within about 2 hours. Cost: about 360 of the account's 2,000 free private-repository Actions minutes a month. Source in the homelab repository. | Medium → done |
 | B4 | The `home-1..5.webp` pictures are outside every Starfall backup (probably in Duplicati's set with the rest of `homelab/config`; not verified). **Done**: `art/` is in the off-site backup since 2026-12-16. | Low |
 | B5 | Rollback for migrations: images roll back, the schema doesn't. Every deploy's rollback is "restore the pre-deploy `.bak`", which used to disappear on Sunday. **Decided 2026-12-17**: pre-deploy backups are kept 7 days, so every deploy of the last week can be rolled back. | Medium → done |
 
@@ -264,10 +264,20 @@ OpenAPI and release notes wait.
 - ~~Pre-deploy backups~~ **decided 2026-12-17**: kept 7 days.
 - ~~RPO and recovery model~~ **decided 2026-12-17**: up to 24 h is accepted, no log backups; the database is on SIMPLE recovery.
 - ~~Web server refresh (S1a)~~ done 2026-12-16.
-- ~~Outside alert~~ **decided 2026-12-17**: yes; a GitHub-hosted check every 2 hours (B3).
+- ~~Outside alert~~ **decided 2026-12-17**: yes; a GitHub-hosted check every 2 hours (B3). Its door check runs since 2026-12-22
+  (owner's OK).
 - ~~Licensing~~ **decided 2026-12-17**: keep the upstream pictures, portraits and sheet-template logos as they are.
-- Lint in CI and "branch must be up to date" before merge.
-- The two unmerged 2026-10 fix branches: merge or close.
+- **Lint in CI.** 37 errors + 1 warning today (21 are `react-refresh/only-export-components`, which only affects hot
+  reload in development; the 3 `rules-of-hooks` errors are in the upstream test page `/characters/:id`, on a branch the
+  router never takes). *Recommendation:* fix them in one pull request once the open branches have landed (one of the
+  files is on an open branch), then add `npm run lint` to CI.
+- **"Branch must be up to date" before merge.** The 15 Dec red run was two green pull requests that broke together.
+  *Recommendation:* turn it on in the ruleset (each merge then re-runs CI on the latest base; costs a CI run when
+  branches race).
+- **The two 2026-10 fix branches** (`fix/export-summary-species`, `fix/sheet-feature-class-level`): neither has a
+  commit that `aurora-server` lacks. *Recommendation:* delete both branches and their worktrees.
+- **Rollback images.** Each deploy tags `rollback-<sha>` images with no pruning rule. *Recommendation:* keep the newest
+  five rollback tags per image and prune the rest with the Sunday backup job.
 
 ## 5. Missions completed
 
@@ -278,12 +288,18 @@ under the shared deploy lock.
 |---|---|---|---|
 | P3-S S1a/S1b | Fresh base images (web server, .NET runtime, Node, SDK) and SQL Server 2022 CU28 | pulled 15:10; picked up by the 15:07/15:11 deploys | **live** |
 | P3-S S3/S4 | Homebrew uploads refuse a DTD; 6 HTTP campaign-privacy tests | #59 (d5b23e31) | **merged, live** 15:14 (snapshot identical, door 401, 0 API errors) |
-| P3-D D1/D2 | Extras under the row lock; Battle-view inventory changes survive the builder's Discard | #66 | in review (CI) |
+| P3-D D1/D2 | Extras under the row lock; Battle-view inventory changes survive the builder's Discard | #66 (79d6f4bf) | **merged, live** 2026-12-17 02:16 |
+| P3-S S5 | HTTP access tests for Phase 2's endpoints: party effects, party defenses, fight marks | #84 | **merged** (tests only; the endpoints were already correct; mutation-checked) |
+| P3-S CSP | Content-Security-Policy header; inline theme script moved to a file; Zod without `new Function` | #86 | **merged, live** since 2026-12-22 (live pass: 30 pages, 0 violations, 0 page errors) |
+| P3-S 4B.2 | CORS review | §6 | **done**, no change needed |
+| P3-S debt | Content-management list endpoints answered 500 on imported content | #92 | **merged, live** 876a0cc6 |
+| P3-S deps | Dependency advisories re-checked on 2026-12-22 (Dependabot, npm audit, `dotnet list package --vulnerable`) | #97 | see §6 |
 | P3-B B1 | `starlights-dr-rehearsal.sh`: newest off-site backup → throwaway SQL + API, timed, removed afterwards; `--keep`, `API_IMAGE=` | homelab c4deae3, eae8a1f, e296700 | **done** |
 | P3-B B3/B4 | Uptime Kuma push monitors "Starfall off-site backup" and "Starfall nightly content job" (25 h); `art/` in the off-site backup | homelab a05284e | **live** (both monitors green; local encrypted test backup verified with `art/`, 9 files) |
 | P3-P | Performance baseline on an isolated restored copy | §8 | **done** |
-| P3-I | Linux kit on a disposable install | §9 | **done** (Linux); devices and Windows open |
-| Docs | Handoff verification recipe, deployment skill (`--no-deps`, deleted kits), stale Cloudflare comments, this report | this pull request | in review |
+| P3-I | Linux kit on a disposable install; devices and Windows recorded as unverified | §9 | **done** (Linux); physical devices and Windows **unverified**, recorded |
+| P3-B decisions | Pre-deploy backups kept 7 days; RPO 24 h accepted, database on SIMPLE recovery (live; the test copy follows on its next refresh); outside check on GitHub | homelab 21d3435, 63e08e1 | **done** (the door check runs since 2026-12-22) |
+| Docs | Handoff verification recipe, deployment skill (`--no-deps`, deleted kits), stale Cloudflare comments, this report | #68, #80, #82, this pull request | merged |
 
 ## 6. Security review results and access matrix
 
@@ -292,22 +308,52 @@ under the shared deploy lock.
 | `/api/elements` (content) | anyone who reaches the site | admin key or admin token | `Program.cs` middleware | AccessControl (8) |
 | `/api/admin/*` | admin | admin | middleware (`unlock` excepted, rate-limited) | AccessControl |
 | `/api/characters/{id}/…` | anyone; a password-locked player's: that player or admin | same | middleware (`LockedCharacterId`, fails closed) | AccessControl (5) |
-| `/api/campaigns/{id}` | open campaign: anyone, filtered; protected: campaign token; DM view: DM token or admin | entries, fights, notebook, archive, password, DM: DM only | per endpoint (`CampaignAccess`) | **CampaignPrivacy (6), new** |
-| Fight marks, trades, item effects | party members acting for their own character, or the DM | same | per endpoint + `CanEditCharacter` | unit tests |
+| `/api/campaigns/{id}` | open campaign: anyone, filtered; protected: campaign token; DM view: DM token or admin | entries, fights, notebook, archive, password, DM: DM only | per endpoint (`CampaignAccess`) | **CampaignPrivacy (8), new** |
+| Party effects, party defenses (Phase 2) | this campaign's DM | this campaign's DM, only on its own party | per endpoint (`IsDmAsync`, `PartyCombat.Validate`) | CampaignPrivacy (#84) |
+| Fight marks, trades, item effects | party members acting for their own character, or the DM | same | per endpoint + `CanEditCharacter` | unit tests; fight marks over HTTP (#84) |
 | `/api/story-images`, `/api/portraits` | anyone with the 128-bit random name | upload: the character's gate | name regex | — |
 
 New endpoints from Phases 1–2 (#55–#62): one, `POST …/entries/{entryId}/duplicate` (#61). It is DM-only (`IsDmAsync` → 403).
+Phase 2's #77–#81 added `POST …/party-effect` and `GET …/party-defenses` (DM-only) and changed fight marks; all three
+are tested over HTTP (#84): no token and another campaign's DM token get 403, a DM can't reach a character outside
+their own party (400), a fight mark for a character outside the party is refused. The new test fails with the DM
+check removed.
+
+**Content-Security-Policy (#86):** `script-src 'self'` (the theme bootstrap moved out of `index.html`), styles inline
+and from Google Fonts, images also from https and blobs, workers and frames from the site and blobs, `object-src
+'self' blob:` (the View PDF tab), `base-uri`/`form-action`/`frame-ancestors 'self'`. Zod runs `jitless`, so its
+one-time `new Function` check is not reported. Tried first on a disposable web container against the test copy: 30
+pages anonymously, then with an admin token (DM campaign view, homebrew, content, sheet Download PDF and View PDF):
+0 violations, 0 page errors.
+
+**Dependency advisories, re-checked 2026-12-22 (independent review R7):** GitHub Dependabot had 27 open alerts, all
+in the web app's lockfile. What ships in the browser bundle: DOMPurify (Starfall only calls `sanitize` with
+`FORBID_ATTR: ['style']`, outside every advisory's preconditions), Zod and React Router (its advisories concern
+server rendering; Starfall is a browser-only app). All three updated in #97, with Vite (the dev-server advisories,
+including the critical one) and the `shadcn` CLI's dependencies (hono, express/body-parser, systeminformation,
+cross-spawn, semver; never bundled). Left, build/dev only: minimatch under the `shadcn` CLI and the lint tools
+(patched only in a major version they don't accept) and postcss-selector-parser under `@tailwindcss/typography`
+(npm's only fix is a downgrade). Server: `dotnet list package --vulnerable --include-transitive` finds nothing in the
+deployed application; System.Security.Cryptography.Pkcs is 10.0.13, so the old Pkcs advisory is resolved. Only the
+Aspire AppHost (the local development launcher, never in an image) has advisories: Aspire 13.4.6 (an elevation of
+privilege and a dashboard bypass) and YamlDotNet; the fix, Aspire 13.6.5, needs Microsoft.Extensions 10.0.14 across
+the solution, so it is a separate change (recommended before v1.0, because contributors run the AppHost).
+
+**CORS (4B.2):** outside development the API allows no other origin (an empty default policy; the Vite dev server is
+the only exception), and CORS runs before the access checks (#70, 17 tests). Checked on live: a preflight and a GET
+from a foreign origin get no `Access-Control-Allow-Origin`. No change.
 Free casts and short-rest pools reuse the character's combat write, which is behind the character gate.
 
 Not done (Low, deferred with reasons):
-- **CSP header.** pdf.js's worker and inline styles need a careful policy; try it on a disposable install first.
 - **Separate token key (`Players:TokenKey`).** The owner left it to us (2026-12-17); **decision: not set now.** Both keys
   live in the same `.env`, so a separate key adds no protection against a leaked `.env`, and setting it now would sign
   every player out for no gain. It matters only when the admin key changes: **when the admin key is ever rotated, set
   `Players__TokenKey` to the old admin key in the same change**, so player tokens stay valid. Never add the setting with
   an empty value: an empty key falls back to a random per-process key, which signs everyone out on every restart.
 - **Per-visitor rather than per-account unlock limiter.**
-- **`GET /api/elements/feats` answers 500.** It's an upstream content-administration route the web app doesn't use. Found while testing, not fixed (P4 consolidation).
+- ~~`GET /api/elements/feats` answers 500.~~ Six content-management lists (classes, class features, sub-classes,
+  feats, languages, spells) failed on any imported element; fixed in #92 (they skip elements without the parts they
+  show; a test with an imported-style element per list fails 7 of 8 without the fix).
 
 ## 7. Disaster recovery rehearsal: RTO/RPO measured
 
@@ -392,9 +438,9 @@ Recommended rule: keep the rollback tags of the last 3 deploys, and prune the bu
 | Target | How | Result |
 |---|---|---|
 | Linux, community kit | `deploy/installer-tests/docker_smoke.py --run`: isolated Compose project, random 127.0.0.1 port, `aurora-server` 5f948af3, warm build cache | **PASS** ×3: clean start + health; repeated setup keeps credentials and data; recovery with a stopped API keeps data. 2 min 5 s. Content download and browser flows not covered (`--skip-content`) |
-| Windows / WSL2 / `setup.ps1` | — | **unverified** (never run on Windows) |
-| Phones, PWA | earlier emulation (iPhone 13, Pixel 7) | emulated only; physical devices need the owner |
-| Desktop browsers | — | not run in this pass (planned for the final regression, F-V) |
+| Windows / WSL2 / `setup.ps1` | — | **unverified**: never run on Windows (no Windows machine here); stays unverified for v1.0 unless the owner runs it |
+| Phones, PWA | earlier emulation (iPhone 13, Pixel 7) | **unverified on physical devices**: emulated only; a physical run needs the owner's phones |
+| Desktop browsers | headless Chromium (Playwright) for the CSP trial, 30 pages | Chromium only; Firefox and Safari **unverified** (F-V) |
 
 ## 10. Final integrated regression *(later; F-V in the development plan)*
 
@@ -422,7 +468,13 @@ licence and credits section stays the record. The options are kept for reference
 - #59: Phase 3 security. **Merged and live** (d5b23e31, 2026-12-16 15:14).
 - #66: Phase 3 data integrity (D1, D2). **Merged and live** (79d6f4bf, 2026-12-17 02:16).
 - #68: this report and the docs fixes. **Merged and live** with #66.
-- This change: the owner's decisions of 2026-12-17 (backup retention, licensing, token key).
+- #80, #82: the owner's decisions of 2026-12-17 (backup retention, licensing, token key, RPO, outside check). Merged.
+- #84: HTTP access tests for Phase 2's DM tools and fight marks. Merged.
+- #86: Content-Security-Policy. Merged, live 2026-12-22.
+- #92: content-management lists answer on a real install. Merged, live 876a0cc6 (2026-12-22; verified backup first,
+  character snapshot identical, `/api/elements/feats` 200, door 401, 0 API errors).
+- #97: web dependency security updates (below).
+- This change: completion of Phase 3 (§5, §6, §9, decisions with recommendations).
 
 ## 13. v1.0 recommendation *(later)*
 

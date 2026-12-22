@@ -36,10 +36,30 @@ does not make it a contributor.
 - [Incudo](https://github.com/WCH-Softworks/Incudo) (MIT, reviewed at `802904a8`): its verification suite suggested
   edge cases Starfall's tests did not pin down (two items setting the same score, heavy armour with a negative
   Dexterity, armour carried but not worn). Starfall's tests for them were written independently, with expected values
-  from the rules.
+  from the rules. Its ADR 0042 (an oracle against the answers Aurora wrote into character files, where what fails is
+  a difference between two engine versions on the same content, not an old difference with Aurora) is the method of
+  Starfall's private regression gate.
+- [Aurora Borealis](https://github.com/alon-mini/borealis) (Apache-2.0, tests reviewed at `a1291e08`): its seeded
+  property tests (random valid characters; level up then down, save then load, give the same character) are the model
+  for the round trips in Starfall's generated-character checks.
+- [Soul Forge](https://github.com/hrozno2/SoulForge) (MIT, `3ccf8b7`), [DaybreakBuilder](https://github.com/SpikeTheDragon40k/DaybreakBuilder)
+  (MIT, `10a29c48`), [Aurora Lights](https://github.com/Idle-Handz/Aurora-Lights) (MIT, `3e4f4bb`; a behavioural
+  reference only, because its source is reconstructed from Aurora's assemblies) and
+  [Heroquill](https://github.com/Mystikal91/heroquill) (MIT, `12ae435`): their tests, checklists and formats were
+  compared with Starfall's; the findings are in `docs/ai/PHASE_4_COMPLETION_REPORT.md`.
 
 ## Third-party packages
 
 Libraries are used under their own licences, as listed in `Directory.Packages.props` (server) and the
 `package.json` files under `src/frontend` (web app). The PDF sheet's fonts (Carlito, Source Sans 3, SIL Open Font
 License) ship with their licence files in `src/frontend/apps/builder-app/src/assets/sheet/`.
+
+Checked on 2026-12-22 (the web app's production dependency tree, 582 packages, and the server's packages):
+
+- **Web app:** MIT (476), ISC (36), Apache-2.0 (29), BSD-2/3-Clause (20), 0BSD and BlueOak-1.0.0 (4), MIT with Zlib
+  or ISC (5); DOMPurify (MPL-2.0 or Apache-2.0); lightningcss (MPL-2.0, used while building the styles, not shipped);
+  browser data `caniuse-lite` (CC-BY-4.0) and `argparse` (Python-2.0), both build-time only. The interface fonts
+  **Inter** and **Noto Sans** (`@fontsource-variable/*`, SIL Open Font License 1.1) are bundled into the web app; their
+  licence travels with the packages.
+- **Server:** the .NET and Entity Framework packages are MIT (.NET Foundation); FastEndpoints and the others are MIT
+  or Apache-2.0. Moq and Reqnroll (BSD-3-Clause) are used by the tests only and are not in the images.
