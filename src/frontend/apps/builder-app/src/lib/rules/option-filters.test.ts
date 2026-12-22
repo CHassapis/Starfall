@@ -96,6 +96,8 @@ describe("rules and book filters", () => {
     expect(rulesOf("Monster Manual (2025)")).toBe("2024");
     expect(rulesOf("Player's Handbook")).toBe("2014");
     expect(rulesOf("Tasha's Cauldron of Everything")).toBe("2014");
+    // the server knows the later books by their release: its answer goes before the name
+    expect(sourceFacets("Eberron: Forge of the Artificer", "2024")).toEqual({ rules: ["2024"], source: ["Eberron: Forge of the Artificer"] });
     expect(rulesOf(null)).toBe("2014");
     // Unearthed Arcana for the 2024 rules names its books so
     expect(rulesOf("Unearthed Arcana 2026: Villainous Options (2024 rules)")).toBe("2024");

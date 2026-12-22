@@ -391,10 +391,11 @@ function CasterCard({
           </div>
         )}
 
-        <SpellBrowser label={`${c.name} spells`} entries={visible.map((r) => {
+        <SpellBrowser label={`${c.name} spells`} rules={{ edition: c.edition }} entries={visible.map((r) => {
           const problem = r.preparable && !r.prepared ? prepareProblem(c, magic, r.spell.elementId) : null;
           return { id: r.spell.elementId, name: r.spell.name, figures: { ...figures?.get(r.spell.elementId), level: r.spell.level }, source: figures?.get(r.spell.elementId)?.source,
             status: r.spell.kind === "always" ? "Always prepared · does not count toward your limit" : r.spell.level === 0 ? "Cantrip · no slot needed" : r.prepared ? "Prepared" : r.preparable ? "Not prepared" : "Known",
+            picked: r.prepared || !r.preparable,
             requirement: r.stale ? "No longer available with your current level or enabled sources. Remove it to free a selection." : problem,
             action: r.preparable ? <Button variant={r.prepared ? "outline" : "default"} disabled={busy || !!problem} onClick={() => { onChange((m) => togglePrepared(c, m, r.spell.elementId)); toast(`${r.spell.name} ${r.prepared ? "unprepared" : "prepared"}`); }}>{r.prepared ? "Unprepare" : "Prepare"}</Button> : undefined };
         })} />

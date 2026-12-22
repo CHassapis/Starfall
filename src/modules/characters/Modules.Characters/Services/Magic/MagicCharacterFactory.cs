@@ -35,8 +35,8 @@ public static class MagicCharacterFactory
             character.RestrictedSources.ToList());
     }
 
-    /// <summary>The same character with its classes' books filled in (see <see cref="MagicClass.Source"/>).</summary>
-    public static async Task<MagicCharacter> WithClassSourcesAsync(MagicCharacter input, IElementsModuleQueries elements)
+    /// <summary>The same character with which of its classes are from the 2024 rules (see <see cref="MagicClass.Revised"/>).</summary>
+    public static async Task<MagicCharacter> WithClassRulesAsync(MagicCharacter input, IElementsModuleQueries elements)
     {
         var elementOf = input.Registrations.ToDictionary(r => r.Id, r => r.ElementId);
         var ids = input.Classes.Select(c => elementOf.GetValueOrDefault(c.RegistrationId)).Where(id => id != Guid.Empty).Distinct().ToList();
@@ -44,10 +44,11 @@ public static class MagicCharacterFactory
         {
             return input;
         }
-        var sources = (await elements.GetElementsWithRules(ids)).ToDictionary(e => e.Id, e => e.Source);
+        var revisedBooks = await elements.GetRevisedBooks();
+        var revised = (await elements.GetElementsWithRules(ids)).Where(e => BookRules.Of(e.Source, revisedBooks) == BookRules.Revised).Select(e => e.Id).ToHashSet();
         return input with
         {
-            Classes = [.. input.Classes.Select(c => c with { Source = sources.GetValueOrDefault(elementOf.GetValueOrDefault(c.RegistrationId)) })],
+            Classes = [.. input.Classes.Select(c => c with { Revised = revised.Contains(elementOf.GetValueOrDefault(c.RegistrationId)) })],
         };
     }
 }

@@ -28,6 +28,7 @@ export function PrepareSpells({ casters, magic, onChange }: { casters: Caster[];
             </p>
             <SpellBrowser
               label={`${c.name} preparation`}
+              rules={{ edition: c.edition }}
               entries={ids.flatMap((id) => {
                 const known = c.spells.find((s) => s.elementId === id);
                 const f = index.byId?.get(id);
@@ -43,6 +44,7 @@ export function PrepareSpells({ casters, magic, onChange }: { casters: Caster[];
                     source: f?.source,
                     figures: f,
                     status: automatic ? "Always prepared" : on ? "Prepared" : "Not prepared",
+                    picked: automatic || on,
                     requirement: problem,
                     action: (
                       <Button

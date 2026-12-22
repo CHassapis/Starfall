@@ -171,7 +171,7 @@ function MobileNavigation() {
   return (
     <div className="lg:hidden">
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="outline" aria-label="Open navigation"><MenuIcon /><span className="hidden min-[390px]:inline">Menu</span></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button variant="outline" aria-label="Menu"><MenuIcon /><span className="hidden min-[390px]:inline">Menu</span></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {links.map(({ to, label, icon: Icon }) => <DropdownMenuItem key={to} asChild><Link to={to} className="min-h-11"><Icon />{label}</Link></DropdownMenuItem>)}
           <DropdownMenuSeparator />

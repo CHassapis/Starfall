@@ -52,11 +52,38 @@ internal sealed partial class FiveEToolsContent
         Classes();
         Subclasses();
         MagicItems();
+        SourceBooks();
         ReportLeftOut();
 
         _logger.LogInformation("generated from 5etools what Aurora lacks: {Counts}",
             string.Join(", ", _counts.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Value} {c.Key}")));
         return new XDocument(new XElement("elements", _generated));
+    }
+
+    /// <summary>
+    /// A <c>Source</c> element, as Aurora has for its books, for each book something was generated from and Aurora has
+    /// none for: its release date says which rules it follows (<see cref="RevisedBooks"/>).
+    /// </summary>
+    private void SourceBooks()
+    {
+        var known = _aurora.Elements.Where(e => e.Type == "Source").Select(e => NormalizeBook(e.Name)).ToHashSet(StringComparer.Ordinal);
+        var used = _generated.Select(e => (string?)e.Attribute("source")).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        foreach (var name in used.Where(n => known.Add(NormalizeBook(n))).Order(StringComparer.Ordinal))
+        {
+            var book = _books.FirstOrDefault(b => NormalizeBook(b.Value.Name) == NormalizeBook(name));
+            if (book.Value.Published is not { } published)
+            {
+                continue;
+            }
+            _generated.Add(new XElement("element",
+                new XAttribute("name", name), new XAttribute("type", "Source"), new XAttribute("source", "Core"), new XAttribute("id", IdOf("SOURCE", book.Key)),
+                new XElement("description", new XElement("p", $"{name}, from the 5etools data.")),
+                new XElement("setters",
+                    new XElement("set", new XAttribute("name", "abbreviation"), book.Key),
+                    new XElement("set", new XAttribute("name", "official"), "true"),
+                    new XElement("set", new XAttribute("name", "release"), published.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)))));
+            _counts["source books"] = _counts.GetValueOrDefault("source books") + 1;
+        }
     }
 
     /// <summary>Something the data refers to and does not have, so part of an entry (or all of it) is left out.</summary>

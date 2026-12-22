@@ -231,7 +231,7 @@ public class FiveEToolsContentTests
         var books = new Dictionary<string, (string Name, DateTime? Published)>(StringComparer.OrdinalIgnoreCase) { ["XDMG"] = ("Dungeon Master's Guide (2024)", new DateTime(2024, 11, 12)) };
         int Made(string source) => new FiveEToolsContent(new FiveEToolsJson(data),
             new FiveEToolsAuroraIndex([new("ID_TEST_BAND", "Test Band", "Magic Item", source, [], XElement.Parse("<element />"))]), books, NullLogger.Instance)
-            .Generate().Root!.Elements().Count();
+            .Generate().Root!.Elements().Count(e => (string)e.Attribute("type")! == "Magic Item");
 
         Made("Unearthed Arcana 2025: Test (2024 rules)").Should().Be(1, "the playtest text is not the published item");
         Made("Some Published Book").Should().Be(0, "Aurora has it");
@@ -273,6 +273,30 @@ public class FiveEToolsContentTests
         var text = greater.Element("description")!.Value;
         text.Should().Contain("+3 bonus to spell attack rolls").And.Contain("It hums.").And.NotContain("+1 bonus");
         greater.Descendants().Should().NotContain(x => (string?)x.Attribute("starfall") == "recognised", "the text now agrees with the structured +3");
+    }
+
+    [TestMethod]
+    public void ABookOnly5etoolsHas_GetsASourceElementWithItsRelease()
+    {
+        var data = Directory.CreateTempSubdirectory("fivetools-books").FullName;
+        File.WriteAllText(Path.Combine(data, "items.json"), """
+            {"item": [
+              {"name": "Test Ring", "source": "NEW", "rarity": "rare", "type": "RG|XDMG", "entries": ["A ring."]},
+              {"name": "Test Rod", "source": "HAD", "rarity": "rare", "type": "RD|XDMG", "entries": ["A rod."]},
+              {"name": "Test Wand", "source": "UND", "rarity": "rare", "type": "WD|XDMG", "entries": ["A wand."]}
+            ]}
+            """);
+        var books = new Dictionary<string, (string Name, DateTime? Published)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["NEW"] = ("New Book", new DateTime(2026, 11, 17)), ["HAD"] = ("Known Book", new DateTime(2025, 12, 9)), ["UND"] = ("Undated Book", null), ["OLD"] = ("Unused Book", new DateTime(2020, 1, 1)),
+        };
+        var aurora = new List<AuroraCatalogElement> { new("ID_TEST_SOURCE", "Known Book", "Source", "Core", [], XElement.Parse("<element />")) };
+
+        var sources = new FiveEToolsContent(new FiveEToolsJson(data), new FiveEToolsAuroraIndex(aurora), books, NullLogger.Instance)
+            .Generate().Root!.Elements().Where(e => (string)e.Attribute("type")! == "Source").ToList();
+
+        sources.Should().ContainSingle("only a book something was made from, that Aurora has no element for, with a date");
+        Modules.Elements.Data.RevisedBooks.BookOf(sources[0].ToString()).Should().Be("New Book", "it is one of the books of the 2024 rules");
     }
 
     [TestMethod]

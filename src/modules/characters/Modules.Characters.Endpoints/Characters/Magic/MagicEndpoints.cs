@@ -48,7 +48,7 @@ public sealed class GetSpellcastingEndpoint : EndpointWithoutRequest<Spellcastin
 
         var registrations = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationsAsync(character.Id);
         var statistics = _statistics.Calculate(character, [.. registrations]).Statistics;
-        var input = await MagicCharacterFactory.WithClassSourcesAsync(MagicCharacterFactory.Create(character, registrations, statistics), _elements);
+        var input = await MagicCharacterFactory.WithClassRulesAsync(MagicCharacterFactory.Create(character, registrations, statistics), _elements);
 
         var magic = await _spells.GetElementMagicAsync(input.Registrations.Select(r => r.ElementId).Distinct().ToList(), ct);
         await Send.OkAsync(SpellcastingFacts.Build(input, magic, await _spells.GetAsync(ct)), ct);

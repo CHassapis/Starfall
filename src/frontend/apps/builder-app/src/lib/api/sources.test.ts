@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api-client", () => ({ apiClient: {} }));
-import { defaultRestrictedSources, editionOf, homebrewSources, restrictedForEdition, switchEdition, type SourceBook } from "./sources";
+import { defaultRestrictedSources, editionOf, homebrewSources, restrictedForEdition, switchEdition, type SourceBook, rulesOfBook } from "./sources";
 
 const books: SourceBook[] = [
   { name: "Player's Handbook", group: "core", elements: 1 },
@@ -36,5 +36,19 @@ describe("sources", () => {
 
   it("lists the homebrew books a campaign hides", () => {
     expect(homebrewSources(books)).toEqual(["Homebrew", "Curse of Strahd (homebrew)"]);
+  });
+});
+
+describe("which rules a book follows", () => {
+  const books: SourceBook[] = [
+    { name: "Eberron: Forge of the Artificer", group: "supplements", elements: 1, rules: "2024" },
+    { name: "Tasha’s Cauldron of Everything", group: "supplements", elements: 1, rules: "2014" },
+  ];
+  it("is what the server says; without it, what the name says", () => {
+    expect(rulesOfBook("Eberron: Forge of the Artificer", books)).toBe("2024");
+    expect(rulesOfBook("Tasha’s Cauldron of Everything", books)).toBe("2014");
+    expect(rulesOfBook("Player’s Handbook (2024)", undefined)).toBe("2024");
+    expect(rulesOfBook("Eberron: Forge of the Artificer", undefined)).toBe("2014");
+    expect(rulesOfBook(null, books)).toBe("2014");
   });
 });

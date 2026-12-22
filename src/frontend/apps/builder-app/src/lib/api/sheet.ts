@@ -9,6 +9,7 @@ import { describeBonuses } from "@/lib/rules/custom-bonuses";
 import { generatedNameOf, isActive, isCarried, resolve, type AttackMode, type Inventory, type Resolved } from "@/lib/rules/items";
 import { restOfRegain, spellMechanicsOf, type SpellMechanics } from "@/lib/rules/battle";
 import { itemSpells, type ItemSpellRef } from "@/lib/rules/item-spells";
+import { rulesOf } from "@/lib/rules/option-filters";
 import { EMPTY_MAGIC, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import { proficiencyLevel, summarizeProficiencies, type Proficiencies, type ProficiencyRegistration } from "@/lib/rules/proficiencies";
 import type { CalculationTrace } from "@/lib/contracts/calculation-trace";
@@ -62,6 +63,8 @@ interface BatchEntry {
   name: string;
   type: string;
   source: string | null;
+  /** which rules its book follows (the server's BookRules) */
+  rules?: "2014" | "2024";
   description: string;
   setters: Record<string, string>;
   spellcasting: { name: string; ability: string } | null;
@@ -716,7 +719,7 @@ export function useSheetData(characterId: string): {
     hitDicePools: [...classDice.reduce((m, c) => m.set(c.die, (m.get(c.die) ?? 0) + c.level), new Map<number, number>())]
       .map(([sides, count]) => ({ sides, count }))
       .sort((a, b) => b.sides - a.sides),
-    edition: /\((2024|2025)\)/.test(classEntry?.source ?? "") ? "2024" : "2014",
+    edition: classEntry?.rules ?? rulesOf(classEntry?.source),
     hitPoints: figures.hitPoints,
     proficiencies: { armor: unique(proficiencies.armor), weapons: unique(proficiencies.weapons), tools: unique(proficiencies.tools) },
     languages: unique(all.filter((r) => r.type === "Language").map((r) => r.name)),

@@ -12,12 +12,19 @@ import type { CustomItem, ItemInfo } from "@/lib/rules/items";
 import { cleanBonuses } from "@/lib/rules/custom-bonuses";
 import { CustomBonusesEditor } from "@/components/custom-bonuses-editor";
 import { ITEM_CATEGORIES, NO_FILTERS, RARITIES, categoryCounts, rarityOf, searchItems, type ItemFilters } from "@/lib/rules/picker";
+import { RulesTag, VersionToggle } from "@/components/version-toggle";
+import { useRulesOfBook } from "@/lib/api/version-rules";
+import { preferredBooks, rememberBook } from "@/lib/preferred-books";
+import { groupVersions, hasVersions, toggleRow, versionLines, type BookRules, type VersionRules } from "@/lib/rules/version-groups";
 import { cn } from "@/lib/utils";
 
 import { useUnits } from "@/components/units-provider";
 import { WeightInput } from "@/components/weight-input";
 const RECENTS_KEY = "starlights.recent-items";
 const PAGE = 100;
+
+/** An item as the version grouping sees it (gear and a magic item of one name are two things). */
+const asVersion = (item: ItemInfo) => ({ id: item.id, name: item.name, source: item.source, type: item.elementType, item });
 
 function readRecents(): string[] {
   try {
@@ -52,11 +59,14 @@ export function ItemPicker({
   open,
   onOpenChange,
   restrictedSources,
+  rules,
   onAdd,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   restrictedSources: readonly string[];
+  /** the character's rules: which version of an item from several books its row shows (useVersionRules) */
+  rules?: VersionRules;
   onAdd: (add: AddItem) => void;
 }) {
   const isMobile = useIsMobile();
@@ -77,13 +87,21 @@ export function ItemPicker({
     () => (open && !query && sameFilters(filters, NO_FILTERS) ? readRecents().map((id) => catalog?.byId.get(id)).filter((i): i is ItemInfo => !!i) : []),
     [open, query, filters, catalog],
   );
-  const shown = results.slice(0, limit);
+  // one row for each item, whatever number of books have it; an open row shows every version
+  const rulesOf = useRulesOfBook();
+  const [preferred, setPreferred] = useState<readonly string[]>(preferredBooks);
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const groups = useMemo(() => groupVersions(results.map(asVersion), { rules, books: preferred }), [results, rules, preferred]);
+  const lines = useMemo(() => versionLines(groups, opened), [groups, opened]);
+  const shownLines = lines.slice(0, limit);
+  const shown = shownLines.map((l) => l.option.item);
   const current = selected ? catalog?.byId.get(selected) : isMobile ? undefined : shown[highlight];
 
   // a new search starts at the top
   useEffect(() => {
     setHighlight(0);
     setLimit(PAGE);
+    setOpened(new Set());
   }, [query, filters]);
   useEffect(() => {
     listRef.current?.querySelector(`[data-index="${highlight}"]`)?.scrollIntoView({ block: "nearest" });
@@ -105,7 +123,14 @@ export function ItemPicker({
   }
 
   function add(entry: AddItem) {
-    if (entry.item) remember(entry.item.id);
+    if (entry.item) {
+      remember(entry.item.id);
+      // a version chosen over others: its book comes first from now on
+      if (hasVersions(asVersion(entry.item), results.map(asVersion))) {
+        rememberBook(entry.item.source);
+        setPreferred(preferredBooks());
+      }
+    }
     onAdd(entry);
   }
 
@@ -114,14 +139,18 @@ export function ItemPicker({
   const activeFilters = filters.categories.length + filters.rarities.length + (filters.attunement !== "any" ? 1 : 0) + (filters.allSources ? 1 : 0) + (filters.kind !== "all" ? 1 : 0);
 
   const list = (
-    <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Items">
+    <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
       {isLoading && <Spinner className="mx-auto my-10 size-6" />}
       {recents.length > 0 && (
         <div className="border-b pb-2">
-          <p className="px-3 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Recently added</p>
-          {recents.map((item) => (
-            <ItemRow key={`r-${item.id}`} item={item} active={selected === item.id} onClick={() => setSelected(item.id)} />
-          ))}
+          <p id="recently-added" className="px-3 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Recently added
+          </p>
+          <ul aria-labelledby="recently-added">
+            {recents.map((item) => (
+              <ItemRow key={`r-${item.id}`} item={item} active={selected === item.id} onClick={() => setSelected(item.id)} />
+            ))}
+          </ul>
         </div>
       )}
       {!isLoading && results.length === 0 && (
@@ -134,21 +163,29 @@ export function ItemPicker({
           )}
         </p>
       )}
-      {shown.map((item, index) => (
-        <ItemRow
-          key={item.id}
-          item={item}
-          index={index}
-          active={selected ? selected === item.id : !isMobile && index === highlight}
-          onClick={() => {
-            setHighlight(index);
-            setSelected(item.id);
-          }}
-        />
-      ))}
-      {results.length > limit && (
+      {shownLines.length > 0 && (
+        <ul aria-label="Items">
+          {shownLines.map(({ option, option: { item }, versions, open: versionsOpen }, index) => (
+            <ItemRow
+              key={item.id}
+              item={item}
+              versions={versions}
+              versionsOpen={versionsOpen}
+              rules={versions === 1 ? undefined : rulesOf(item.source)}
+              onVersions={() => setOpened((was) => toggleRow(was, option))}
+              index={index}
+              active={selected ? selected === item.id : !isMobile && index === highlight}
+              onClick={() => {
+                setHighlight(index);
+                setSelected(item.id);
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      {lines.length > limit && (
         <button type="button" className="w-full py-3 text-sm text-muted-foreground hover:text-foreground" onClick={() => setLimit(limit + PAGE)}>
-          Show more ({results.length - limit} left)
+          Show more ({lines.length - limit} left)
         </button>
       )}
     </div>
@@ -209,7 +246,7 @@ export function ItemPicker({
                   />
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setMoreFilters(!moreFilters)} aria-expanded={moreFilters}>
-                  <FilterIcon /> <span className="hidden sm:inline">Filters</span>
+                  <FilterIcon /> <span className="sr-only sm:not-sr-only">Filters</span>
                   {activeFilters > 0 && <Badge className="ml-1 px-1.5">{activeFilters}</Badge>}
                 </Button>
                 <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => onOpenChange(false)}>
@@ -306,7 +343,7 @@ export function ItemPicker({
             <div className="flex min-h-0 flex-1">
               <div className={cn("flex min-h-0 flex-col", isMobile ? "flex-1" : "w-[45%] border-r")}>
                 <p className="px-3 py-1.5 text-xs text-muted-foreground">
-                  {results.length} {results.length === 1 ? "item" : "items"}
+                  {groups.length} {groups.length === 1 ? "item" : "items"}
                 </p>
                 {list}
               </div>
@@ -323,22 +360,41 @@ function sameFilters(a: ItemFilters, b: ItemFilters) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function ItemRow({ item, index, active, onClick }: { item: ItemInfo; index?: number; active: boolean; onClick: () => void }) {
+function ItemRow({
+  item,
+  index,
+  active,
+  onClick,
+  versions = 1,
+  versionsOpen = false,
+  onVersions,
+  rules,
+}: {
+  item: ItemInfo;
+  index?: number;
+  active: boolean;
+  onClick: () => void;
+  /** its line in the list (lib/rules/version-groups): how many versions it has, and which rules this one follows */
+  versions?: number;
+  versionsOpen?: boolean;
+  onVersions?: () => void;
+  rules?: BookRules;
+}) {
   const u = useUnits();
   const rarity = rarityOf(item);
-  return (
+  const row = (
     <button
       type="button"
-      role="option"
-      aria-selected={active}
+      aria-current={active || undefined}
       data-index={index}
       onClick={onClick}
-      className={cn("flex w-full items-center gap-2 px-3 py-2 text-left text-sm", active ? "bg-muted" : "hover:bg-muted/60")}
+      className={cn("flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm", active ? "bg-muted" : "hover:bg-muted/60", versions === 0 && "border-l-2 border-primary/40 ps-6")}
     >
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           {item.magic && <SparklesIcon className={cn("size-3.5 shrink-0", rarityColor(rarity))} />}
           <span className="truncate font-medium">{item.name}</span>
+          {rules && <RulesTag rules={rules} />}
           {item.magic?.attunement && <span className="shrink-0 text-[11px] text-muted-foreground" title="Needs attunement">A</span>}
         </span>
         <span className="block truncate text-xs text-muted-foreground">
@@ -347,6 +403,13 @@ function ItemRow({ item, index, active, onClick }: { item: ItemInfo; index?: num
       </span>
       {item.weight ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{u.weight(item.weight)}</span> : null}
     </button>
+  );
+  if (versions <= 1) return <li>{row}</li>;
+  return (
+    <li className={cn("flex items-center", active && "bg-muted")}>
+      {row}
+      <VersionToggle name={item.name} versions={versions} open={versionsOpen} onToggle={() => onVersions?.()} className="me-2" />
+    </li>
   );
 }
 

@@ -89,7 +89,7 @@ public sealed class GetCalculationTraceEndpoint : Endpoint<GetCalculationTraceRe
         SpellcastingFactsModel? spellcasting = null;
         if (key.StartsWith("spell-", StringComparison.Ordinal))
         {
-            var input = await MagicCharacterFactory.WithClassSourcesAsync(MagicCharacterFactory.Create(character, registrations, statistics), _elements);
+            var input = await MagicCharacterFactory.WithClassRulesAsync(MagicCharacterFactory.Create(character, registrations, statistics), _elements);
             var magic = await _spells.GetElementMagicAsync(input.Registrations.Select(r => r.ElementId).Distinct().ToList(), ct);
             spellcasting = SpellcastingFacts.Build(input, magic, await _spells.GetAsync(ct));
         }
@@ -108,11 +108,12 @@ public sealed class GetCalculationTraceEndpoint : Endpoint<GetCalculationTraceRe
                 // the server's own elements (abilities, skills) have no book: they say nothing of the content
                 return (Rule: r, Element: element?.Name ?? builder.RegistrationOf(r)?.AssociatedElementName ?? "", Source: element is { BuiltIn: false } ? element.Source : null);
             }).ToList();
+            var revisedBooks = await _elements.GetRevisedBooks();
             var sources = used.Select(u => u.Source).OfType<string>().Where(s => s.Length > 0).Distinct().Order(StringComparer.Ordinal).ToList();
             content = new CalculationTraceContent
             {
                 Sources = sources,
-                Editions = sources.Select(s => s.Contains("2024", StringComparison.Ordinal) ? "2024" : "2014").Distinct().Order(StringComparer.Ordinal).ToList(),
+                Editions = sources.Select(s => BookRules.Of(s, revisedBooks)).Distinct().Order(StringComparer.Ordinal).ToList(),
                 Fingerprint = CalculationTraceBuilder.Fingerprint(used),
             };
         }

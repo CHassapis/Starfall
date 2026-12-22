@@ -278,7 +278,7 @@ public class SpellcastingFactsTests
         // a subclass spellcasting from a later book (Arcana Unleashed, an Unearthed Arcana playtest) on the 2024 Monk
         var b = new Build();
         var monk = b.Add("Class", "Monk", null);
-        b.Classes.Add(new MagicClass(monk, "Monk", 7, "Player's Handbook (2024)"));
+        b.Classes.Add(new MagicClass(monk, "Monk", 7, Revised: true));
         var sub = b.Add("Archetype", "Warrior of the Mystic Arts", monk);
         b.Add("Archetype Feature", "Level 3: Spellcasting", sub, Casting("Warrior of the Mystic Arts", source: "Arcana Unleashed"));
 
@@ -290,7 +290,7 @@ public class SpellcastingFactsTests
     {
         var b = new Build();
         var rogue = b.Add("Class", "Rogue", null);
-        b.Classes.Add(new MagicClass(rogue, "Rogue", 3, "Player's Handbook"));
+        b.Classes.Add(new MagicClass(rogue, "Rogue", 3));
         var sub = b.Add("Archetype", "Arcane Trickster", rogue);
         b.Add("Archetype Feature", "Spellcasting", sub, Casting("Arcane Trickster", source: "Player's Handbook"));
 
