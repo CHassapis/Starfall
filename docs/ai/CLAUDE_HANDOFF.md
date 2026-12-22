@@ -12,8 +12,10 @@ All nine documents: [UA_2025_2026_INTEGRATION_REPORT.md](UA_2025_2026_INTEGRATIO
   edition check reads "2024" in the book name.
 - **Admin import (private script):** new UA and homebrew books start off for existing characters, except a
   character already using that book.
-- **Gotcha:** reprocess throws when content drops a rule that a character's registration uses (rule ids hash the
-  element id, rule type, name and level). Keep earlier rules when you replace content a character uses.
+- Rule ids hash the element id, rule type, name and level. Since #101, reprocess retires a rule the content no longer
+  has (with what it granted or picked) instead of throwing, so changing a used element's rules changes those characters.
+- **Live 2026-12-22 at 511d0d5d:** #101, #102 (companions on the sheet and in the simulator) and #103 (casters under a
+  2024 class are 2024); rollback `rollback-ef9f6239`.
 
 ## Earlier task (merged #33, live since 2026-10-23): warnings and errors (`fix/warnings-and-errors`)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
