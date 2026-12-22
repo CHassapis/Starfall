@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AwesomeAssertions;
+using Starlights.Integration.Drivers.CharacterCreation;
 using Starlights.Integration.Extensions;
 using Starlights.Modules.Characters.Endpoints.Campaigns;
 
@@ -10,7 +11,8 @@ namespace Starlights.Integration.Tests.Security;
 /// <summary>
 /// What a campaign shows to someone who is not its DM, asked for directly over HTTP (not through the web app):
 /// unrevealed entries, the DM's notes on an entry, the DM's notebook, an encounter's hit points and notes, the
-/// campaign archive and every DM write stay out of reach. The DM gets all of it. Synthetic data only.
+/// campaign archive and every DM write stay out of reach. The DM gets all of it. Phase 2's DM tools (party effects,
+/// party defenses) and the players' fight marks are checked the same way. Synthetic data only.
 /// </summary>
 [TestClass]
 public sealed class CampaignPrivacyEndpointTests : IntegrationTestBase
@@ -144,6 +146,59 @@ public sealed class CampaignPrivacyEndpointTests : IntegrationTestBase
         (await response.Content.ReadAsStringAsync(_integration.CancellationToken)).Should().NotContain("Revealed session");
     }
 
+    [TestMethod]
+    public async Task PartyEffectsAndDefenses_NeedThisCampaignsDmToken_AndOnlyReachItsParty()
+    {
+        await _integration.InitializeElements();
+        var hero = await _integration.GetDriver<CharacterCreationDriver>().CreateCharacterAsync();
+        var (campaignId, dmToken) = await CreateCampaignAsync([hero]);
+        var (otherId, otherDmToken) = await CreateCampaignAsync();
+        object Heal(Guid id) => new { requestId = $"r-{Guid.NewGuid():N}", targets = new[] { new { characterId = id, kind = "heal", amount = 3 } } };
+
+        using var anyone = _integration.CreateClient();
+        using var otherDm = Client(otherDmToken);
+        foreach (var client in new[] { anyone, otherDm })
+        {
+            (await client.PostAsJsonAsync($"/api/campaigns/{campaignId}/party-effect", Heal(hero), _integration.CancellationToken))
+                .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await client.GetAsync($"/api/campaigns/{campaignId}/party-defenses", _integration.CancellationToken))
+                .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+        // a DM can't reach a character outside their own party through their own campaign
+        (await otherDm.PostAsJsonAsync($"/api/campaigns/{otherId}/party-effect", Heal(hero), _integration.CancellationToken))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        using var dm = Client(dmToken);
+        (await dm.PostAsJsonAsync($"/api/campaigns/{campaignId}/party-effect", Heal(hero), _integration.CancellationToken))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await dm.GetAsync($"/api/campaigns/{campaignId}/party-defenses", _integration.CancellationToken))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [TestMethod]
+    public async Task AFightMark_ForACharacterOutsideTheParty_IsRefused()
+    {
+        await _integration.InitializeElements();
+        var hero = await _integration.GetDriver<CharacterCreationDriver>().CreateCharacterAsync();
+        var stranger = await _integration.GetDriver<CharacterCreationDriver>().CreateCharacterAsync();
+        var (campaignId, dmToken) = await CreateCampaignAsync([hero]);
+        using var entry = await AddEntryAsync(campaignId, dmToken, "encounter", "Ambush at the ford", visible: true, dmNotes: null);
+        var entryId = JsonDocument.Parse(await entry.Content.ReadAsStringAsync(_integration.CancellationToken)).RootElement.GetProperty("id").GetGuid();
+        var fight = JsonDocument.Parse("""
+            {"active":true,"round":1,"combatants":[{"id":"m1","kind":"monster","name":"Test wolf","initiative":12,"hp":11,"maxHp":11,"ac":13,"conditions":[]}]}
+            """).RootElement;
+        using var dm = Client(dmToken);
+        (await dm.PutAsJsonAsync($"/api/campaigns/{campaignId}/entries/{entryId}/fight", new SaveFightRequest(fight, 0), _integration.CancellationToken))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var anyone = _integration.CreateClient();
+        var url = $"/api/campaigns/{campaignId}/entries/{entryId}/fight/mark";
+        (await anyone.PostAsJsonAsync(url, new MarkFightRequest(stranger, "m1", "Prone", true), _integration.CancellationToken))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await anyone.PostAsJsonAsync(url, new MarkFightRequest(hero, "m1", "Prone", true), _integration.CancellationToken))
+            .StatusCode.Should().Be(HttpStatusCode.OK, "an unlocked party member may mark");
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
 
     private HttpClient Client(string token)
@@ -153,10 +208,10 @@ public sealed class CampaignPrivacyEndpointTests : IntegrationTestBase
         return client;
     }
 
-    private async Task<(Guid Id, string DmToken)> CreateCampaignAsync()
+    private async Task<(Guid Id, string DmToken)> CreateCampaignAsync(List<Guid>? party = null)
     {
         using var client = _integration.CreateClient();
-        var response = await client.PostAsJsonAsync("/api/campaigns", new SaveCampaignRequest($"Test campaign {Guid.NewGuid():N}", "Synthetic", null, [], "Test DM", DmPassword), _integration.CancellationToken);
+        var response = await client.PostAsJsonAsync("/api/campaigns", new SaveCampaignRequest($"Test campaign {Guid.NewGuid():N}", "Synthetic", null, party ?? [], "Test DM", DmPassword), _integration.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var model = (await response.Content.ReadFromJsonAsync<CampaignModel>(_integration.CancellationToken))!;
         model.DmToken.Should().NotBeNullOrEmpty();
