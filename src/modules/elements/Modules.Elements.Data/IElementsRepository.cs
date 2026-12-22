@@ -75,6 +75,12 @@ public interface IElementsRepository : IRepository
     Task<List<(string? Source, string File)>> GetAuroraSourcesAsync();
 
     /// <summary>
+    /// The original XML of every imported Aurora <c>Source</c> element (a book's own entry: its abbreviation, url,
+    /// whether it is official or playtest material).
+    /// </summary>
+    Task<List<string>> GetAuroraSourceElementsXmlAsync();
+
+    /// <summary>
     /// Element ids by Aurora id, for the given Aurora ids that were imported.
     /// </summary>
     Task<Dictionary<string, Guid>> GetElementIdsByAuroraIdsAsync(IReadOnlyCollection<string> auroraIds);
