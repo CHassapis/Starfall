@@ -229,3 +229,14 @@ and simulator display of the features' text.
   failure, and snapshots before and after were identical.
 - **Sources:** the nine books are listed under Unearthed Arcana and are off for every character. The one exception
   is the character on the earlier conversion: the two books it uses stay on, and its choices are intact.
+
+**Follow-ups closed, 2026-12-22** (live 511d0d5d):
+- **#103:** a caster under a 2024 class counts as 2024 whatever its subclass's book (Arcana Unleashed, Heroes of
+  Faerûn, these playtest books).
+- **#101:** reprocess retires grants and choices the content no longer has, instead of stopping. The character on
+  the earlier Defiled Sorcery conversion now has the 2024 versions of its subclass spells.
+- **#102:** the sheet has a Companions section and the Battle Action Simulator offers "From your build", for Aurora
+  companions (this Vestige, Arcana Unleashed's, the 2024 Beast Master's beast and others). Checked in a browser at
+  desktop and mobile sizes.
+
+Still open: Arcana Unleashed's own Vestige companion data lowers its proficiency bonus by 2 (upstream content).
