@@ -528,6 +528,30 @@ internal sealed class AuroraImporter : IAuroraImporter
         var (appended, unmatched) = ApplyAppends(documents);
         // then Starlights' corrections to rules as they are written (a walking speed referred to as "speed")
         BuiltIn.BuiltInContent.CorrectRules(documents.Select(d => d.Document));
+        // then what magic item texts state in familiar words and no rule covers ("you gain a +1 bonus to saving throws"):
+        // added as rules, below Aurora's rules and Starlights' corrections; never to homebrew, the owner's deliberate content
+        var recognised = new List<(string Id, string Name, IReadOnlyList<Mechanics.RecognisedEffect> Effects)>();
+        var support = Mechanics.TextMechanics.Apply(documents.Where(d => !d.File.StartsWith(HomebrewPrefix, StringComparison.Ordinal)).Select(d => d.Document), recognised);
+        var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (file, document) in documents)
+        {
+            foreach (var id in document.Descendants("element").Select(e => (string?)e.Attribute("id")).OfType<string>())
+            {
+                fileOf.TryAdd(id, file);
+            }
+        }
+        foreach (var (id, name, effects) in recognised)
+        {
+            var file = fileOf.GetValueOrDefault(id, string.Empty);
+            diagnostics.Add(new ImportDiagnostic(ImportDiagnosticSeverity.Info, ImportDiagnosticCode.MechanicRecognised, ImportDiagnostic.ImporterOf(file),
+                $"{name}: {string.Join(", ", effects.Select(Mechanics.TextMechanics.Describe))}, read from its text") { File = file, ElementId = id });
+        }
+        foreach (var id in support.Where(x => x.Value == Mechanics.MechanicsSupport.Conflict).Select(x => x.Key))
+        {
+            var file = fileOf.GetValueOrDefault(id, string.Empty);
+            diagnostics.Add(new ImportDiagnostic(ImportDiagnosticSeverity.Warning, ImportDiagnosticCode.MechanicConflict, ImportDiagnostic.ImporterOf(file),
+                $"{id}: its text states another value than its rules for the same thing; nothing was added from the text") { File = file, ElementId = id });
+        }
 
         // feats whose prerequisite Aurora only describes are checked with what 5etools records for them
         if (_fiveETools.Available)

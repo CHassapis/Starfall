@@ -38,9 +38,9 @@ export type ImportDiagnosticSeverity = "error" | "warning" | "info";
 
 export const ImportDiagnosticSeverityValues = ["error", "warning", "info"] as const satisfies readonly ImportDiagnosticSeverity[];
 
-export type ImportDiagnosticCode = "unreadable-file" | "index-entry-missing" | "append-target-missing" | "grant-unresolved" | "class-feature-missing" | "subclass-class-missing" | "element-missing" | "choice-unmatched" | "invalid-value" | "replaces-existing" | "stale-revision" | "duplicate-id" | "element-incomplete" | "requirement-unsupported" | "text-only" | "entries-skipped";
+export type ImportDiagnosticCode = "unreadable-file" | "index-entry-missing" | "append-target-missing" | "grant-unresolved" | "class-feature-missing" | "subclass-class-missing" | "element-missing" | "choice-unmatched" | "invalid-value" | "replaces-existing" | "stale-revision" | "duplicate-id" | "element-incomplete" | "requirement-unsupported" | "text-only" | "entries-skipped" | "mechanic-recognised" | "mechanic-conflict";
 
-export const ImportDiagnosticCodeValues = ["unreadable-file", "index-entry-missing", "append-target-missing", "grant-unresolved", "class-feature-missing", "subclass-class-missing", "element-missing", "choice-unmatched", "invalid-value", "replaces-existing", "stale-revision", "duplicate-id", "element-incomplete", "requirement-unsupported", "text-only", "entries-skipped"] as const satisfies readonly ImportDiagnosticCode[];
+export const ImportDiagnosticCodeValues = ["unreadable-file", "index-entry-missing", "append-target-missing", "grant-unresolved", "class-feature-missing", "subclass-class-missing", "element-missing", "choice-unmatched", "invalid-value", "replaces-existing", "stale-revision", "duplicate-id", "element-incomplete", "requirement-unsupported", "text-only", "entries-skipped", "mechanic-recognised", "mechanic-conflict"] as const satisfies readonly ImportDiagnosticCode[];
 
 export type ImportDiagnosticImporter = "aurora" | "5etools" | "homebrew" | "aurora-character";
 
