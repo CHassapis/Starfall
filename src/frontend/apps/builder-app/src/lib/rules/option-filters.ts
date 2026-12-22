@@ -137,3 +137,26 @@ export function spellDetails(spell: SpellOptionDataModel): { label: string; valu
 export function classLists(spell: SpellOptionDataModel): string[] {
   return [...new Set((spell.lists ?? []).filter((l) => !/\bspells?\b/i.test(l) && !/^UA\b/.test(l)))].sort((a, b) => a.localeCompare(b));
 }
+
+/**
+ * The filter groups of any choice list: the rules (2014 or 2024) and the book. A group shows only when it tells the
+ * options apart (facetValues), so a list from one book has none.
+ */
+export const SOURCE_FACETS: Facet[] = [
+  { key: "rules", label: "Rules", order: ["2024", "2014"] },
+  { key: "source", label: "Book" },
+];
+
+/**
+ * Which rules a book follows, from its name as the content gives it: the 2024 books carry "(2024)" (or a later year)
+ * in their name, as the server's own check reads them; everything else is 2014.
+ */
+export function rulesOf(source: string | null | undefined): "2014" | "2024" {
+  return source && /\((?:202[4-9]|20[3-9]\d)\)/.test(source) ? "2024" : "2014";
+}
+
+/** An option's rules and book, as filter values (no book: no values). */
+export function sourceFacets(source: string | null | undefined): Record<string, string[]> {
+  return source ? { rules: [rulesOf(source)], source: [source] } : {};
+}
+

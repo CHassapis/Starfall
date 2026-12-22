@@ -5,7 +5,8 @@ import { SaveBar } from "./save-bar";
 import { toast } from "sonner";
 import { ElementPanel } from "@/components/element-panel";
 import { SearchSelect } from "@/components/search-select";
-import { SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind } from "@/lib/rules/option-filters";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { SPELL_FACETS, SOURCE_FACETS, sourceFacets, spellDetails, spellFacets, spellHint, spellKind } from "@/lib/rules/option-filters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -593,6 +594,8 @@ function ChoiceRow({
 }) {
   const u = useUnits();
   const [open, setOpen] = useState(false);
+  // an unavailable option the player asks to take anyway: confirmed first (an exception their DM agreed to)
+  const [exception, setException] = useState<{ id: string; name: string; needs: string | null } | null>(null);
   const optionsQuery = useChoiceOptions(characterId, choice.ruleId, open);
   const pickChoice = usePickChoice(characterId);
   const clearChoice = useClearChoice(characterId);
@@ -614,14 +617,15 @@ function ChoiceRow({
           .filter(Boolean)
           .join(" · "),
         disabled: o.eligible === false,
-        facets: o.spell ? spellFacets(o.spell) : undefined,
+        // spells filter by level, school, casting and tags; every list by rules (2014/2024) and book
+        facets: { ...(o.spell ? spellFacets(o.spell) : {}), ...sourceFacets(o.source) },
         kind: o.spell ? spellKind(o.spell) : null,
         details: o.spell ? spellDetails(o.spell).map((d) => (d.label === "Range" ? { ...d, value: u.label(d.value) } : d)) : undefined,
         needs: o.prerequisite ?? (o.eligible === false ? "something you don't have yet" : null),
       })),
     [optionsQuery.data, u],
   );
-  const facets = useMemo(() => (optionsQuery.data?.options.some((o) => o.spell) ? SPELL_FACETS : undefined), [optionsQuery.data]);
+  const facets = useMemo(() => [...(optionsQuery.data?.options.some((o) => o.spell) ? SPELL_FACETS : []), ...SOURCE_FACETS], [optionsQuery.data]);
 
   const meta = [
     choice.slots > 1 ? `${choice.slot} of ${choice.slots}` : null,
@@ -680,10 +684,41 @@ function ChoiceRow({
               { onError: (e) => toast.error(`Could not pick for ${choice.name}`, { description: serverMessage(e) }) },
             );
           }}
+          onTakeAnyway={(elementId) => {
+            const o = options?.find((x) => x.id === elementId);
+            if (o) setException({ id: o.id, name: o.name, needs: o.needs });
+          }}
           onClear={() =>
             clearChoice.mutate(choice, { onError: (e) => toast.error(`Could not clear ${choice.name}`, { description: e.message }) })
           }
         />
+        <AlertDialog open={!!exception} onOpenChange={(o) => !o && setException(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Take {exception?.name} anyway?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {exception?.name} needs {exception?.needs ?? "something this character doesn't have yet"}. Take it only when your DM agreed to the
+                exception: it stays marked as not legal on this character, so anyone can see it.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  if (!exception) return;
+                  onPicked(exception.id);
+                  pickChoice.mutate(
+                    { choice, elementId: exception.id, allowIneligible: true },
+                    { onError: (e) => toast.error(`Could not pick for ${choice.name}`, { description: serverMessage(e) }) },
+                  );
+                  setException(null);
+                }}
+              >
+                Take it (the DM agreed)
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         {busy ? (
           <Spinner className="mx-2 size-4 shrink-0" />
         ) : (

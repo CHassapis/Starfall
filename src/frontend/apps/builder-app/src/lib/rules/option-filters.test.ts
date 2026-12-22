@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpellOptionDataModel } from "@starlights/api-client";
-import { castingKind, facetValues, filterOptions, pickerOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount } from "./option-filters";
+import { castingKind, facetValues, filterOptions, pickerOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount, rulesOf, sourceFacets, SOURCE_FACETS } from "./option-filters";
 
 const fireball: SpellOptionDataModel = { level: 3, school: "Evocation", castingTime: "1 action", range: "150 feet", duration: "Instantaneous", components: "V, S, M", lists: ["Wizard", "Sorcerer", "Damaging Spell", "Spell Saving Throw", "UA Wizard"] };
 const shield: SpellOptionDataModel = { level: 1, school: "Abjuration", castingTime: "1 reaction", range: "Self", duration: "1 round" };
@@ -89,3 +89,25 @@ describe("filtering a list", () => {
     expect(toggleFacet(on, "level", "1st")).toEqual({ level: [] });
   });
 });
+
+describe("rules and book filters", () => {
+  it("reads the rules from the book's name", () => {
+    expect(rulesOf("Player's Handbook (2024)")).toBe("2024");
+    expect(rulesOf("Monster Manual (2025)")).toBe("2024");
+    expect(rulesOf("Player's Handbook")).toBe("2014");
+    expect(rulesOf("Tasha's Cauldron of Everything")).toBe("2014");
+    expect(rulesOf(null)).toBe("2014");
+  });
+
+  it("gives an option its rules and book as filter values", () => {
+    expect(sourceFacets("Player's Handbook (2024)")).toEqual({ rules: ["2024"], source: ["Player's Handbook (2024)"] });
+    expect(sourceFacets(null)).toEqual({});
+  });
+
+  it("shows the groups only when they tell options apart", () => {
+    const opts = [{ name: "A", facets: sourceFacets("Player's Handbook") }, { name: "B", facets: sourceFacets("Player's Handbook (2024)") }];
+    expect(facetValues(opts, SOURCE_FACETS[0])).toEqual(["2024", "2014"]);
+    expect(facetValues([opts[0]], SOURCE_FACETS[1])).toEqual([]);
+  });
+});
+

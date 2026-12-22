@@ -39,6 +39,7 @@ export function SearchSelect({
   className,
   onOpenChange,
   onSelect,
+  onTakeAnyway,
   onClear,
   onHighlight,
   facets,
@@ -53,6 +54,11 @@ export function SearchSelect({
   className?: string;
   onOpenChange?: (open: boolean) => void;
   onSelect: (id: string) => void;
+  /**
+   * Taking an option the character can't take yet, as an exception the DM agreed to (the caller confirms it and the
+   * server records it as not legal): offered under a highlighted unavailable option when given.
+   */
+  onTakeAnyway?: (id: string) => void;
   onClear?: () => void;
   onHighlight?: (id: string | null) => void;
   /** Filter groups for its options (spells: level, school, casting, tags); chips show for the groups that tell them apart. */
@@ -234,6 +240,7 @@ export function SearchSelect({
                         )}
                       >
                         {value}
+                        <span className="ms-1 text-[10px] opacity-70">{options?.filter((o) => o.facets?.[facet.key]?.includes(value)).length ?? 0}</span>
                       </button>
                     );
                   })}
@@ -325,6 +332,18 @@ export function SearchSelect({
                 Needs {current.needs}
                 {current.disabled ? ": not met yet" : ": met"}
               </p>
+            )}
+            {current.disabled && current.id !== value && onTakeAnyway && (
+              <button
+                type="button"
+                onClick={() => {
+                  changeOpen(false);
+                  onTakeAnyway(current.id);
+                }}
+                className="mt-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground max-sm:min-h-9"
+              >
+                Take it anyway (your DM agreed)…
+              </button>
             )}
           </div>
         )}
