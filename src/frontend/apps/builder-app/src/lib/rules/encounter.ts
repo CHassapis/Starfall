@@ -69,6 +69,8 @@ export interface CreatureChange {
   target: string;
   before: Partial<Pick<Combatant, "hp" | "conditions">>;
   after: Partial<Pick<Combatant, "hp" | "conditions">>;
+  /** how long the conditions the change took off had left, put back with them on an undo */
+  timers?: FightTimer[];
 }
 
 /** A party member's state before a party effect, and the revision the effect left (the server's PartySnapshot). */
@@ -89,7 +91,12 @@ export interface FightHistoryEntry {
   text: string;
   creatures?: CreatureChange[];
   party?: PartyChange[];
+  /** the whole entry was taken back (its creatures and every party member) */
   undone?: boolean;
+  /** its creatures were put back (an entry with party members too waits for them) */
+  creaturesUndone?: boolean;
+  /** the party members already put back, when some of them could not be (changed since): a retry skips them */
+  partyUndone?: string[];
 }
 
 /** How many entries the fight keeps (the newest). */
@@ -111,18 +118,48 @@ export function changedSince(fight: Fight, entry: FightHistoryEntry): string[] {
   });
 }
 
-/** The fight with the entry's creature changes taken back and the entry marked undone (check changedSince first). */
+/** Whether every part of the entry has been taken back. */
+function allUndone(e: FightHistoryEntry): boolean {
+  const creatures = !e.creatures?.length || !!e.creaturesUndone;
+  const party = (e.party ?? []).every((p) => (e.partyUndone ?? []).includes(p.characterId));
+  return creatures && party;
+}
+
+/**
+ * The fight with the entry's creature changes taken back (check changedSince first): conditions it took off come back
+ * with the time they had left, and the entry is marked undone once its party members are put back too.
+ */
 export function undoCreatures(fight: Fight, entryId: string): Fight {
   const entry = (fight.history ?? []).find((e) => e.id === entryId);
-  if (!entry || entry.undone || changedSince(fight, entry).length) return fight;
+  if (!entry || entry.undone || entry.creaturesUndone || changedSince(fight, entry).length) return fight;
+  const have = new Set((fight.timers ?? []).map((t) => t.id));
+  const back = (entry.creatures ?? []).flatMap((ch) => ch.timers ?? []).filter((t) => !have.has(t.id));
   return {
     ...fight,
+    timers: back.length ? [...(fight.timers ?? []), ...back] : fight.timers,
     combatants: fight.combatants.map((c) => {
       const ch = (entry.creatures ?? []).find((x) => x.target === c.id);
       return ch ? { ...c, ...ch.before } : c;
     }),
-    history: (fight.history ?? []).map((e) => (e.id === entryId ? { ...e, undone: true } : e)),
+    history: (fight.history ?? []).map((e) => (e.id === entryId ? markUndone({ ...e, creaturesUndone: true }) : e)),
   };
+}
+
+const markUndone = (e: FightHistoryEntry): FightHistoryEntry => (allUndone(e) ? { ...e, undone: true } : e);
+
+/** The fight with one party member of the entry put back (the server's undo succeeded or had already been done). */
+export function partyUndone(fight: Fight, entryId: string, characterId: string): Fight {
+  return {
+    ...fight,
+    history: (fight.history ?? []).map((e) =>
+      e.id === entryId && !(e.partyUndone ?? []).includes(characterId) ? markUndone({ ...e, partyUndone: [...(e.partyUndone ?? []), characterId] }) : e,
+    ),
+  };
+}
+
+/** The party members of the entry still to put back. */
+export function partyToUndo(entry: FightHistoryEntry): PartyChange[] {
+  return (entry.party ?? []).filter((p) => !(entry.partyUndone ?? []).includes(p.characterId));
 }
 
 /** The fight with changed creatures, and the history entry that can take the change back. */
@@ -132,7 +169,10 @@ export function changeCreatures(fight: Fight, patches: { target: string; patch: 
     const p = patches.find((x) => x.target === c.id);
     if (!p) return c;
     const before = Object.fromEntries(Object.keys(p.patch).map((k) => [k, c[k as keyof Combatant]])) as CreatureChange["before"];
-    creatures.push({ target: c.id, before, after: p.patch });
+    // the conditions it loses keep how long they had left, for an undo (the page drops their timers as lapsed)
+    const lost = p.patch.conditions ? c.conditions.filter((k) => !p.patch.conditions!.some((x) => x.name === k.name)).map((k) => k.name) : [];
+    const timers = (fight.timers ?? []).filter((t) => t.target === c.id && lost.includes(t.condition));
+    creatures.push(timers.length ? { target: c.id, before, after: p.patch, timers } : { target: c.id, before, after: p.patch });
     return { ...c, ...p.patch };
   });
   return withHistory({ ...fight, combatants }, { ...entry, creatures });
@@ -349,7 +389,9 @@ export function nextTurn(fight: Fight, random: () => number = Math.random): Figh
   const round = at >= 0 && next === 0 ? fight.round + 1 : fight.round;
   const id = order[next].id;
   // conditions whose time ran out (a party member's go through their own state: see expiredOnNextTurn)
-  fight = withoutTimers(fight, countDown(fight.timers ?? [], at >= 0 ? fight.turn : null, id).expired);
+  // the timers that counted down keep their new count (a 10-round condition is 9 rounds from ending, and so on)
+  const { left, expired } = countDown(fight.timers ?? [], at >= 0 ? fight.turn : null, id);
+  fight = withoutTimers({ ...fight, timers: [...left, ...expired] }, expired);
   // what lasts until the start of a creature's next turn ends now: its Dodge, its Reckless Attack
   const combatants = fight.combatants.map((c) => {
     if (c.id !== id) return c;

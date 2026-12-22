@@ -21,7 +21,7 @@ import { applyDefense, DAMAGE_TYPES, DEFENSE_MODES, defenseFor, type Defenses, t
 import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
-import { changeCreatures, changedSince, concentrationCheck, expiredOnNextTurn, undoCreatures, withHistory, type FightHistoryEntry, health, inOrder, isConcentrating, lapsedTimers, MARKS, nextTurn, timerLabel, withoutTimers, type Combatant, type Fight, type FightTimer } from "@/lib/rules/encounter";
+import { changeCreatures, changedSince, concentrationCheck, expiredOnNextTurn, partyToUndo, partyUndone, undoCreatures, withHistory, type FightHistoryEntry, health, inOrder, isConcentrating, lapsedTimers, MARKS, nextTurn, timerLabel, withoutTimers, type Combatant, type Fight, type FightTimer } from "@/lib/rules/encounter";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
 import { areaDamage } from "@/lib/rules/monster-actions";
 import { cn } from "@/lib/utils";
@@ -134,17 +134,22 @@ export function EncounterPage() {
   // a change to monsters or NPCs, kept in the history with what it was before
   const changeMonsters = (patches: { target: string; patch: Partial<Pick<Combatant, "hp" | "conditions">> }[], text: string, extra?: (x: Fight) => Fight) =>
     apply((x) => changeCreatures(extra ? extra(x) : x, patches, { ...stamp(), text }));
+  // each part is marked as it is put back, so a party member who changed since leaves the rest undone and the
+  // entry open for a retry of what is left; the request id is the entry's, so a retry never applies an undo twice
   const undo = (entry: FightHistoryEntry) => {
-    if (entry.creatures?.length) {
+    if (entry.creatures?.length && !entry.creaturesUndone) {
       const changed = changedSince(f, entry);
       if (changed.length) return toast.error(`Can't undo: ${changed.join(", ")} changed since.`);
       apply((x) => undoCreatures(x, entry.id));
     }
-    for (const p of entry.party ?? [])
-      partyUndo.mutate(p, {
-        onSuccess: () => apply((x) => ({ ...x, history: (x.history ?? []).map((e) => (e.id === entry.id ? { ...e, undone: true } : e)) })),
-        onError: (e) => toast.error(e.message.includes("409") ? "Can't undo: they changed since (their own simulator, or another change)." : e.message),
-      });
+    for (const p of partyToUndo(entry))
+      partyUndo.mutate(
+        { ...p, requestId: `undo-${entry.id}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) },
+        {
+          onSuccess: () => apply((x) => partyUndone(x, entry.id, p.characterId)),
+          onError: (e) => toast.error(e.message.includes("409") ? "Can't undo for one of them: they changed since (their own simulator, or another change)." : e.message),
+        },
+      );
   };
   // a party member's conditions whose time ran out come off their own state
   const endForParty = (timers: FightTimer[]) => {
@@ -600,7 +605,7 @@ function FightHistory({ history, onUndo }: { history: FightHistoryEntry[]; onUnd
             <span className={cn("min-w-0 flex-1", e.undone && "text-muted-foreground line-through")}>{e.text}</span>
             {!e.undone && (e.creatures?.length || e.party?.length) ? (
               <Button size="sm" variant="ghost" className="h-7" onClick={() => onUndo(e)}>
-                Undo
+                {e.creaturesUndone || e.partyUndone?.length ? "Undo the rest" : "Undo"}
               </Button>
             ) : null}
           </li>

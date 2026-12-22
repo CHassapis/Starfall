@@ -182,8 +182,9 @@ export function partyEffectMessages(results: PartyEffectResult[]): string[] {
 export function usePartyUndo(campaignId: string, entryId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (u: { characterId: string; revision: number; before: unknown }) =>
-      apiClient.post<object, PartyEffectResult>(`/api/campaigns/${campaignId}/party-effect/undo`, { requestId: requestId(), ...u }),
+    // a fixed request id (the history entry's) makes a retry after a lost answer a no-op instead of a conflict
+    mutationFn: (u: { characterId: string; revision: number; before: unknown; requestId?: string }) =>
+      apiClient.post<object, PartyEffectResult>(`/api/campaigns/${campaignId}/party-effect/undo`, { ...u, requestId: u.requestId ?? requestId() }),
     onSuccess: (_r, u) => {
       qc.invalidateQueries({ queryKey: fightKey(campaignId, entryId) }).catch(() => {});
       qc.invalidateQueries({ queryKey: ["builder", u.characterId, "combat"] }).catch(() => {});
