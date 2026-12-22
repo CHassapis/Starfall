@@ -109,6 +109,8 @@ public class FiveEToolsContentTests
         var all = aurora.Concat(generated.Select(e => new AuroraCatalogElement((string)e.Attribute("id")!, (string)e.Attribute("name")!, (string)e.Attribute("type")!,
             (string?)e.Attribute("source"), ((string?)e.Element("supports"))?.Split(',', StringSplitOptions.TrimEntries).ToList() ?? [], e))).ToList();
         var known = all.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        // Starfall's built-in damage conditions (resistance, immunity, vulnerability for every damage type), which items grant
+        known.UnionWith(Services.BuiltIn.BuiltInContent.ConditionsDocument().Descendants("element").Select(e => (string)e.Attribute("id")!));
         var byType = all.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.ToList());
         var problems = new List<string>();
         foreach (var element in generated)
@@ -160,6 +162,8 @@ public class FiveEToolsContentTests
         var all = aurora.Concat(generated.Select(e => new AuroraCatalogElement((string)e.Attribute("id")!, (string)e.Attribute("name")!, (string)e.Attribute("type")!,
             (string?)e.Attribute("source"), ((string?)e.Element("supports"))?.Split(',', StringSplitOptions.TrimEntries).ToList() ?? [], e))).ToList();
         var known = all.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        // Starfall's built-in damage conditions (resistance, immunity, vulnerability for every damage type), which items grant
+        known.UnionWith(Services.BuiltIn.BuiltInContent.ConditionsDocument().Descendants("element").Select(e => (string)e.Attribute("id")!));
         var byType = all.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.ToList());
         var problems = new List<string>();
         foreach (var element in generated)
@@ -215,6 +219,62 @@ public class FiveEToolsContentTests
         // the subclass choice at level 3 offers Aurora's Wizard subclasses, and ASIs are feats
         features.SelectMany(f => f.Descendants("select")).Should().Contain(s => (string)s.Attribute("type")! == "Archetype");
         features.SelectMany(f => f.Descendants("select")).Should().Contain(s => (string)s.Attribute("type")! == "Feat" && ((string)s.Attribute("name")!).Contains("Wizard 4", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void MagicItemsAuroraLacks_TranslateTheirStructuredFields_AndNothingTwice()
+    {
+        // synthetic entries in 5etools' format (no book text): what Aurora has, mundane gear and the rest
+        var data = Directory.CreateTempSubdirectory("fivetools-items").FullName;
+        File.WriteAllText(Path.Combine(data, "items.json"), """
+            {"item": [
+              {"name": "Test Ring of Warding", "source": "XDMG", "rarity": "rare", "type": "RG|XDMG", "reqAttune": true, "bonusAc": "+1", "bonusSavingThrow": "+1",
+               "entries": ["You gain a +1 bonus to AC and saving throws while wearing this ring."]},
+              {"name": "Test Blade", "source": "XDMG", "rarity": "very rare", "type": "M|XPHB", "baseItem": "longsword|XPHB", "bonusWeapon": "+2", "reqAttune": "by a Paladin",
+               "entries": ["You gain a +2 bonus to attack rolls and damage rolls made with this magic weapon."]},
+              {"name": "Test Amulet", "source": "XDMG", "rarity": "rare", "wondrous": true, "reqAttune": true, "ability": {"static": {"con": 19}}, "charges": 3,
+               "entries": ["Your Constitution score is 19 while you wear this amulet."]},
+              {"name": "Test Mantle", "source": "XDMG", "rarity": "uncommon", "wondrous": true,
+               "entries": ["While wearing this mantle, you have resistance to cold damage. As a bonus action, you can gain a +2 bonus to AC for 1 minute."]},
+              {"name": "Bag of Holding", "source": "XDMG", "rarity": "uncommon", "wondrous": true, "entries": ["A bag."]},
+              {"name": "Test Rope", "source": "XPHB", "rarity": "none", "type": "G|XPHB", "entries": ["A rope."]}
+            ]}
+            """);
+        var aurora = new List<AuroraCatalogElement> { new("ID_TEST_BAG", "Bag of Holding", "Magic Item", "Dungeon Master’s Guide (2024)", [], XElement.Parse("<element />")) };
+        var books = new Dictionary<string, (string Name, DateTime? Published)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["XDMG"] = ("Dungeon Master's Guide (2024)", new DateTime(2024, 11, 12)),
+            ["XPHB"] = ("Player's Handbook (2024)", new DateTime(2024, 9, 17)),
+        };
+        var content = new FiveEToolsContent(new FiveEToolsJson(data), new FiveEToolsAuroraIndex(aurora), books, NullLogger.Instance);
+
+        var items = content.Generate().Root!.Elements().Where(e => (string)e.Attribute("type")! == "Magic Item").ToDictionary(e => (string)e.Attribute("name")!);
+
+        items.Keys.Should().BeEquivalentTo(["Test Ring of Warding", "Test Blade", "Test Amulet", "Test Mantle"], "Aurora has the bag; the rope is not magic");
+        string? Set(XElement item, string name) => item.Element("setters")!.Elements("set").FirstOrDefault(s => (string)s.Attribute("name")! == name)?.Value;
+        List<(string, string)> Stats(XElement item) => [.. item.Descendants("stat").Select(s => ((string)s.Attribute("name")!, (string)s.Attribute("value")!))];
+
+        var ring = items["Test Ring of Warding"];
+        (Set(ring, "type"), Set(ring, "rarity"), Set(ring, "attunement")).Should().Be(("Ring", "Rare", "true"));
+        Stats(ring).Should().Contain(("ac:misc", "1")).And.Contain(("wisdom:save:misc", "1")).And.HaveCount(7);
+
+        var blade = items["Test Blade"];
+        (Set(blade, "type"), Set(blade, "weapon"), Set(blade, "enhancement")).Should().Be(("Weapon", "Longsword", "2"));
+        blade.Element("setters")!.Elements("set").Single(s => (string)s.Attribute("name")! == "attunement").Attribute("addition")!.Value.Should().Be("by a Paladin");
+
+        var amulet = items["Test Amulet"];
+        Stats(amulet).Should().Equal(("constitution:score:set", "19"));
+        Set(amulet, "charges").Should().Be("3");
+
+        // the text says again what the structured fields say: nothing is added twice
+        foreach (var structured in new[] { ring, blade, amulet })
+        {
+            structured.Descendants().Should().NotContain(x => (string?)x.Attribute("starfall") == "recognised");
+        }
+        // the mantle has no structured field: its always-on resistance comes from the text; the activated AC does not
+        var mantle = items["Test Mantle"];
+        mantle.Descendants("grant").Select(g => ((string)g.Attribute("id")!, (string?)g.Attribute("starfall"))).Should().Equal(("ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_COLD", "recognised"));
+        Stats(mantle).Should().BeEmpty();
     }
 
     [TestMethod]

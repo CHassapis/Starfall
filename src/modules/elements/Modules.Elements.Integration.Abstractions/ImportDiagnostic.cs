@@ -150,4 +150,10 @@ public enum ImportDiagnosticCode
 
     /// <summary>5etools entries left out for one reason (<see cref="ImportDiagnostic.Detail"/>), how many in <see cref="ImportDiagnostic.Count"/>.</summary>
     [JsonStringEnumMemberName("entries-skipped")] EntriesSkipped,
+
+    /// <summary>An always-on effect a magic item states only in its text was added as a rule (recognised, not hand-written).</summary>
+    [JsonStringEnumMemberName("mechanic-recognised")] MechanicRecognised,
+
+    /// <summary>An element's text and its rules give different values for the same thing: nothing was added; review it.</summary>
+    [JsonStringEnumMemberName("mechanic-conflict")] MechanicConflict,
 }

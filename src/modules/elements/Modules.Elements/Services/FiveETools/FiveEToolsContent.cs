@@ -51,6 +51,7 @@ internal sealed partial class FiveEToolsContent
         Species();
         Classes();
         Subclasses();
+        MagicItems();
         ReportLeftOut();
 
         _logger.LogInformation("generated from 5etools what Aurora lacks: {Counts}",
@@ -97,6 +98,8 @@ internal sealed partial class FiveEToolsContent
         [Reprinted] = "reprinted in a later book, whose printing is used instead",
         [NotForPlayers] = "not for player characters (sidekicks, NPC species)",
         [AuroraHasIt] = "already in the Aurora content, whose version is used",
+        [CopiedEntry] = "a copy of another entry with edits (not resolved; the original is used where Aurora or 5etools has it)",
+        [NotAMagicItem] = "not a magic item a character carries (mundane gear, treasure, vehicles)",
     };
 
     // why entries were left out, each once however often it is looked at (subraces are, twice): "family|name|source" → reason

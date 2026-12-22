@@ -33,6 +33,8 @@ export interface NightlyStatus {
   changes: string[];
   failures: string[];
   lastSuccessAt?: string | null;
+  /** an update tried on the test copy and held back from the live database: it would change characters' figures */
+  held?: { since?: string | null; content: string[]; differences: string[]; promoteCommand?: string | null } | null;
 }
 
 export interface ContentStatus {
@@ -261,6 +263,30 @@ export function ContentStatusSection({ status, step, onUpdate, updating }: { sta
                 <div className={cn(nightly.ok === false && "text-destructive")}>
                   {nightly.ok === false ? `Last run ${when(nightly.finishedAt)}: ${nightly.failures.length} step(s) failed` : `Last run ${when(nightly.finishedAt)}: fine`}
                   {nightly.changes.length === 0 && nightly.ok !== false ? ", nothing new" : ""}
+                </div>
+              )}
+              {nightly.held && (
+                <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-amber-800 dark:text-amber-300">
+                  <div>
+                    <AlertTriangleIcon className="mr-1 inline size-3.5" />
+                    Update held since {when(nightly.held.since)}: tried on the test copy first, it would change{" "}
+                    {nightly.held.differences.length === 1 ? "one figure" : `${nightly.held.differences.length} figures`} of existing characters, so the live content was left as
+                    it was.
+                  </div>
+                  {nightly.held.content.length > 0 && <div className="text-xs">Held: {nightly.held.content.join(", ")}</div>}
+                  <details className="text-xs">
+                    <summary className="cursor-pointer">What would change</summary>
+                    <ul className="mt-1 list-disc pl-5">
+                      {nightly.held.differences.map((d) => (
+                        <li key={d}>{d}</li>
+                      ))}
+                    </ul>
+                  </details>
+                  {nightly.held.promoteCommand && (
+                    <div className="text-xs">
+                      If these changes are right (an upstream correction), apply them on the server: <code className="rounded bg-muted px-1.5 py-0.5">{nightly.held.promoteCommand}</code>
+                    </div>
+                  )}
                 </div>
               )}
               {[...nightly.failures.map((f) => `failed: ${f}`), ...nightly.changes].map((line) => (

@@ -23,6 +23,7 @@ internal sealed partial class FiveEToolsAuroraIndex
         ["race"] = ["Race", "Sub Race", "Race Variant"],
         ["spell"] = ["Spell"],
         ["optionalfeature"] = ["Class Feature", "Archetype Feature", "Feat", "Feat Feature"],
+        ["item"] = ["Magic Item"],
     };
 
     private readonly Dictionary<string, AuroraCatalogElement> _byId;

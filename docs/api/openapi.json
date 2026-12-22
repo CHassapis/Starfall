@@ -4525,6 +4525,26 @@
         }
       }
     },
+    "/api/admin/content-health": {
+      "get": {
+        "tags": [
+          "Starlights.Application"
+        ],
+        "operationId": "StarlightsApplicationContentContentHealthEndpoint",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentHealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/status": {
       "get": {
         "tags": [
@@ -7023,6 +7043,96 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ContentSourceCheck"
+            }
+          }
+        }
+      },
+      "ContentHealthEntry": {
+        "required": [
+          "auroraId",
+          "name",
+          "type",
+          "source",
+          "effects"
+        ],
+        "type": "object",
+        "properties": {
+          "auroraId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ContentHealthResponse": {
+        "required": [
+          "contentVersion",
+          "counts",
+          "byType",
+          "recognised",
+          "conflicts"
+        ],
+        "type": "object",
+        "properties": {
+          "contentVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "byType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "format": "int32"
+              }
+            }
+          },
+          "recognised": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthEntry"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentHealthEntry"
             }
           }
         }
@@ -10476,7 +10586,9 @@
           "element-incomplete",
           "requirement-unsupported",
           "text-only",
-          "entries-skipped"
+          "entries-skipped",
+          "mechanic-recognised",
+          "mechanic-conflict"
         ]
       },
       "ImportDiagnosticImporter": {
@@ -11292,6 +11404,42 @@
           }
         }
       },
+      "NightlyHold": {
+        "required": [
+          "since",
+          "content",
+          "differences",
+          "promoteCommand"
+        ],
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "promoteCommand": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "NightlyStatus": {
         "required": [
           "running",
@@ -11345,6 +11493,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "held": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NightlyHold"
+              }
+            ]
           }
         }
       },

@@ -60,7 +60,7 @@ describe("the import diagnostics contract", () => {
     expect(values("ImportDiagnosticCode")).toEqual([
       "unreadable-file", "index-entry-missing", "append-target-missing", "grant-unresolved", "class-feature-missing", "subclass-class-missing",
       "element-missing", "choice-unmatched", "invalid-value", "replaces-existing", "stale-revision",
-      "duplicate-id", "element-incomplete", "requirement-unsupported", "text-only", "entries-skipped",
+      "duplicate-id", "element-incomplete", "requirement-unsupported", "text-only", "entries-skipped", "mechanic-recognised", "mechanic-conflict",
     ]);
   });
 
