@@ -1,5 +1,7 @@
 // first: keeps the browser's install prompt for the Install Starfall button (lib/install.ts)
 import "./lib/install";
+// before any form validates: no `new Function` under the Content-Security-Policy (lib/zod-config.ts)
+import "./lib/zod-config";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
