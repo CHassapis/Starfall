@@ -66,12 +66,12 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 |---|---|---|
 | P2-A1 | Unified player/DM combat state: DM damage/heal/temp HP/conditions on PCs, resistances, 0 HP, per-write revision, fight row lock, idempotent operations, stale-tab protection (+ P1-G6, + Heroquill shared-state review, + P3 D-items for combat) | done (#77, #78, #79; live) |
 | P2-A2 | Concentration prompts from any damage path | done (#81, live 3005dfa5) |
-| P2-A3 | Condition/effect durations | done (#83, live d01d7f73) |
-| P2-A4 | Small encounter history with safe undo | done (#87, live 308062e4) |
+| P2-A3 | Condition/effect durations | done (#83, live d01d7f73); **reopened** by review R1 (timers longer than one turn never counted down: `nextTurn` dropped `countDown().left`); fixed with multi-round tests in #94 |
+| P2-A4 | Small encounter history with safe undo | done (#87, live 308062e4); **reopened** by reviews R2/R4 (undo lost a removed condition's timer; pending concentration saves survived an undo; a partial multi-member undo closed the entry); fixed in #94 |
 | P2-A5 | Encounter duplication with state reset | done (#61, live 0f3a5c8f) |
 | P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | merged (#90, 50c8d635; gate PASS); live with the next deploy |
 | P2-C1 | Content interpretation audit, written source precedence, deterministic recognisers with conditions kept, Structured/Recognised/Partial/Manual/Conflict classification, duplicate-effect prevention, reason codes and Content Health section (+ P4.2 diagnostics, + Aurora XML Helper, + Heroquill conditional effects) | done (this PR): importer recogniser for always-on magic item effects (precision first; 9 items, 0 conflicts on all content), Content health section, mechanic-recognised/-conflict diagnostics; docs/content-compatibility.md |
-| P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | done (this PR): 220 5etools magic items Aurora lacks, from their structured fields; recogniser below them |
+| P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | magic items done (#91): 220 5etools magic items Aurora lacks, from their structured fields; recogniser below them. Class/subclass mechanics and reconciliation of obsolete generated copies: see review R5 |
 | P2-C3 | Validation on content update: changed ids, affected characters, before/after figures, compatibility report, hold-and-promote, known-good recovery (+ P4.6 import preview) | done (this PR + homelab 27c7408): nightly tries updates on the test copy, holds them when characters would change, --promote applies; Content page shows a held update. Kit installs import directly (backup first) |
 
 ### Unearthed Arcana 2025–2026
@@ -111,6 +111,21 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | P4-B9 | Community update awareness: release check in Server Status (opt-out, cached, no telemetry), fork/provenance awareness, safe fork-sync docs | done (#71) |
 | P4-M12 | Metric units (DaybreakBuilder addendum) | done earlier (#24, Imperial/Metric display) |
 | P4-X | Remaining external-reference findings not covered above (Tome & Table permissions, Priority C repositories only on a specific question) | outstanding (bounded) |
+
+### Independent review findings (Codex, 2026-12-22)
+
+Each is verified independently before it is fixed; existing characters and production data are preserved.
+
+| Id | Finding | Status |
+|---|---|---|
+| R1 | P2-A3: `nextTurn()` discards `countDown().left`, so multi-turn conditions never end | confirmed (new tests fail on the old code); fixed in `fix/combat-timers-undo` |
+| R2 | P2-A4: undo of a removed timed monster condition after timer clean-up restores it without its timer | confirmed; the change keeps the timers of the conditions it removes and the undo puts them back (expiry after undo tested) |
+| R3 | PR #90 `rulesOf()` classifies "(2024 rules)" as 2014 | handed to the Phase 2 session (fix in #90 with tests for both spellings) |
+| R4 | Pending concentration saves survive an undo when the snapshot had no list; multi-member undo partial failures | confirmed in `PartyCombat.Undo`; none before now means none, snapshots always carry the list; each party member is marked as it is put back, a retry skips those done, the entry's request id makes a retry idempotent |
+| R5 | P2-C2 reconciliation: class/subclass feature mechanics and obsolete generated copies | outstanding (main session): evidence or documented deferral |
+| R6 | Homelab commit 27c7408 (staged nightly updates) backed up; staging, hold, promote and recovery work | outstanding (main session) |
+| R7 | Current dependency advisory position (Pkcs recorded as resolved) | handed to the Phase 3 session (P3-S), re-run on the current tip |
+| R8 | Integrated CI and the full regression gate after all parallel branches merge | outstanding: part of F-V and the P4-R gate, on the combined tip |
 
 ### Final deliverables
 

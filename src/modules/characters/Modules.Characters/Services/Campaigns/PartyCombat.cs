@@ -114,7 +114,7 @@ public static class PartyCombat
             before is null ? null : Snapshot(before), before is null ? null : state.Revision ?? 0);
 
     public static PartySnapshot Snapshot(CharacterCombat c) =>
-        new(c.Damage, c.TemporaryHitPoints, c.DeathSaveSuccesses, c.DeathSaveFailures, [.. c.Conditions], c.Concentration, [.. c.Effects], c.PendingSaves is null ? null : [.. c.PendingSaves]);
+        new(c.Damage, c.TemporaryHitPoints, c.DeathSaveSuccesses, c.DeathSaveFailures, [.. c.Conditions], c.Concentration, [.. c.Effects], [.. c.PendingSaves ?? []]);
 
     /// <summary>
     /// The DM's undo of a party effect: the state as it was before, but only when nothing changed the character since
@@ -133,6 +133,8 @@ public static class PartyCombat
                 Conditions = [.. before.Conditions],
                 Concentration = before.Concentration,
                 Effects = [.. before.Effects],
-                PendingSaves = before.PendingSaves is null ? current.PendingSaves : [.. before.PendingSaves],
+                // none before means none: the snapshot and the undo came in together (90a24c41), so a missing list
+                // was never "unknown", and keeping the current ones would leave the effect's concentration save behind
+                PendingSaves = [.. before.PendingSaves ?? []],
             }).ChangedFromOutside(requestId);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attackRoll, changeCreatures, changedSince, HISTORY_KEPT, undoCreatures, withHistory, concentrationCheck, countDown, expiredOnNextTurn, lapsedTimers, timerLabel, withoutTimers, type FightTimer, failChanceWith, health, inOrder, isConcentrating, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
+import { attackRoll, changeCreatures, changedSince, HISTORY_KEPT, partyToUndo, partyUndone, undoCreatures, withHistory, concentrationCheck, countDown, expiredOnNextTurn, lapsedTimers, timerLabel, withoutTimers, type FightTimer, failChanceWith, health, inOrder, isConcentrating, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
 
 const roll = (target: string[], o: Partial<Parameters<typeof attackRoll>[0]> = {}) =>
   attackRoll({ melee: true, within5: true, manual: "normal", ownDisadvantage: [], ownInvisible: false, target, ...o });
@@ -224,3 +224,112 @@ describe("fight history", () => {
   });
 });
 
+
+describe("condition durations over many rounds (P2-A3)", () => {
+  // three creatures; the timers below are counted on two of them
+  const fight = (timers: FightTimer[]): Fight => ({
+    revision: 0, active: true, round: 1, turn: null, shareStats: false, timers,
+    combatants: [
+      { id: "a", kind: "monster", name: "Ogre", initiative: 20, conditions: [{ name: "Frightened", by: "DM" }] },
+      { id: "b", kind: "monster", name: "Wolf", initiative: 10, conditions: [{ name: "Restrained", by: "DM" }, { name: "Prone", by: "DM" }] },
+      { id: "p", kind: "pc", name: "Ash", characterId: "x", initiative: 5, conditions: [{ name: "Blinded", fromSheet: true }] },
+    ],
+  });
+  const timer = (o: Partial<FightTimer> & { id: string }): FightTimer => ({ target: "b", condition: "Restrained", ...o });
+  /** Next turn n times, with what ran out on which round. */
+  const run = (f: Fight, n: number) => {
+    const ended: { id: string; round: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      for (const t of expiredOnNextTurn(f)) ended.push({ id: t.id, round: f.round });
+      f = nextTurn(f, () => 0.5);
+    }
+    return { f, ended };
+  };
+
+  it("a 2-round monster condition ends at the start of the second turn it counts on, not never", () => {
+    // put on during round 1 before anyone's turn: Wolf's turns in rounds 1 and 2
+    const { f, ended } = run(fight([timer({ id: "two", at: "start", of: "b", turns: 2 })]), 5);
+    expect(ended).toEqual([{ id: "two", round: 2 }]);
+    expect(f.combatants.find((c) => c.id === "b")!.conditions.map((k) => k.name)).toEqual(["Prone"]);
+    expect(f.timers).toEqual([]);
+  });
+
+  it("a 10-round condition counts 10 of its creature's turns, on monsters and party members alike", () => {
+    let f = fight([timer({ id: "ten", at: "end", of: "a", turns: 10 }), timer({ id: "pc", target: "p", condition: "Blinded", at: "start", of: "p", turns: 10 })]);
+    const seen: number[] = [];
+    for (let i = 0; i < 3 * 11; i++) {
+      f = nextTurn(f, () => 0.5);
+      seen.push(f.timers?.find((t) => t.id === "ten")?.turns ?? 0);
+    }
+    // the Ogre's turns end at each step into Wolf: 9, 8, … then gone
+    expect(seen.filter((x, i) => i === 0 || seen[i - 1] !== x).slice(0, 4)).toEqual([10, 9, 8, 7]);
+    expect(f.timers).toEqual([]);
+    expect(f.combatants.find((c) => c.id === "b")!.conditions.map((k) => k.name)).toEqual(["Prone"]);
+    // the party member's was reported to their state at its 10th turn and left the fight's timers
+    const { ended } = run(fight([timer({ id: "pc", target: "p", condition: "Blinded", at: "start", of: "p", turns: 10 })]), 3 * 11);
+    expect(ended).toEqual([{ id: "pc", round: 10 }]);
+  });
+
+  it("concentration timers do not count down", () => {
+    const { f } = run(fight([timer({ id: "c", concentration: "a" })]), 30);
+    expect(f.timers!.map((t) => t.id)).toEqual(["c"]);
+  });
+});
+
+describe("undo keeps durations and partial party undos (P2-A4)", () => {
+  const base: Fight = {
+    revision: 0, active: true, round: 1, turn: "a", shareStats: false,
+    timers: [{ id: "t1", target: "b", condition: "Restrained", at: "start", of: "b", turns: 3 }],
+    combatants: [
+      { id: "a", kind: "monster", name: "Ogre", initiative: 20, conditions: [] },
+      { id: "b", kind: "monster", name: "Wolf", initiative: 10, hp: 20, conditions: [{ name: "Restrained", by: "DM" }] },
+    ],
+  };
+
+  it("a timed condition taken off, its timer cleaned up, then undone comes back with its time left and runs out on time", () => {
+    let f = changeCreatures(base, [{ target: "b", patch: { conditions: [] } }], { id: "e1", at: "", text: "Restrained off Wolf" });
+    f = withoutTimers(f, lapsedTimers(f));
+    expect(f.timers).toEqual([]);
+    f = undoCreatures(f, "e1");
+    expect(f.combatants[1].conditions.map((k) => k.name)).toEqual(["Restrained"]);
+    expect(f.timers).toEqual(base.timers);
+    expect(lapsedTimers(f)).toEqual([]);
+    // three of Wolf's turns later it is gone
+    const rounds: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      if (expiredOnNextTurn(f).length) rounds.push(f.round);
+      f = nextTurn(f, () => 0.5);
+    }
+    expect(rounds).toEqual([3]);
+    expect(f.combatants[1].conditions).toEqual([]);
+  });
+
+  it("an undo before the cleanup does not double the timer", () => {
+    let f = changeCreatures(base, [{ target: "b", patch: { conditions: [] } }], { id: "e1", at: "", text: "off" });
+    f = undoCreatures(f, "e1");
+    expect(f.timers).toHaveLength(1);
+  });
+
+  it("an entry with party members stays open until each is put back, and a retry skips those done", () => {
+    let f = withHistory(base, { id: "e2", at: "", text: "Ash and Bo take 5", party: [{ characterId: "ash", revision: 2, before: {} }, { characterId: "bo", revision: 4, before: {} }] });
+    f = partyUndone(f, "e2", "ash");
+    const e = f.history![0];
+    expect(e.undone).toBeFalsy();
+    expect(partyToUndo(e).map((p) => p.characterId)).toEqual(["bo"]);
+    f = partyUndone(partyUndone(f, "e2", "bo"), "e2", "bo");
+    expect(f.history![0].undone).toBe(true);
+    expect(f.history![0].partyUndone).toEqual(["ash", "bo"]);
+  });
+
+  it("creatures and party members in one entry: the creatures part is not taken back twice", () => {
+    let f = changeCreatures(base, [{ target: "b", patch: { hp: 10 } }], { id: "e3", at: "", text: "hit" });
+    f = { ...f, history: f.history!.map((e) => ({ ...e, party: [{ characterId: "ash", revision: 1, before: {} }] })) };
+    f = undoCreatures(f, "e3");
+    expect(f.combatants[1].hp).toBe(20);
+    expect(f.history![0].undone).toBeFalsy();
+    expect(f.history![0].creaturesUndone).toBe(true);
+    const hitAgain = { ...f, combatants: f.combatants.map((c) => (c.id === "b" ? { ...c, hp: 10 } : c)) };
+    expect(undoCreatures(hitAgain, "e3")).toBe(hitAgain);
+    expect(partyUndone(f, "e3", "ash").history![0].undone).toBe(true);
+  });
+});

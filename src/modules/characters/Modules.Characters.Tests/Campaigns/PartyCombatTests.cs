@@ -110,5 +110,31 @@ public class PartyCombatTests
         var playerChanged = after with { Revision = 6 };
         PartyCombat.Undo(playerChanged, result.Revision.Value, result.Before!, "u2").Should().BeNull("something changed the character since");
     }
-}
 
+    [TestMethod]
+    public void Undo_TakesBackTheConcentrationSave_WhenThereWereNoneBefore()
+    {
+        // a character saved before pending saves existed has no list at all
+        var start = new CharacterCombat { MaxHitPoints = 40, Concentration = "Bless", Effects = ["Bless"], PendingSaves = null, Revision = 1 };
+        var (after, _) = PartyCombat.Apply(start, [new(A, PartyCombat.Damage, 12)], "r1");
+        after.PendingSaves.Should().ContainSingle("the hit asks for a concentration save");
+        var result = PartyCombat.Result(A, "Hero", after, null, repeated: false, start);
+
+        var undone = PartyCombat.Undo(after, result.Revision!.Value, result.Before!, "u1")!;
+        undone.PendingSaves.Should().BeEmpty("the save came with the hit the DM took back");
+        undone.Damage.Should().Be(0);
+
+        // the same through the wire: an older history entry sent back without the list
+        var old = result.Before! with { PendingSaves = null };
+        PartyCombat.Undo(after, result.Revision.Value, old, "u2")!.PendingSaves.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void Undo_KeepsTheSavesThatWereThereBefore()
+    {
+        var start = new CharacterCombat { MaxHitPoints = 40, Concentration = "Bless", Effects = ["Bless"], PendingSaves = [new(10, "Bless")], Revision = 1 };
+        var (after, _) = PartyCombat.Apply(start, [new(A, PartyCombat.Damage, 30)], "r1");
+        var result = PartyCombat.Result(A, "Hero", after, null, repeated: false, start);
+        PartyCombat.Undo(after, result.Revision!.Value, result.Before!, "u1")!.PendingSaves.Should().Equal(new PendingSave(10, "Bless"));
+    }
+}
