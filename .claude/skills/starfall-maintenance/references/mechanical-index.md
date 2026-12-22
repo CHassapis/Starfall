@@ -28,6 +28,13 @@ screens share one calculation** (`sheetFigures`): builder, play sheet, printed s
 | Items' rules attached while active (equipped, attuned) | `CHR/Services/Processing/AttachedRegistrations.cs`, `EquippedState.cs` | `AttachedRegistrationsTests.cs`, `EquippedConditionTests.cs` |
 | Reprocess (after content changes) | admin endpoint `reprocess-characters`; `RegistrationProcessor` | `RegistrationProcessorTests.cs` |
 
+## Legality
+
+| Concern | Owner | Test |
+|---|---|---|
+| Which options a choice offers, why one is not eligible, refusing it (`allowIneligible` is the explicit exception) | `src/modules/characters/Modules.Characters.Endpoints/Generation/Registrations/SelectionOptions.cs`, `RegisterSelectionRuleEndpoint.cs`; multiclass `MulticlassEndpoints.cs` | `src/tests/integration/Starlights.Integration.Tests/Tests/Calculation/ReferenceCharacterTests.cs` |
+| Pickers: filters, sources, "Show all options", rules version of a book | `WEB/lib/rules/option-filters.ts` (`pickerOptions`, `rulesOf`) | `WEB/lib/rules/option-filters.test.ts` |
+
 ## Items
 
 | Concern | Owner | Test |
@@ -35,7 +42,8 @@ screens share one calculation** (`sheetFigures`): builder, play sheet, printed s
 | Catalogue, bases, enhancement, attunement, categories | `ELM/Services/Items/ItemCatalog.cs`, `ItemClassifier.cs` | `src/modules/elements/Modules.Elements.Tests/` |
 | Inventory rules on the web (active, stacking, ammunition) | `WEB/lib/rules/items.ts` (`isActive`, `resolve`) | `items.test.ts` |
 | Corrections to upstream items (text-only bonuses) | `ELM/Services/BuiltIn/BuiltInContent.cs` (`FixesDocument`, `CorrectRules`) | `AuroraImporterAppendTests.cs` |
-| Effects recognised from item text | `ELM/Services/Mechanics/TextMechanics.cs` | `TextMechanicsTests.cs` |
+| Upstream rules written in a way Starfall reads differently (a grant with its id in `name`, "speed" as a value) | `BuiltInContent.cs` (`CorrectRules`) | `AuroraImporterAppendTests.cs` |
+| Effects recognised from item text (magic items only; features are deliberately not) | `ELM/Services/Mechanics/TextMechanics.cs` | `TextMechanicsTests.cs` |
 | Custom item bonuses | `src/modules/characters/Modules.Characters.Domain/Characters/CharacterInventory.cs` (`CustomItemBonuses`), `WEB/lib/rules/custom-bonuses.ts` | `CustomItemBonusesTests.cs`, `custom-bonuses.test.ts` |
 | Item uses, spells from items | `WEB/lib/rules/item-uses.ts`, `item-spells.ts` | their `.test.ts` |
 
@@ -62,6 +70,7 @@ screens share one calculation** (`sheetFigures`): builder, play sheet, printed s
 |---|---|---|
 | A character's combat state, revisions, request ids | `src/modules/characters/Modules.Characters.Domain/Characters/CharacterCombat.cs`; web `WEB/lib/api/combat.ts` (`useSaveCombat`), `combat-save.ts` | `…Tests/Combat/`, `WEB/lib/api/combat-save.test.ts` |
 | DM changes to party members, damage rule | `CHR/Services/Campaigns/PartyCombat.cs`, `Modules.Characters.Endpoints/Campaigns/CampaignPartyEffectEndpoint.cs` | `PartyCombatTests.cs` |
+| Turns, condition timers, history and undo rules on the DM's page | `WEB/lib/rules/encounter.ts` (`nextTurn`, `countDown`, `changeCreatures`, `undoCreatures`, `partyUndone`) | `WEB/lib/rules/encounter.test.ts` |
 | Fights (player view, DM view, history/undo, duplication) | `CHR/Services/Campaigns/FightView.cs`, `EncounterCopy.cs`, `CampaignFightEndpoints.cs` | `FightViewTests.cs`, `EncounterCopyTests.cs` |
 | Battle view model | `WEB/lib/battle-model.ts`; page `WEB/pages/battle/battle-page.tsx` | `battle-model.test.ts` |
 
