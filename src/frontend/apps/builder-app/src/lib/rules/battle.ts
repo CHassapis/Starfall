@@ -98,6 +98,21 @@ export function rollDice(roll: Roll, random: () => number = Math.random): number
 
 export type Advantage = "advantage" | "normal" | "disadvantage";
 
+/** A saving throw rolled here: a d20, or two with the better or the worse kept, plus the bonus. */
+export function rollSave(bonus: number, advantage: Advantage = "normal", random: () => number = Math.random): { dice: number[]; d20: number; total: number } {
+  const dice = Array.from({ length: advantage === "normal" ? 1 : 2 }, () => 1 + Math.floor(random() * 20));
+  const d20 = advantage === "disadvantage" ? Math.min(...dice) : Math.max(...dice);
+  return { dice, d20, total: d20 + bonus };
+}
+
+/**
+ * What gives a character advantage on the Constitution saves that keep concentration, by its name (the same in the
+ * 2014 and 2024 books): the War Caster feat, the Eldritch Mind invocation. Null when neither is on the sheet.
+ */
+export function concentrationAdvantage(features: readonly { title: string }[]): string | null {
+  return features.map((f) => f.title.trim()).find((t) => /^(war caster|eldritch mind)$/i.test(t)) ?? null;
+}
+
 /**
  * The chance that an attack with this bonus hits an Armor Class: a 20 always hits (and is a critical hit), a 1
  * always misses. With advantage the better of two d20s, with disadvantage the worse.

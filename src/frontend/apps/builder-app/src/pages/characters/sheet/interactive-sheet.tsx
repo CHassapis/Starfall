@@ -141,7 +141,7 @@ export function InteractiveSheetPage() {
     <div className="character-sheet mx-auto max-w-7xl space-y-5 px-3 py-6 sm:px-6 3xl:max-w-[110rem]">
       {/* the DM's fight board shows these: opening the play sheet keeps them current, as the Battle view does */}
       <KeepFightFigures maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
-      <ConcentrationPrompt state={state} conSave={data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON")} update={updateCombat} />
+      <ConcentrationPrompt state={state} conSave={data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON")} features={data.features} update={updateCombat} />
       <header data-ornament="corner" className="surface flex flex-wrap items-center gap-4 p-4 sm:p-6">
         {data.portraitUrl && <img src={data.portraitUrl} alt="" className="size-20 rounded-xl object-cover" />}
         <div className="min-w-0 flex-1 basis-48">
