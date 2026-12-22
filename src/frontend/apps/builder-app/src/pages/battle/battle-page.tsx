@@ -1335,7 +1335,7 @@ function Choices({ ctx, speed }: { ctx: Ctx; speed: number }) {
       </TabsContent>
 
       <TabsContent value="companions">
-        <Companions edition={model.edition} state={ctx.state} featureTitles={model.features.map((f) => f.title)} spellNames={model.spells.map((s) => s.name)} update={ctx.updateCombat} />
+        <Companions edition={model.edition} state={ctx.state} featureTitles={model.features.map((f) => f.title)} spellNames={model.spells.map((s) => s.name)} own={data.companions} update={ctx.updateCombat} />
       </TabsContent>
 
       <TabsContent value="move" className="space-y-3">

@@ -1,3 +1,4 @@
+import { companionsOf, type SheetCompanion } from "@/lib/rules/companions";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import type { BuilderChoice } from "@/lib/api/builder";
@@ -147,6 +148,8 @@ export interface SheetData {
   items: SheetItem[];
   /** the barbarian's Rage damage bonus (Aurora's "barbarian rage:damage"), 0 without Rage */
   rageDamage: number;
+  /** Aurora companions chosen in the build (Beast Master's beast, a vestige), with the server's figures */
+  companions?: SheetCompanion[];
   /** what items add to every caster's spell attacks and save DCs (spellcasting:attack, spellcasting:dc), for spells
    * cast with no class spellcasting (a feat's, a species') */
   spellBonus?: { attack: number; dc: number };
@@ -688,6 +691,10 @@ export function useSheetData(characterId: string): {
       }),
     })),
     rageDamage: stat("barbarian-rage:damage") ?? 0,
+    companions: companionsOf(
+      [...new Map(all.map((r) => entries.get(r.associatedElementId)).filter((e): e is BatchEntry => !!e).map((e) => [e.id, e] as const)).values()],
+      stat,
+    ),
     spellBonus,
     unarmedBonus: unarmedBonus(
       stats.data.statistics,

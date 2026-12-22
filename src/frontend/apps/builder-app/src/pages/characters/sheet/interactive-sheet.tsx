@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RichText } from "@/components/rich-text";
+import { CompanionStatBlock } from "@/components/companion-stat-block";
 import { WhyValue } from "@/components/why-value";
 import { KeepFightFigures } from "@/components/keep-fight-figures";
 import { ConcentrationPrompt } from "@/components/concentration-prompt";
@@ -69,7 +70,7 @@ export function InteractiveSheetPage() {
   const saveCombat = useSaveCombat(id);
   const saveMagic = useSaveMagic(id);
   // Keep navigation state above loading guards: preparing spells can refresh dependent sheet queries.
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({ abilities: true, skills: true, attacks: true, resources: true });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({ abilities: true, skills: true, attacks: true, resources: true, companions: true });
   const sectionProps = (sectionId: string) => ({
     open: expanded[sectionId] ?? false,
     onToggle: (open: boolean) => setExpanded((previous) => previous[sectionId] === open ? previous : { ...previous, [sectionId]: open }),
@@ -337,6 +338,15 @@ export function InteractiveSheetPage() {
             ) : null,
           )}
         </Section>
+        {(data.companions?.length ?? 0) > 0 && (
+          <Section {...sectionProps("companions")} id="companions" title="Companions">
+            <div className="grid items-start gap-3 sm:grid-cols-2">
+              {data.companions!.map((c) => (
+                <CompanionStatBlock key={c.elementId} companion={c} />
+              ))}
+            </div>
+          </Section>
+        )}
         <Section {...sectionProps("resources")} id="resources" title="Resources & rests">
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setRest("short")}>
