@@ -182,6 +182,31 @@ public class AuroraImporterAppendTests
     }
 
     [TestMethod]
+    public void CorrectRules_ReadsAGrantsIdFromItsName_OnlyWhenItIsOne()
+    {
+        var document = XDocument.Parse("""
+            <elements><element id="ID_TEST_FEATURE" name="Test" type="Archetype Feature"><rules>
+              <grant type="Condition" name="ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_RADIANT" />
+              <grant type="Spell" id="ID_TEST_SPELL" name="ID_TEST_OTHER" />
+              <grant type="Spell" name="Fireball" />
+            </rules></element></elements>
+            """);
+
+        Services.BuiltIn.BuiltInContent.CorrectRules([document]);
+
+        document.Descendants("grant").Select(g => (string?)g.Attribute("id")).Should().Equal("ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_RADIANT", "ID_TEST_SPELL", null);
+    }
+
+    [TestMethod]
+    public void BuiltInFixes_AddAlwaysOnFeatureRulesWrittenOnlyInText()
+    {
+        var appends = Services.BuiltIn.BuiltInContent.FixesDocument().Root!.Elements("append").ToLookup(a => (string)a.Attribute("id")!);
+
+        appends["ID_WOTC_AU_FEAT_TRANSMUTED_ANATOMY"].Single().Descendants("stat").Select(s => ((string)s.Attribute("name")!, (string)s.Attribute("value")!)).Should().Equal(("innate speed", "5"));
+        appends["ID_WOTC_RHW_ARCHETYPE_SORCERER_SHADOW_SORCERY_POWER_OF_SHADOW"].Single().Descendants("grant").Single().Attribute("id")!.Value.Should().Be("ID_VISION_SUPERIORDARKVISION");
+    }
+
+    [TestMethod]
     public void CorrectRules_ReadsSpeedAsTheWalkingSpeed_AndFixesSingleRules()
     {
         var document = XDocument.Parse("""

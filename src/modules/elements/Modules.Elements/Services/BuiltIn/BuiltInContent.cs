@@ -96,7 +96,13 @@ public static class BuiltInContent
                 new XAttribute("id", "ID_WOTC_PHB24_ARCHETYPE_FEATURE_MONK_SHADOW_SHADOW_ARTS"),
                 new XElement("rules", new XElement("grant",
                     new XAttribute("type", "Spell"),
-                    new XAttribute("id", "ID_WOTC_PHB24_SPELL_DARKNESS"))))));
+                    new XAttribute("id", "ID_WOTC_PHB24_SPELL_DARKNESS")))),
+            // Power of Shadow (Ravenloft: The Horrors Within, Shadow Sorcery): "You have Darkvision with a range of 120 feet"
+            new XElement("append",
+                new XAttribute("id", "ID_WOTC_RHW_ARCHETYPE_SORCERER_SHADOW_SORCERY_POWER_OF_SHADOW"),
+                new XElement("rules", new XElement("grant",
+                    new XAttribute("type", "Vision"),
+                    new XAttribute("id", "ID_VISION_SUPERIORDARKVISION"))))));
 
     /// <summary>
     /// Damage resistance an item gives while held or worn, written only in its 2014 text; the 2024 versions of the same
@@ -132,6 +138,8 @@ public static class BuiltInContent
         ("ID_WOTC_CM_MAGIC_ITEM_RADIANCE", null, [("spellcasting:attack", 1)]),
         // "+1 bonus to Intelligence checks": every Intelligence skill (Lost Laboratory of Kwalish)
         ("ID_LLOK_MAGIC_ITEM_IOUN_STONE_SUPREME_INTELLECT", null, [("arcana:misc", 1), ("history:misc", 1), ("investigation:misc", 1), ("nature:misc", 1), ("religion:misc", 1)]),
+        // "Your Speed increases by 5 feet" (Arcana Unleashed's origin feat)
+        ("ID_WOTC_AU_FEAT_TRANSMUTED_ANATOMY", null, [("innate speed", 5)]),
         // "+1 bonus to Intelligence saving throws"
         ("ID_LLOK_MAGIC_ITEM_IOUN_STONE_SELF_PRESERVATION", null, [("intelligence:save:misc", 1)]),
     ];
@@ -143,6 +151,8 @@ public static class BuiltInContent
     /// <item>A statistic whose value is "speed" means the walking speed ("a climbing speed equal to your walking
     /// speed": Slippers of Spider Climbing, the Owlin's flight, Simic Hybrid, Revelation in Flesh). Starfall's walking
     /// speed statistic is "innate speed", as the 2024 books write it, so the value is read as that.</item>
+    /// <item>A grant that writes the id it grants as its "name" (the 2024 Celestial Patron's Radiant Soul: resistance to
+    /// radiant damage) grants that id; without an id the importer leaves a grant out.</item>
     /// <item><see cref="RuleCorrections"/>: single rules of single items.</item>
     /// </list>
     /// </summary>
@@ -156,6 +166,13 @@ public static class BuiltInContent
                 if (string.Equals(((string?)stat.Attribute("value"))?.Trim(), "speed", StringComparison.OrdinalIgnoreCase))
                 {
                     stat.SetAttributeValue("value", "innate speed");
+                }
+            }
+            foreach (var grant in (element.Element("rules")?.Elements("grant") ?? []).Where(g => g.Attribute("id") is null))
+            {
+                if ((string?)grant.Attribute("name") is { } named && named.StartsWith("ID_", StringComparison.Ordinal))
+                {
+                    grant.SetAttributeValue("id", named);
                 }
             }
             CorrectUsage(element);

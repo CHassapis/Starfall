@@ -111,11 +111,20 @@ They are **not removed automatically**, on purpose:
 
 The cost of keeping them is a second entry of the same name in a picker, labelled with its book.
 
-## Class and subclass features
+## Class and subclass features, feats and species traits
 
-The text recogniser reads class and subclass features as it reads magic items. On the same install it added a rule to
-none of 3,832 of them: 28 have an effect that already has its rule, 385 have an effect that only applies in some
-situation (listed as manual, never applied), 1 was a false conflict (fixed) and the rest state no figure it recognises.
+These keep Aurora's rules; effects recognised from their text are **not** applied, and that was checked rather than
+assumed. Read sentence by sentence, 26 class and subclass features of the official and pull-request content state an
+effect that looks always-on and has no rule. In context, 24 of them only hold in a form, a stance, an armor model or armor worn, a
+mutagen or a choice (Bladesong, Wrath of the Sea, the Armorer's Infiltrator), or belong to a companion (the steel
+defender's AC). Applying them from text would have been wrong for nearly all.
+
+What the check found missing became reviewed corrections instead (`BuiltInContent`):
+
+- Grants that write the id they grant as `name`, which were left out: resistance to radiant damage (2024 Celestial
+  Patron), resistance to psychic damage (2024 Great Old One Patron) and the githyanki's and githzerai's innate spells.
+- Superior darkvision of the Shadow Sorcery sorcerer in Ravenloft: The Horrors Within (its Blindsight stays text).
+- The 5 feet of Speed of the feat Transmuted Anatomy (Arcana Unleashed).
+
 Features 5etools has and Aurora lacks are translated from their structured fields (proficiencies, choices, spellcasting,
-ability scores). Further class mechanics are written as reviewed corrections (`RuleCorrections`, `UsageCorrections`), not
-guessed from text.
+ability scores). In the Content health counts, "manual" for these types includes stated effects without a rule.
