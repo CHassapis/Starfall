@@ -256,6 +256,22 @@ public class SpellcastingFactsTests
         facts.Casters.Single().Spells.Select(s => (s.Name, s.Kind)).Should().Equal(("Command", "always"));
     }
 
+    // the Arcana domain's Arcane Mastery: wizard spells that "count as cleric spells for you and are always prepared"
+    [TestMethod]
+    public void ASpellPickedAsPrepared_IsAlwaysPrepared_ThoughNotOnTheList()
+    {
+        var b = new Build();
+        var chain = b.Spell("Chain Lightning", 6, "Sorcerer,Wizard");
+        var cleric = b.Add("Class", "Cleric", null);
+        b.Classes.Add(new MagicClass(cleric, "Cleric", 17));
+        b.Add("Class Feature", "Spellcasting", cleric, Casting("Cleric", prepare: true, wholeList: true));
+        var mastery = b.Add("Archetype Feature", "Arcane Mastery", cleric, Selecting(new SpellSelect("6th-level Spell, Arcane Mastery", "Cleric", true, null, 1)),
+            new MagicSelection("6th-level Spell, Arcane Mastery", chain.Id));
+        b.Has(chain, mastery);
+
+        b.Facts().Casters.Single().Spells.Select(s => (s.Name, s.Kind)).Should().Equal(("Chain Lightning", "always"));
+    }
+
     [TestMethod]
     public void ACasterUnderA2024Class_Is2024_WhateverItsSubclassBook()
     {
