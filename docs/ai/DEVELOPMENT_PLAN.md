@@ -78,9 +78,9 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 
 | Id | Requirement | Status |
 |---|---|---|
-| UA-1 | Inventory of the supplied documents, upstream availability, revision map | active (5 of 9 documents supplied; 4 requested) |
-| UA-2 | Private content (outside git) through the homebrew/local pipeline, off by default, revisions distinct; reusable engine support where a pattern recurs | outstanding |
-| UA-3 | Integration report and verification | outstanding |
+| UA-1 | Inventory of the supplied documents, upstream availability, revision map | done (all 9 documents supplied and read; [report](UA_2025_2026_INTEGRATION_REPORT.md)) |
+| UA-2 | Private content (outside git) through the homebrew/local pipeline, off by default, revisions distinct; reusable engine support where a pattern recurs | built and verified on the test copy (331 elements, 9 books); Sources change `feature/playtest-sources`; live import after merge |
+| UA-3 | Integration report and verification | report written; live check after the import |
 
 ### Phase 3: hardening
 
@@ -141,4 +141,4 @@ Dependencies decide it; sessions may work in parallel only on disjoint files and
   applying every night.
 - Lint in CI and "branch must be up to date" before merge.
 - The two unmerged 2026-10 fix branches: merge or close.
-- The four Unearthed Arcana documents not yet supplied.
+- Unearthed Arcana: move the one character on the earlier private Defiled Sorcery copy to the 2024 versions of its spells (needs a reprocess change that retires removed rules, or a re-pick).
