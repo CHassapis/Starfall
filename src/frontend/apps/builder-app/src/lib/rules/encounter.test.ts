@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attackRoll, failChanceWith, health, inOrder, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
+import { attackRoll, concentrationCheck, failChanceWith, health, inOrder, isConcentrating, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
 
 const roll = (target: string[], o: Partial<Parameters<typeof attackRoll>[0]> = {}) =>
   attackRoll({ melee: true, within5: true, manual: "normal", ownDisadvantage: [], ownInvisible: false, target, ...o });
@@ -113,3 +113,17 @@ describe("monsterStats", () => {
     expect(proficiencyOf("5")).toBe(3);
   });
 });
+
+describe("concentrationCheck", () => {
+  it("DC 10 or half the damage, rolled with the monster's bonus", () => {
+    expect(concentrationCheck(12, 3, () => 0.4)).toEqual({ dc: 10, d20: 9, total: 12, kept: true });
+    expect(concentrationCheck(40, 0, () => 0.5)).toEqual({ dc: 20, d20: 11, total: 11, kept: false });
+    expect(concentrationCheck(100, 0, () => 0.99).dc).toBe(30);
+  });
+
+  it("knows a concentrating creature", () => {
+    expect(isConcentrating({ conditions: [{ name: "Concentrating", by: "DM" }] })).toBe(true);
+    expect(isConcentrating({ conditions: [{ name: "Prone" }] })).toBe(false);
+  });
+});
+

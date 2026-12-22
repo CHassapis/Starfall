@@ -100,6 +100,7 @@ public sealed class UpdateCharacterCombatEndpoint : Endpoint<CharacterCombat>
             Applied = current.Applied,
             Resources = req.Resources ?? current.Resources,
             FavoriteRolls = req.FavoriteRolls ?? current.FavoriteRolls,
+            PendingSaves = req.PendingSaves ?? current.PendingSaves,
         });
         await _persistence.SaveChangesAsync();
         await locked.CommitAsync();

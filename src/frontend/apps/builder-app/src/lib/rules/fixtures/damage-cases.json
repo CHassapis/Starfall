@@ -1,35 +1,381 @@
 {
-  "about": "Damage to a character (Player's Handbook, both editions), checked by lib/rules/battle.test.ts (takeDamageWithOutcome) and Modules.Characters.Tests (CharacterCombat.Damaged): one rule on both sides. State fields as CombatState; max is the hit point maximum.",
+  "about": "Damage to a character (Player's Handbook, both editions), checked by lib/rules/battle.test.ts (takeDamageWithOutcome) and Modules.Characters.Tests (CharacterCombat.Damaged): one rule on both sides. State fields as CombatState; max is the hit point maximum. conditionCases: a condition put on or taken off (incapacitating ones end concentration), lib/rules/battle.ts withCondition and CharacterCombat.WithCondition.",
   "cases": [
-    { "name": "temporary hit points first", "state": { "damage": 0, "temp": 5 }, "amount": 3, "max": 20,
-      "expect": { "damage": 0, "temp": 2, "absorbed": 3, "dropped": false, "failures": 0, "died": false } },
-    { "name": "the rest after temporary hit points", "state": { "damage": 2, "temp": 4 }, "amount": 10, "max": 20,
-      "expect": { "damage": 8, "temp": 0, "absorbed": 4, "dropped": false } },
-    { "name": "down to 0: unconscious, saves afresh, concentration ends with its effects", "state": { "damage": 15, "successes": 2, "failures": 1, "concentration": "Bless", "effects": ["Bless", "Shield"] }, "amount": 9, "max": 20,
-      "expect": { "damage": 20, "dropped": true, "successes": 0, "failures": 0, "died": false, "concentration": null, "effects": ["Shield"], "conditions": ["Unconscious"], "concentrationEnded": "Bless", "concentrationDc": null } },
-    { "name": "massive damage: left over at least the maximum kills", "state": { "damage": 15 }, "amount": 25, "max": 20,
-      "expect": { "damage": 20, "dropped": true, "died": true, "failures": 3 } },
-    { "name": "left over just under the maximum: dying, not dead", "state": { "damage": 15 }, "amount": 24, "max": 20,
-      "expect": { "damage": 20, "dropped": true, "died": false, "failures": 0 } },
-    { "name": "damage at 0: one failed death save", "state": { "damage": 20, "failures": 1, "conditions": ["Unconscious"] }, "amount": 4, "max": 20,
-      "expect": { "damage": 20, "failures": 2, "addedFailures": 1, "died": false, "dropped": false, "conditions": ["Unconscious"] } },
-    { "name": "a critical hit at 0: two failed death saves", "state": { "damage": 20 }, "amount": 4, "max": 20, "critical": true,
-      "expect": { "failures": 2, "addedFailures": 2, "died": false } },
-    { "name": "the third failure kills", "state": { "damage": 20, "failures": 2 }, "amount": 1, "max": 20,
-      "expect": { "failures": 3, "addedFailures": 1, "died": true } },
-    { "name": "damage at 0 of at least the maximum kills", "state": { "damage": 20 }, "amount": 20, "max": 20,
-      "expect": { "failures": 3, "died": true } },
-    { "name": "still concentrating: the save's DC is 10 or half the damage", "state": { "damage": 0, "concentration": "Hold Person" }, "amount": 30, "max": 50,
-      "expect": { "damage": 30, "concentration": "Hold Person", "concentrationDc": 15 } },
-    { "name": "concentration DC at least 10", "state": { "damage": 0, "concentration": "Bless" }, "amount": 4, "max": 50,
-      "expect": { "concentrationDc": 10 } },
-    { "name": "concentration DC at most 30", "state": { "damage": 0, "concentration": "Bless" }, "amount": 70, "max": 200,
-      "expect": { "concentrationDc": 30 } },
-    { "name": "damage taken by temporary hit points still asks for the concentration save", "state": { "damage": 0, "temp": 10, "concentration": "Bless" }, "amount": 6, "max": 20,
-      "expect": { "damage": 0, "temp": 4, "concentrationDc": 10 } },
-    { "name": "Unconscious once, even when it was there already", "state": { "damage": 10, "conditions": ["Unconscious", "Prone"] }, "amount": 15, "max": 20,
-      "expect": { "conditions": ["Unconscious", "Prone"], "dropped": true } },
-    { "name": "no damage, nothing changes", "state": { "damage": 3, "temp": 2 }, "amount": 0, "max": 20,
-      "expect": { "damage": 3, "temp": 2, "absorbed": 0, "dropped": false } }
+    {
+      "name": "temporary hit points first",
+      "state": {
+        "damage": 0,
+        "temp": 5
+      },
+      "amount": 3,
+      "max": 20,
+      "expect": {
+        "damage": 0,
+        "temp": 2,
+        "absorbed": 3,
+        "dropped": false,
+        "failures": 0,
+        "died": false
+      }
+    },
+    {
+      "name": "the rest after temporary hit points",
+      "state": {
+        "damage": 2,
+        "temp": 4
+      },
+      "amount": 10,
+      "max": 20,
+      "expect": {
+        "damage": 8,
+        "temp": 0,
+        "absorbed": 4,
+        "dropped": false
+      }
+    },
+    {
+      "name": "down to 0: unconscious, saves afresh, concentration ends with its effects",
+      "state": {
+        "damage": 15,
+        "successes": 2,
+        "failures": 1,
+        "concentration": "Bless",
+        "effects": [
+          "Bless",
+          "Shield"
+        ]
+      },
+      "amount": 9,
+      "max": 20,
+      "expect": {
+        "damage": 20,
+        "dropped": true,
+        "successes": 0,
+        "failures": 0,
+        "died": false,
+        "concentration": null,
+        "effects": [
+          "Shield"
+        ],
+        "conditions": [
+          "Unconscious"
+        ],
+        "concentrationEnded": "Bless",
+        "concentrationDc": null,
+        "pendingDcs": []
+      }
+    },
+    {
+      "name": "massive damage: left over at least the maximum kills",
+      "state": {
+        "damage": 15
+      },
+      "amount": 25,
+      "max": 20,
+      "expect": {
+        "damage": 20,
+        "dropped": true,
+        "died": true,
+        "failures": 3
+      }
+    },
+    {
+      "name": "left over just under the maximum: dying, not dead",
+      "state": {
+        "damage": 15
+      },
+      "amount": 24,
+      "max": 20,
+      "expect": {
+        "damage": 20,
+        "dropped": true,
+        "died": false,
+        "failures": 0
+      }
+    },
+    {
+      "name": "damage at 0: one failed death save",
+      "state": {
+        "damage": 20,
+        "failures": 1,
+        "conditions": [
+          "Unconscious"
+        ]
+      },
+      "amount": 4,
+      "max": 20,
+      "expect": {
+        "damage": 20,
+        "failures": 2,
+        "addedFailures": 1,
+        "died": false,
+        "dropped": false,
+        "conditions": [
+          "Unconscious"
+        ]
+      }
+    },
+    {
+      "name": "a critical hit at 0: two failed death saves",
+      "state": {
+        "damage": 20
+      },
+      "amount": 4,
+      "max": 20,
+      "critical": true,
+      "expect": {
+        "failures": 2,
+        "addedFailures": 2,
+        "died": false
+      }
+    },
+    {
+      "name": "the third failure kills",
+      "state": {
+        "damage": 20,
+        "failures": 2
+      },
+      "amount": 1,
+      "max": 20,
+      "expect": {
+        "failures": 3,
+        "addedFailures": 1,
+        "died": true
+      }
+    },
+    {
+      "name": "damage at 0 of at least the maximum kills",
+      "state": {
+        "damage": 20
+      },
+      "amount": 20,
+      "max": 20,
+      "expect": {
+        "failures": 3,
+        "died": true
+      }
+    },
+    {
+      "name": "still concentrating: the save's DC is 10 or half the damage",
+      "state": {
+        "damage": 0,
+        "concentration": "Hold Person"
+      },
+      "amount": 30,
+      "max": 50,
+      "expect": {
+        "damage": 30,
+        "concentration": "Hold Person",
+        "concentrationDc": 15,
+        "pendingDcs": [
+          15
+        ]
+      }
+    },
+    {
+      "name": "concentration DC at least 10",
+      "state": {
+        "damage": 0,
+        "concentration": "Bless"
+      },
+      "amount": 4,
+      "max": 50,
+      "expect": {
+        "concentrationDc": 10,
+        "pendingDcs": [
+          10
+        ]
+      }
+    },
+    {
+      "name": "concentration DC at most 30",
+      "state": {
+        "damage": 0,
+        "concentration": "Bless"
+      },
+      "amount": 70,
+      "max": 200,
+      "expect": {
+        "concentrationDc": 30,
+        "pendingDcs": [
+          30
+        ]
+      }
+    },
+    {
+      "name": "damage taken by temporary hit points still asks for the concentration save",
+      "state": {
+        "damage": 0,
+        "temp": 10,
+        "concentration": "Bless"
+      },
+      "amount": 6,
+      "max": 20,
+      "expect": {
+        "damage": 0,
+        "temp": 4,
+        "concentrationDc": 10,
+        "pendingDcs": [
+          10
+        ]
+      }
+    },
+    {
+      "name": "Unconscious once, even when it was there already",
+      "state": {
+        "damage": 10,
+        "conditions": [
+          "Unconscious",
+          "Prone"
+        ]
+      },
+      "amount": 15,
+      "max": 20,
+      "expect": {
+        "conditions": [
+          "Unconscious",
+          "Prone"
+        ],
+        "dropped": true
+      }
+    },
+    {
+      "name": "no damage, nothing changes",
+      "state": {
+        "damage": 3,
+        "temp": 2
+      },
+      "amount": 0,
+      "max": 20,
+      "expect": {
+        "damage": 3,
+        "temp": 2,
+        "absorbed": 0,
+        "dropped": false
+      }
+    },
+    {
+      "name": "a second hit while concentrating: a second save",
+      "state": {
+        "damage": 0,
+        "concentration": "Bless",
+        "pending": [
+          {
+            "dc": 10,
+            "spell": "Bless"
+          }
+        ]
+      },
+      "amount": 24,
+      "max": 50,
+      "expect": {
+        "pendingDcs": [
+          10,
+          12
+        ],
+        "concentrationDc": 12
+      }
+    },
+    {
+      "name": "down to 0 with a save pending: the saves lapse",
+      "state": {
+        "damage": 15,
+        "concentration": "Bless",
+        "pending": [
+          {
+            "dc": 10,
+            "spell": "Bless"
+          }
+        ]
+      },
+      "amount": 10,
+      "max": 20,
+      "expect": {
+        "dropped": true,
+        "pendingDcs": [],
+        "concentration": null
+      }
+    }
+  ],
+  "conditionCases": [
+    {
+      "name": "Stunned ends concentration and its effects",
+      "state": {
+        "concentration": "Bless",
+        "effects": [
+          "Bless",
+          "Shield"
+        ],
+        "pending": [
+          {
+            "dc": 10,
+            "spell": "Bless"
+          }
+        ]
+      },
+      "condition": "Stunned",
+      "on": true,
+      "expect": {
+        "conditions": [
+          "Stunned"
+        ],
+        "concentration": null,
+        "effects": [
+          "Shield"
+        ],
+        "pendingDcs": []
+      }
+    },
+    {
+      "name": "Prone does not",
+      "state": {
+        "concentration": "Bless",
+        "effects": [
+          "Bless"
+        ]
+      },
+      "condition": "Prone",
+      "on": true,
+      "expect": {
+        "conditions": [
+          "Prone"
+        ],
+        "concentration": "Bless",
+        "effects": [
+          "Bless"
+        ]
+      }
+    },
+    {
+      "name": "taking Stunned off leaves concentration as it is (already ended)",
+      "state": {
+        "conditions": [
+          "Stunned"
+        ]
+      },
+      "condition": "Stunned",
+      "on": false,
+      "expect": {
+        "conditions": [],
+        "concentration": null
+      }
+    },
+    {
+      "name": "a condition already there changes nothing",
+      "state": {
+        "conditions": [
+          "Paralyzed"
+        ],
+        "concentration": "Bless"
+      },
+      "condition": "Paralyzed",
+      "on": true,
+      "expect": {
+        "conditions": [
+          "Paralyzed"
+        ],
+        "concentration": "Bless"
+      }
+    }
   ]
 }

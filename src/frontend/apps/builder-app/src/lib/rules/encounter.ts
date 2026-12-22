@@ -236,3 +236,17 @@ export function monsterStats(m: Record<string, unknown>): { hp: number; ac: numb
   }
   return { hp, ac, initiativeBonus, saves };
 }
+
+/**
+ * A concentrating monster's save after a hit (the DM's board): Constitution save DC 10 or half the damage (at most 30),
+ * rolled with the monster's own bonus. Kept, it goes on concentrating; failed, "Concentrating" comes off.
+ */
+export function concentrationCheck(damage: number, conSave: number, random: () => number = Math.random): { dc: number; d20: number; total: number; kept: boolean } {
+  const dc = Math.min(30, Math.max(10, Math.floor(damage / 2)));
+  const d20 = 1 + Math.floor(random() * 20);
+  return { dc, d20, total: d20 + conSave, kept: d20 + conSave >= dc };
+}
+
+/** Whether a creature in the fight is marked as concentrating. */
+export const isConcentrating = (c: { conditions: (FightCondition | string)[] }) => c.conditions.some((k) => (typeof k === "string" ? k : k.name) === "Concentrating");
+

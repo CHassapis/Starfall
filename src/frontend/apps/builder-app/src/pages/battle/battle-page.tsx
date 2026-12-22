@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { KeepFightFigures } from "@/components/keep-fight-figures";
+import { ConcentrationPrompt } from "@/components/concentration-prompt";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { LoreLink } from "@/components/lore/lore-link";
@@ -93,6 +94,7 @@ import {
   spellEffect,
   takeDamage,
   takeDamageWithOutcome,
+  withCondition,
   usesLeft,
   type Advantage,
   type CombatState,
@@ -353,10 +355,7 @@ export function CharacterBattlePage() {
     if (outcome.died) toast.error("Killed outright: the damage left over at 0 hit points is at least your hit point maximum.", { duration: 10000 });
     else if (outcome.dropped) toast.warning(`Down to 0 hit points: unconscious, death saving throws from your next turn${outcome.concentrationEnded ? `; ${outcome.concentrationEnded} ends` : ""}.`, { duration: 10000 });
     else if (outcome.failures) toast.warning(`Damage at 0 hit points: ${outcome.failures} failed death save${outcome.failures === 1 ? "" : "s"}.`, { duration: 8000 });
-    if (outcome.concentrationDc) {
-      const con = data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON");
-      toast.warning(`Concentration on ${state.concentration}: Constitution save DC ${outcome.concentrationDc} (your save ${signed(con)})`, { duration: 8000 });
-    }
+    // a concentration save shows as a prompt above (ConcentrationPrompt), whoever dealt the damage
   };
 
   const nextTurn = () => {
@@ -432,6 +431,7 @@ export function CharacterBattlePage() {
         </pre>
       )}
       <KeepFightFigures maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
+      <ConcentrationPrompt state={state} conSave={data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON")} update={updateCombat} />
       <Header id={id} data={data} model={model} onRest={setRest} />
       <Hud hp={hp} maxHp={maxHp} temp={state.temporaryHitPoints} ac={ac.total} speed={speed} turn={turn} setTurn={setTurn} incapacitated={incapacitated} noReactions={noReactions} onNextTurn={nextTurn} conditions={state.conditions} />
       <Vitals data={data} model={model} state={state} hp={hp} maxHp={maxHp} speed={speed} ac={ac} onDamage={damage} onHeal={(n) => updateCombat((c) => heal(c, n, maxHp))} onTemp={(n) => updateCombat((c) => gainTemporary(c, n))} />
@@ -722,7 +722,8 @@ export function Vitals({
 export function Status({ data, state, edition, exhaustionText, updateCombat, hp }: { data: SheetData; state: CombatState; edition: "2014" | "2024"; exhaustionText: string; updateCombat: (c: (s: CombatState) => CombatState) => void; hp: number }) {
   const lookup = useLoreLookup();
   const [adding, setAdding] = useState(false);
-  const toggle = (name: string) => updateCombat((c) => ({ ...c, conditions: c.conditions.includes(name) ? c.conditions.filter((x) => x !== name) : [...c.conditions, name] }));
+  // an incapacitating condition ends concentration (withCondition)
+  const toggle = (name: string) => updateCombat((c) => withCondition(c, name, !c.conditions.includes(name)));
   return (
     <Panel title="Condition" icon={<BrainIcon className="size-4 text-[var(--info)]" />} action={<Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={() => setAdding((a) => !a)}>{adding ? "Done" : "Conditions…"}</Button>}>
       <div className="flex flex-wrap items-center gap-2 text-sm">

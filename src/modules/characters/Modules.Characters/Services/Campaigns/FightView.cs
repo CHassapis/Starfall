@@ -195,6 +195,12 @@ public static class FightView
             if (!string.IsNullOrWhiteSpace(combat.Concentration))
             {
                 Add("Concentrating", $"on {combat.Concentration}");
+                // saves the player still has to make for it (the DM sees they are waiting)
+                var waiting = (combat.PendingSaves ?? []).Where(p => string.Equals(p.Spell, combat.Concentration, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (waiting.Count > 0)
+                {
+                    Add($"Concentration save DC {string.Join(", ", waiting.Select(p => p.Dc))}", "waiting for the player");
+                }
             }
         }
         return copy;
