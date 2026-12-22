@@ -120,10 +120,10 @@ Each is verified independently before it is fixed; existing characters and produ
 |---|---|---|
 | R1 | P2-A3: `nextTurn()` discards `countDown().left`, so multi-turn conditions never end | confirmed (new tests fail on the old code); fixed in `fix/combat-timers-undo` |
 | R2 | P2-A4: undo of a removed timed monster condition after timer clean-up restores it without its timer | confirmed; the change keeps the timers of the conditions it removes and the undo puts them back (expiry after undo tested) |
-| R3 | PR #90 `rulesOf()` classifies "(2024 rules)" as 2014 | handed to the Phase 2 session (fix in #90 with tests for both spellings) |
+| R3 | PR #90 `rulesOf()` classifies "(2024 rules)" as 2014 | fixed in #96 |
 | R4 | Pending concentration saves survive an undo when the snapshot had no list; multi-member undo partial failures | confirmed in `PartyCombat.Undo`; none before now means none, snapshots always carry the list; each party member is marked as it is put back, a retry skips those done, the entry's request id makes a retry idempotent |
-| R5 | P2-C2 reconciliation: class/subclass feature mechanics and obsolete generated copies | outstanding (main session): evidence or documented deferral |
-| R6 | Homelab commit 27c7408 (staged nightly updates) backed up; staging, hold, promote and recovery work | outstanding (main session) |
+| R5 | P2-C2 reconciliation: class/subclass feature mechanics and obsolete generated copies | closed with evidence: 4 of 521 stored copies are superseded, one in use; automatic removal deliberately not built. Found and fixed on the way: playtest homebrew hid published entries, and accents/apostrophes hid name matches. Reasons and class-feature figures: `docs/content-compatibility.md` |
+| R6 | Homelab commit 27c7408 (staged nightly updates) backed up; staging, hold, promote and recovery work | done: pushed to the private repository; two recovery faults fixed (a failed live import was lost; unreadable snapshots passed as clean); 15-scenario sandbox test |
 | R7 | Current dependency advisory position (Pkcs recorded as resolved) | handed to the Phase 3 session (P3-S), re-run on the current tip |
 | R8 | Integrated CI and the full regression gate after all parallel branches merge | outstanding: part of F-V and the P4-R gate, on the combined tip |
 

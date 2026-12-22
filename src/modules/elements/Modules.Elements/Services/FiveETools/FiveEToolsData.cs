@@ -59,7 +59,8 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
         }
 
         var root = new XElement("elements");
-        var seen = new HashSet<string>(auroraDeityNames, StringComparer.OrdinalIgnoreCase);
+        // "Selûne" is Aurora's "Selune", "Uk'otoa" its "Uk’otoa"
+        var seen = auroraDeityNames.Select(NameKey).ToHashSet(StringComparer.Ordinal);
         var deities = document.RootElement.GetProperty("deity").EnumerateArray()
             // the newest printing of a god, when it was reprinted
             .OrderBy(d => d.TryGetProperty("reprintedAs", out _) ? 1 : 0);
@@ -68,7 +69,7 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
         {
             var name = FiveEToolsRenderer.Text(deity, "name");
             var source = FiveEToolsRenderer.Text(deity, "source");
-            if (name is null || source is null || !seen.Add(name))
+            if (name is null || source is null || !seen.Add(NameKey(name)))
             {
                 continue;
             }
@@ -248,6 +249,10 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
     }
 
     // "Player's Handbook (2014)" and Aurora's "Player’s Handbook" are the same book
+    /// <summary>A name without case, accents and kind of apostrophe: how the two datasets' names are matched.</summary>
+    private static string NameKey(string name) =>
+        new([.. Normalize(name).Normalize(System.Text.NormalizationForm.FormD).Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)]);
+
     private static string Normalize(string name) =>
         name.Replace('’', '\'').Replace(" (2014)", "", StringComparison.Ordinal).Trim().ToLowerInvariant();
 
