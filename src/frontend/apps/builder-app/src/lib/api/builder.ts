@@ -28,7 +28,8 @@ export interface BuilderChoice {
   slots: number;
   /** may stay empty (a deity, Aurora's optional choices) */
   optional: boolean;
-  selected: { elementId: string; name: string; source: string | null } | null;
+  /** the pick; `warning`: its requirements are not met now (an older pick, a character built elsewhere): shown, never removed */
+  selected: { elementId: string; name: string; source: string | null; warning?: string | null } | null;
 }
 
 export interface PlayerSummary {
@@ -90,8 +91,11 @@ export function useChoiceOptions(characterId: string, ruleId: string, enabled: b
 export function usePickChoice(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ choice, elementId }: { choice: BuilderChoice; elementId: string }) =>
-      registerSelection(apiClient, characterId, choice.ruleId, { parentRegistration: choice.registrationId, elementId }),
+    // allowIneligible: an exception the DM agreed to (the builder asks first); the choices list marks it as not legal
+    mutationFn: ({ choice, elementId, allowIneligible }: { choice: BuilderChoice; elementId: string; allowIneligible?: boolean }) =>
+      allowIneligible
+        ? apiClient.post(`/api/characters/${characterId}/builder/selection-rules/${choice.ruleId}/register`, { parentRegistration: choice.registrationId, elementId, allowIneligible: true })
+        : registerSelection(apiClient, characterId, choice.ruleId, { parentRegistration: choice.registrationId, elementId }),
     onSettled: () => refreshCharacter(qc, characterId),
   });
 }

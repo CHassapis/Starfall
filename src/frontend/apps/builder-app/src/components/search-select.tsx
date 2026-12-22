@@ -2,7 +2,7 @@ import { CheckIcon, ChevronsUpDownIcon, InfoIcon, SearchIcon, SlidersHorizontalI
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { facetValues, filterOptions, toggleFacet, type Facet, type FacetSelection } from "@/lib/rules/option-filters";
+import { facetValues, pickerOptions, toggleFacet, unavailableCount, type Facet, type FacetSelection } from "@/lib/rules/option-filters";
 import { cn } from "@/lib/utils";
 
 export type SearchSelectOption = {
@@ -39,6 +39,7 @@ export function SearchSelect({
   className,
   onOpenChange,
   onSelect,
+  onTakeAnyway,
   onClear,
   onHighlight,
   facets,
@@ -53,6 +54,11 @@ export function SearchSelect({
   className?: string;
   onOpenChange?: (open: boolean) => void;
   onSelect: (id: string) => void;
+  /**
+   * Taking an option the character can't take yet, as an exception the DM agreed to (the caller confirms it and the
+   * server records it as not legal): offered under a highlighted unavailable option when given.
+   */
+  onTakeAnyway?: (id: string) => void;
   onClear?: () => void;
   onHighlight?: (id: string | null) => void;
   /** Filter groups for its options (spells: level, school, casting, tags); chips show for the groups that tell them apart. */
@@ -62,7 +68,9 @@ export function SearchSelect({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [selection, setSelection] = useState<FacetSelection>({});
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  // only the options the character can take now, unless the player asks to see all of them (what a later level
+  // brings, why one is out of reach); the unavailable ones stay disabled either way, the server refuses them too
+  const [showAll, setShowAll] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -71,12 +79,13 @@ export function SearchSelect({
     [facets, options],
   );
   // "only what I can take" when some options can't be taken yet (a feat or plan for a higher level)
-  const someDisabled = useMemo(() => (options ?? []).some((o) => o.disabled) && (options ?? []).some((o) => !o.disabled), [options]);
-  const hasFilters = groups.length > 0 || someDisabled;
-  const ticked = Object.values(selection).reduce((n, v) => n + v.length, 0) + (onlyAvailable ? 1 : 0);
+
+  const ticked = Object.values(selection).reduce((n, v) => n + v.length, 0);
+  const unavailable = useMemo(() => unavailableCount(options ?? [], value), [options, value]);
+  const hasFilters = groups.length > 0;
   const hasDetails = useMemo(() => (options ?? []).some((o) => o.details?.length || o.kind || o.needs), [options]);
 
-  const filtered = useMemo(() => filterOptions(options ?? [], query, selection, onlyAvailable), [options, query, selection, onlyAvailable]);
+  const filtered = useMemo(() => pickerOptions(options ?? [], query, selection, showAll, value), [options, query, selection, showAll, value]);
   const shown = useMemo(() => filtered.slice(0, MAX_SHOWN), [filtered]);
 
   // start on the current pick when the list opens or its options arrive
@@ -100,7 +109,7 @@ export function SearchSelect({
     if (!next) {
       setQuery("");
       setSelection({});
-      setOnlyAvailable(false);
+      setShowAll(false);
     } else {
       // the chips start open on a wide screen and folded on a phone, where the list needs the room
       setShowFilters(typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches);
@@ -196,6 +205,21 @@ export function SearchSelect({
             </button>
           )}
         </div>
+        {unavailable > 0 && (
+          // outside the folding filters, so a phone shows it too: the list hides what can't be taken yet
+          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 border-b px-3 py-1.5 text-xs text-muted-foreground max-sm:min-h-9">
+            <input
+              type="checkbox"
+              checked={showAll}
+              onChange={(e) => {
+                setShowAll(e.target.checked);
+                setActive(0);
+              }}
+              className="size-4 accent-primary"
+            />
+            Show all options ({unavailable} not available yet)
+          </label>
+        )}
         {hasFilters && showFilters && (
           <div className="flex max-h-44 shrink-0 flex-col gap-1.5 overflow-y-auto border-b px-3 py-2 max-sm:max-h-28">
             {groups.map(({ facet, values }) => (
@@ -216,36 +240,20 @@ export function SearchSelect({
                         )}
                       >
                         {value}
+                        <span className="ms-1 text-[10px] opacity-70">{options?.filter((o) => o.facets?.[facet.key]?.includes(value)).length ?? 0}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
             ))}
-            {(someDisabled || ticked > 0) && (
+            {ticked > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                {someDisabled && (
-                  <button
-                    type="button"
-                    aria-pressed={onlyAvailable}
-                    onClick={() => {
-                      setOnlyAvailable((v) => !v);
-                      setActive(0);
-                    }}
-                    className={cn(
-                      "h-7 rounded-full border px-2.5 text-xs max-sm:min-h-9",
-                      onlyAvailable ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
-                    )}
-                  >
-                    Only what I can take now
-                  </button>
-                )}
                 {ticked > 0 && (
                   <button
                     type="button"
                     onClick={() => {
                       setSelection({});
-                      setOnlyAvailable(false);
                       setActive(0);
                     }}
                     className="h-7 px-1 text-xs text-muted-foreground underline-offset-2 hover:underline max-sm:min-h-9"
@@ -324,6 +332,18 @@ export function SearchSelect({
                 Needs {current.needs}
                 {current.disabled ? ": not met yet" : ": met"}
               </p>
+            )}
+            {current.disabled && current.id !== value && onTakeAnyway && (
+              <button
+                type="button"
+                onClick={() => {
+                  changeOpen(false);
+                  onTakeAnyway(current.id);
+                }}
+                className="mt-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground max-sm:min-h-9"
+              >
+                Take it anyway (your DM agreed)…
+              </button>
             )}
           </div>
         )}

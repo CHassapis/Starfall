@@ -108,6 +108,19 @@ export function missingPickDiagnostic(p: AuroraPick): ImportDiagnostic {
   };
 }
 
+/** An Aurora character file's pick that the server refused for its choice (not one of its options here), with its reason. */
+export function refusedPickDiagnostic(p: AuroraPick, reason: string): ImportDiagnostic {
+  return {
+    severity: "warning",
+    code: "choice-unmatched",
+    importer: "aurora-character",
+    message: `${p.name} was chosen in the file, but Starfall did not accept it for that choice (${reason}), so it was not picked.`,
+    elementId: p.registered,
+    elementName: p.name,
+    detail: p.type,
+  };
+}
+
 /** An Aurora character file's pick for a choice that did not come up for the character here. */
 export function unmatchedPickDiagnostic(p: AuroraPick): ImportDiagnostic {
   return {

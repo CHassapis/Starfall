@@ -1,9 +1,10 @@
 # Phase 2: live tabletop improvements and automatic content compatibility
 
-Status: **mission 05 done and live (#61, 0f3a5c8f); 06 next** (2026-12-16). Baseline `aurora-server` 582fa39a (= live 1ed505ee
-plus the #54 handoff notes). Phase 1 (rules fidelity) is **still in progress**: mission 1 is PR #55 (waiting on CI),
-mission 2 (Focus/Ki and superiority dice on a short rest) is being worked on. This file grows into the final report;
-sections marked *(later)* are filled in as missions finish.
+Status (2026-12-22): **Part A (live tabletop) done and live; P2-L/P4-U merged (#90), live with the next deploy; P4-V deferred.** Part B (P2-C1–C3:
+content interpretation, 5etools translation, update validation) moved to the Phase 1 session on 2026-12-22; its sections
+come from that session. Baseline of the analysis: `aurora-server` 582fa39a. Phase 1 finished on 2026-12-17.
+
+Mission numbers below are this report's; the tracker's ids: 01 = P2-A1, 03 = P2-A2, 04 = P2-A3, 02 = P2-A4, 05 = P2-A5.
 
 ## 1. Starting point
 
@@ -125,6 +126,13 @@ after Phase 1.
 | Mission | Branch / commit | What it does | State |
 |---|---|---|---|
 | 05 Encounter duplication | #61, `feature/encounter-duplicate` 1c1752e5 (from 5f948af3), merged 0f3a5c8f | DM-only `POST …/entries/{e}/duplicate`, one save for entry + fight. `EncounterCopy` resets the run (revision 0, inactive, round 1, no turn or initiative, no conditions/uses/recharges/legendary actions/history; monsters and NPCs at max HP) and keeps the set-up. The copy is hidden and planned, titled "(copy)" or the first free "(copy N)"; an uploaded picture is copied. Buttons on the encounter list and in the fight's header. | **live** since 2026-12-16 15:11 (local): CI green; deployed under the shared lock from a clean worktree at 0f3a5c8f (live was 4339d84f); verified backup `starlights-20261216-151037-pre-m05.bak`, rollback images `rollback-4339d84f`; `--update` imports changed nothing (0 replaced) and reprocess ran (31, 0 failed); 31 character snapshots identical; status commit 0f3a5c8f; public door 401; 0 API errors; read-only browser check (non-GET aborted): duplicate buttons on the list and in the fight's header, 0 page errors |
+| 01a Concurrency (P2-A1) | #77, merged 8e8da42f | `CharacterCombat.Revision` moved on by every write; a save from an older revision gets 409 + the current state (none sent: `Received` as before); the web app saves one change at a time per character, applied to the server's last state and remade after a 409 (`lib/api/combat-save.ts`); fight saves and marks hold the encounter row (`RowLocks`, no-op on the in-memory test provider); request ids make party effects idempotent | live 2026-12-17 03:28 (local) |
+| 01b DM party effects (P2-A1) | #78, merged f12ee3d5 | `POST …/party-effect` (DM; damage, heal, temp HP, conditions; all-or-nothing under the characters' locks; refused when a maximum is unknown); one damage rule on both sides (`CharacterCombat.Damaged` / `takeDamageWithOutcome`, shared cases in `lib/rules/fixtures/damage-cases.json`): temp HP first, 0 HP, death saves, massive damage, concentration DC; `GET …/party-defenses` suggests resistance modes the DM confirms; party members in area damage (the DM sets their saves) | live 2026-12-17 03:51 |
+| 01c Fresh figures (P2-A1, Phase 1 G6) | #79, merged 650fafc0 | the play sheet keeps the DM's max HP / AC / passive Perception current as the Battle view does (`KeepFightFigures`; same functions, no ping-pong) | live 2026-12-22 (with #81) |
+| 03 Concentration prompts (P2-A2) | #81, merged 3005dfa5 | every hit on a concentrating character adds a pending save (both rules); the Battle view and play sheet prompt it (roll / kept / lost); incapacitating conditions end concentration (`withCondition` / `WithCondition`, shared cases); concentrating monsters roll on the DM's board | live 2026-12-22 10:32 (local) |
+| 04 Durations (P2-A3) | #83, merged d01d7f73 | `fight.timers`: until the start/end of a creature's turn (×N) or while a creature concentrates; Next turn ends run-out conditions (party members through party effects); concentration-linked ones lapse; player marks from concentration spells carry the link; players see timers on creatures they see | live 2026-12-22 11:02 |
+| 02 History and undo (P2-A4) | #87, merged 308062e4 | `fight.history` (last 30) of the DM's changes; creature undo only while unchanged; party undo through `POST …/party-effect/undo` only at the revision the effect left (409 otherwise) | live 2026-12-22 11:16 |
+| P2-L + P4-U Legality and pickers | #90 | server enforcement on register and multiclass (400 with "needs …"; `allowIneligible` for imports and explicit exceptions), warnings for existing picks; pickers: eligible by default, "Show all options (N)", reasons, explicit "Take it anyway (your DM agreed)" with confirmation, rules/book filters with counts | merged 50c8d635; gate PASS (31 unchanged); live with the next deploy (it carries the Phase 1 session's content work, deployed under its import routine) |
 
 ## 6. Tests and measured precision/recall
 
@@ -132,12 +140,44 @@ after Phase 1.
 |---|---|---|---|---|---|
 | 05 | `EncounterCopyTests` (12) | 420 passed (characters), OpenAPI check 3/3 (regenerated: +1 path) | 466 passed, 5 skipped | backend + frontend images built | Disposable SQL + API + web from the branch (no live, no test copy): 14/14 API checks (403 without DM token, reset, set-up kept, hidden archer back at full HP and still hidden, original untouched, players get 404 for the copy's fight, the copy's picture survives deleting the original, non-encounter 404). Browser at 1440 × 900 and 390 × 844: both buttons, copy opens not running at full HP, 0 page errors. |
 
-Precision/recall *(later, mission 06)*.
+| 01a | `CombatConcurrencyEndpointTests` (4, SQL Server), `combat-save.test.ts` (8), party effect ids | 425 | 481 | images | test copy: two stale tabs' damage both counted; 3 quick hits counted; gate PASS (31 unchanged) |
+| 01b | shared damage cases ×15 (C# + TS), `PartyCombatTests`, defenses tests, party-effect integration test | 453 + integration 5/5 | 510 | images | test copy (DM in the browser): hit on a party member, their Battle view followed within 6 s, Prone in their state, area damage on a party member + monster; gate PASS |
+| 01c | (component move) | — | 510 | images | test copy: stale figures corrected by the play sheet in one write, no further writes with the Battle view also open |
+| 03 | damage cases ×17, condition cases ×4, save resolution, monster check | 459 + integration 20/20 | 521 | images | test copy: the DM's hit asks for the save, the DM's board shows it waiting, the player's prompt (kept / lost), a monster's save rolled |
+| 04 | 6 timer tests (TS), 3 C# (players' view, check, marks while concentrating) | 462 | 527 | images | test copy: a timed Prone ended at the wolf's turn; a concentration-linked Restrained ended with the concentration |
+| 02 | history tests (TS), `Undo` (C#), undo in the integration test | 463 + integration 14/14 | 530 | images | test copy: undo of a party member's and a monster's hit; undo refused after a later change |
 
-## 7. Character regression comparison *(later)*
-## 8. Outstanding defects and manual adjudication *(later)*
+Every deploy: verified backup (`BACKUP … WITH CHECKSUM` + `RESTORE VERIFYONLY`), rollback images, `compose build`, `up -d --no-deps
+--force-recreate starlights-api starlights-web` (the database container untouched since 2026-12-16, see the #61 defect), 31 character
+snapshots identical before/after, status commit, public door 401, 0 API errors, read-only browser check (writes aborted), 0 page errors.
+
+Precision/recall: Part B (Phase 1 session).
+
+## 7. Character regression comparison
+
+The private regression gate (`starlights-regression-gate.sh`, fresh copy of live, candidate built, `--update` imports, reprocess,
+every character's figures compared with live) passed for every Part A candidate: 31 characters, 0 changed, 0 failed
+reprocesses. None of the combat missions touch the rules engine; the fight state is a JSON column.
+
+## 8. Outstanding defects and manual adjudication (Part A)
+
+- Resistance from effects in play (Rage, Stoneskin) is the DM's choice on the page, not computed (no new rules engine).
+- The concentration DC is capped at 30 for both editions; War Caster's advantage and Bladesong's bonus are the player's
+  ("Kept it" / "Lost it" after rolling at the table).
+- Damage to a party member whose simulator never worked out their maximum is refused until they open the Battle view or play
+  sheet once; builder changes reach the DM's figures when the player next opens one of them (no server-side figures).
+- Turns are in the history but not undone; a history entry after a party effect is a second save (if it fails, the effect
+  stands without an entry).
+- A tab running JavaScript from before #77 shows an error on a conflicting save instead of overwriting; a reload fixes it.
 ## 9. Pull requests
 
 - #61 mission 05 (encounter duplication), merged and live.
+- #63 gap analysis, decisions, mission 05 report.
+- #77 01a, #78 01b, #79 01c, #81 03, #83 04, #87 02: merged and live.
+- #90 P2-L + P4-U (legality and pickers), merged.
 
-## 10. Recommendation *(later)*
+## 10. Recommendation (Part A)
+
+Part A is complete and live. Watch the first real session's fight for: the DM's party effects and their history, players'
+concentration prompts, and condition timers. P4-V (grouping duplicate versions in pickers) needs a per-character edition
+preference and a grouped-list design for every picker; it should be its own mission after an owner decision, not a filter.

@@ -3,8 +3,10 @@ using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain.Abilities;
 using Starlights.Modules.Characters.Domain.Characters;
 using Starlights.Modules.Characters.Domain.Classes;
+using Starlights.Modules.Characters.Domain.Registrations;
 using Starlights.Modules.Characters.Services.Processing;
 using Starlights.Modules.Elements.Integration;
+using Starlights.Modules.Elements.Integration.Models;
 using Starlights.Platform.Data;
 
 namespace Starlights.Modules.Characters.Endpoints.Characters.Multiclass;
@@ -53,24 +55,34 @@ public sealed class GetMulticlassEndpoint : EndpointWithoutRequest<MulticlassRes
         var options = await _elements.GetElementsByType("Multiclass");
         var byId = options.ToDictionary(o => o.Id);
         var registrations = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationsAsync(character.Id);
-        var registered = registrations.Select(r => r.AssociatedElementId.Value).ToHashSet();
         var classNames = character.GetRequiredComponent<ClassComponent>().Classes.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var scores = character.GetRequiredComponent<AbilitiesComponent>().AbilityScores;
-        int? Value(string name)
-        {
-            var ability = name switch { "str" => "Strength", "dex" => "Dexterity", "con" => "Constitution", "int" => "Intelligence", "wis" => "Wisdom", "cha" => "Charisma", _ => name };
-            return scores.FirstOrDefault(a => string.Equals(a.Name, ability, StringComparison.OrdinalIgnoreCase))?.CalculatedScore;
-        }
+        var eligible = MulticlassEligibility.For(character, registrations);
 
         var taken = character.Extras.Where(e => byId.ContainsKey(e.ElementId)).Select(e => new MulticlassTaken(e.Id, e.ElementId, byId[e.ElementId].Name)).ToList();
         var available = options
             // not a class the character already has
             .Where(o => !classNames.Contains(o.Name.Replace(" (multiclass)", string.Empty, StringComparison.Ordinal)))
             .Select(o => new MulticlassOption(o.Id, o.Name.Replace(" (multiclass)", string.Empty, StringComparison.Ordinal), o.Source, o.Prerequisite,
-                string.IsNullOrWhiteSpace(o.PrerequisiteRequirements) || RequirementsExpression.Evaluate(o.PrerequisiteRequirements, registered.Contains, Value)))
+                eligible(o)))
             .OrderBy(o => o.Name, StringComparer.Ordinal).ThenBy(o => o.Source, StringComparer.Ordinal)
             .ToList();
         await Send.OkAsync(new MulticlassResponse(taken, available), ct);
+    }
+}
+
+/// <summary>Whether a character meets a multiclass option's prerequisites (its ability scores), for the list and the add alike.</summary>
+internal static class MulticlassEligibility
+{
+    public static Func<ElementDataModel, bool> For(Character character, IEnumerable<Registration> registrations)
+    {
+        var registered = registrations.Select(r => r.AssociatedElementId.Value).ToHashSet();
+        var scores = character.GetRequiredComponent<AbilitiesComponent>().AbilityScores;
+        int? Value(string name)
+        {
+            var ability = name switch { "str" => "Strength", "dex" => "Dexterity", "con" => "Constitution", "int" => "Intelligence", "wis" => "Wisdom", "cha" => "Charisma", _ => name };
+            return scores.FirstOrDefault(a => string.Equals(a.Name, ability, StringComparison.OrdinalIgnoreCase))?.CalculatedScore;
+        }
+        return o => string.IsNullOrWhiteSpace(o.PrerequisiteRequirements) || RequirementsExpression.Evaluate(o.PrerequisiteRequirements, registered.Contains, Value);
     }
 }
 
@@ -123,6 +135,14 @@ public sealed class AddMulticlassEndpoint : Endpoint<AddMulticlassRequest, Multi
         if (classes.CalculateCharacterLevel() >= 20)
         {
             AddError("A character can't go above level 20.");
+            await Send.ErrorsAsync(cancellation: ct);
+            return;
+        }
+        // the server decides, as the list shows it: a class whose prerequisites the character does not meet is refused
+        var registrations = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationsAsync(character.Id);
+        if (!MulticlassEligibility.For(character, registrations)(element))
+        {
+            AddError(r => r.ElementId, $"{className} needs {(string.IsNullOrWhiteSpace(element.Prerequisite) ? "ability scores this character does not have" : element.Prerequisite)}.");
             await Send.ErrorsAsync(cancellation: ct);
             return;
         }
