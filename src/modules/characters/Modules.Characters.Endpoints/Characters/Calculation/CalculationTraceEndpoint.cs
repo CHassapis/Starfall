@@ -89,7 +89,7 @@ public sealed class GetCalculationTraceEndpoint : Endpoint<GetCalculationTraceRe
         SpellcastingFactsModel? spellcasting = null;
         if (key.StartsWith("spell-", StringComparison.Ordinal))
         {
-            var input = MagicCharacterFactory.Create(character, registrations, statistics);
+            var input = await MagicCharacterFactory.WithClassSourcesAsync(MagicCharacterFactory.Create(character, registrations, statistics), _elements);
             var magic = await _spells.GetElementMagicAsync(input.Registrations.Select(r => r.ElementId).Distinct().ToList(), ct);
             spellcasting = SpellcastingFacts.Build(input, magic, await _spells.GetAsync(ct));
         }

@@ -11,7 +11,10 @@ public sealed record MagicRegistration(Guid Id, Guid? ParentId, Guid ElementId, 
 public sealed record MagicSelection(string Name, Guid Selected);
 
 /// <summary>A character's class (the registration of its Class element) and its level in that class.</summary>
-public sealed record MagicClass(Guid RegistrationId, string Name, int Level);
+/// <param name="Source">The class element's book ("Player’s Handbook (2024)"), when known: a spellcasting that hangs under a
+/// 2024 class follows the 2024 rules even when its subclass comes from a later book (Arcana Unleashed, an Unearthed
+/// Arcana playtest) whose name doesn't say "2024".</param>
+public sealed record MagicClass(Guid RegistrationId, string Name, int Level, string? Source = null);
 
 /// <summary>What the character is: the inputs <see cref="SpellcastingFacts.Build"/> reads.</summary>
 public sealed record MagicCharacter(
@@ -103,6 +106,8 @@ public static partial class SpellcastingFacts
 {
     private static readonly HashSet<string> Abilities = new(["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"], StringComparer.OrdinalIgnoreCase);
 
+    private static bool Is2024(string? source) => source?.Contains("2024", StringComparison.Ordinal) == true;
+
     public static SpellcastingFactsModel Build(MagicCharacter character, IReadOnlyDictionary<Guid, ElementMagic> magic, SpellIndexSnapshot spells)
     {
         var byId = character.Registrations.ToDictionary(r => r.Id);
@@ -179,7 +184,7 @@ public static partial class SpellcastingFacts
                 ClassName = owningClass?.Name,
                 ClassLevel = classLevel,
                 Multiclass = multiclass?.ToString(),
-                Edition = element.Source?.Contains("2024", StringComparison.Ordinal) == true ? "2024" : "2014",
+                Edition = Is2024(element.Source) || Is2024(owningClass?.Source) ? "2024" : "2014",
                 Slots = slots,
                 Pact = pact,
                 PrepareMax = definition.Prepare ? character.Statistic($"{slug}:spellcasting:prepare") : null,
