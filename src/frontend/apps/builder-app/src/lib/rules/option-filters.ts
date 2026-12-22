@@ -149,10 +149,12 @@ export const SOURCE_FACETS: Facet[] = [
 
 /**
  * Which rules a book follows, from its name as the content gives it: the 2024 books carry "(2024)" (or a later year)
- * in their name, as the server's own check reads them; everything else is 2014.
+ * in their name, the Unearthed Arcana written for them "(2024 rules)" ("Unearthed Arcana 2026: Villainous Options
+ * (2024 rules)"); everything else is 2014. A year outside parentheses ("Unearthed Arcana 2026: …") says when the book
+ * came out, not its rules.
  */
 export function rulesOf(source: string | null | undefined): "2014" | "2024" {
-  return source && /\((?:202[4-9]|20[3-9]\d)\)/.test(source) ? "2024" : "2014";
+  return source && /\((?:202[4-9]|20[3-9]\d)(?: rules)?\)/i.test(source) ? "2024" : "2014";
 }
 
 /** An option's rules and book, as filter values (no book: no values). */

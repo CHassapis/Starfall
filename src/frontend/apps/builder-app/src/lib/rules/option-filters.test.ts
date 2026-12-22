@@ -97,6 +97,12 @@ describe("rules and book filters", () => {
     expect(rulesOf("Player's Handbook")).toBe("2014");
     expect(rulesOf("Tasha's Cauldron of Everything")).toBe("2014");
     expect(rulesOf(null)).toBe("2014");
+    // Unearthed Arcana for the 2024 rules names its books so
+    expect(rulesOf("Unearthed Arcana 2026: Villainous Options (2024 rules)")).toBe("2024");
+    expect(rulesOf("Unearthed Arcana 2025: Subclasses Update (2024 Rules)")).toBe("2024");
+    // a year outside parentheses is when it came out, not its rules
+    expect(rulesOf("Unearthed Arcana 2026: Something")).toBe("2014");
+    expect(rulesOf("Something (2024 rulings)")).toBe("2014");
   });
 
   it("gives an option its rules and book as filter values", () => {
