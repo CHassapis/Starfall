@@ -27,6 +27,28 @@ export function filterOptions<T extends FilterableOption>(options: readonly T[],
 }
 
 /**
+ * What a choice's picker lists: by default only what the character can take now (the rest is disabled and the server
+ * refuses it); with "Show all options" every option, the unavailable ones still disabled. The current pick stays
+ * listed even when it is no longer available, so an older pick that the builder marks can be seen and replaced.
+ */
+export function pickerOptions<T extends FilterableOption & { id: string }>(
+  options: readonly T[],
+  query: string,
+  selection: FacetSelection,
+  showAll: boolean,
+  value?: string | null,
+): T[] {
+  const list = filterOptions(options, query, selection, !showAll);
+  const picked = options.find((o) => o.id === value);
+  return picked && !list.includes(picked) && filterOptions([picked], query, selection).length ? [picked, ...list] : list;
+}
+
+/** How many options "Show all options" would add: the unavailable ones, not counting the current pick. */
+export function unavailableCount(options: readonly (FilterableOption & { id: string })[], value?: string | null): number {
+  return options.filter((o) => o.disabled && o.id !== value).length;
+}
+
+/**
  * The chips a filter group gets: the values its options have, in the group's order (others after it, A to Z). A
  * group is only worth showing when it tells the options apart, so one with fewer than two values gets none, except
  * a tag some options have and others don't (Ritual).
@@ -115,3 +137,26 @@ export function spellDetails(spell: SpellOptionDataModel): { label: string; valu
 export function classLists(spell: SpellOptionDataModel): string[] {
   return [...new Set((spell.lists ?? []).filter((l) => !/\bspells?\b/i.test(l) && !/^UA\b/.test(l)))].sort((a, b) => a.localeCompare(b));
 }
+
+/**
+ * The filter groups of any choice list: the rules (2014 or 2024) and the book. A group shows only when it tells the
+ * options apart (facetValues), so a list from one book has none.
+ */
+export const SOURCE_FACETS: Facet[] = [
+  { key: "rules", label: "Rules", order: ["2024", "2014"] },
+  { key: "source", label: "Book" },
+];
+
+/**
+ * Which rules a book follows, from its name as the content gives it: the 2024 books carry "(2024)" (or a later year)
+ * in their name, as the server's own check reads them; everything else is 2014.
+ */
+export function rulesOf(source: string | null | undefined): "2014" | "2024" {
+  return source && /\((?:202[4-9]|20[3-9]\d)\)/.test(source) ? "2024" : "2014";
+}
+
+/** An option's rules and book, as filter values (no book: no values). */
+export function sourceFacets(source: string | null | undefined): Record<string, string[]> {
+  return source ? { rules: [rulesOf(source)], source: [source] } : {};
+}
+

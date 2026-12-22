@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpellOptionDataModel } from "@starlights/api-client";
-import { castingKind, facetValues, filterOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet } from "./option-filters";
+import { castingKind, facetValues, filterOptions, pickerOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount, rulesOf, sourceFacets, SOURCE_FACETS } from "./option-filters";
 
 const fireball: SpellOptionDataModel = { level: 3, school: "Evocation", castingTime: "1 action", range: "150 feet", duration: "Instantaneous", components: "V, S, M", lists: ["Wizard", "Sorcerer", "Damaging Spell", "Spell Saving Throw", "UA Wizard"] };
 const shield: SpellOptionDataModel = { level: 1, school: "Abjuration", castingTime: "1 reaction", range: "Self", duration: "1 round" };
@@ -45,6 +45,34 @@ describe("filtering a list", () => {
     expect(filterOptions(options, "", {}, true).map((o) => o.name)).not.toContain("Light");
   });
 
+  // character legality: a picker lists what can be taken now; "Show all options" adds the rest, still disabled
+  describe("a choice's picker", () => {
+    const invocations = [
+      { id: "agonizing", name: "Agonizing Blast" },
+      { id: "thirsting", name: "Thirsting Blade", disabled: true, needs: "Pact of the Blade, level 5" },
+      { id: "lifedrinker", name: "Lifedrinker", disabled: true, needs: "level 12" },
+      { id: "mask", name: "Mask of Many Faces" },
+    ];
+
+    it("shows only the options the character can take by default", () => {
+      expect(pickerOptions(invocations, "", {}, false).map((o) => o.id)).toEqual(["agonizing", "mask"]);
+      expect(unavailableCount(invocations)).toBe(2);
+    });
+
+    it("shows every option when asked, the unavailable ones still disabled", () => {
+      const all = pickerOptions(invocations, "", {}, true);
+      expect(all.map((o) => o.id)).toEqual(["agonizing", "thirsting", "lifedrinker", "mask"]);
+      expect(all.filter((o) => o.disabled).map((o) => o.id)).toEqual(["thirsting", "lifedrinker"]);
+    });
+
+    it("keeps an older pick that is no longer available in view, first, and does not count it", () => {
+      expect(pickerOptions(invocations, "", {}, false, "lifedrinker").map((o) => o.id)).toEqual(["lifedrinker", "agonizing", "mask"]);
+      expect(unavailableCount(invocations, "lifedrinker")).toBe(1);
+      // the search still applies to it
+      expect(pickerOptions(invocations, "mask", {}, false, "lifedrinker").map((o) => o.id)).toEqual(["mask"]);
+    });
+  });
+
   it("offers chips only for groups that tell the options apart, in their own order", () => {
     const level = SPELL_FACETS.find((f) => f.key === "level")!;
     const tags = SPELL_FACETS.find((f) => f.key === "tags")!;
@@ -61,3 +89,25 @@ describe("filtering a list", () => {
     expect(toggleFacet(on, "level", "1st")).toEqual({ level: [] });
   });
 });
+
+describe("rules and book filters", () => {
+  it("reads the rules from the book's name", () => {
+    expect(rulesOf("Player's Handbook (2024)")).toBe("2024");
+    expect(rulesOf("Monster Manual (2025)")).toBe("2024");
+    expect(rulesOf("Player's Handbook")).toBe("2014");
+    expect(rulesOf("Tasha's Cauldron of Everything")).toBe("2014");
+    expect(rulesOf(null)).toBe("2014");
+  });
+
+  it("gives an option its rules and book as filter values", () => {
+    expect(sourceFacets("Player's Handbook (2024)")).toEqual({ rules: ["2024"], source: ["Player's Handbook (2024)"] });
+    expect(sourceFacets(null)).toEqual({});
+  });
+
+  it("shows the groups only when they tell options apart", () => {
+    const opts = [{ name: "A", facets: sourceFacets("Player's Handbook") }, { name: "B", facets: sourceFacets("Player's Handbook (2024)") }];
+    expect(facetValues(opts, SOURCE_FACETS[0])).toEqual(["2024", "2014"]);
+    expect(facetValues([opts[0]], SOURCE_FACETS[1])).toEqual([]);
+  });
+});
+

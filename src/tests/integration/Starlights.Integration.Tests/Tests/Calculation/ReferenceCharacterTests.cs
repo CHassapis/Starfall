@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -97,6 +98,88 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
         }
         served.Keys.Except(catalog.Select(i => i!["auroraId"]!.GetValue<string>())).Should().BeEmpty("catalog.json lists every reference item");
         failures.Should().BeEmpty();
+    }
+
+    // character legality: the server refuses a pick its choice does not offer, and one whose requirements are not met
+    // (a feat needing Strength 13 on a Strength 10 character); a replayed pick may be taken anyway (allowIneligible),
+    // and the choices list then marks it as not legal, with what it needs
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task APick_IsRefusedWhenNotOfferedOrNotEligible_AndAnAllowedExceptionIsMarked()
+    {
+        await using var host = await StartAsync();
+        var homebrew = Directory.CreateDirectory(Path.Combine(host.Root, "homebrew")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(homebrew, "legality.xml"), """
+            <elements>
+              <element name="Legality Test Class" type="Class" source="Legality Test" id="ID_TEST_LEGALITY_CLASS">
+                <setters><set name="hd">d8</set></setters>
+                <rules><select type="Feat" name="Legality Feat" supports="Legality Test Feat" /></rules>
+              </element>
+              <element name="Open Feat" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_OPEN_FEAT">
+                <supports>Legality Test Feat</supports>
+              </element>
+              <element name="Other Group Feat" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_OTHER_FEAT">
+                <supports>Some Other Feat Group</supports>
+              </element>
+              <element name="Strong Feat" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_STRONG_FEAT">
+                <supports>Legality Test Feat</supports>
+                <prerequisite>Strength 13 or higher</prerequisite>
+                <requirements>[str:13]</requirements>
+              </element>
+            </elements>
+            """, TestContext.CancellationToken);
+        using var admin = host.Integration.CreateAdminClient();
+        var import = await admin.PostAsJsonAsync("/api/elements/import-aurora", new { Index = "homebrew", Replace = false, Update = false }, TestContext.CancellationToken);
+        import.IsSuccessStatusCode.Should().BeTrue(await import.Content.ReadAsStringAsync(TestContext.CancellationToken));
+
+        using var api = host.Integration.CreateClient();
+        var builder = new ReferenceCharacterBuilder(host.Integration, api);
+        await builder.CreateAsync("Legality");
+        await builder.ApplyAsync(JsonNode.Parse("""{ "abilities": { "Strength": 10, "Dexterity": 10, "Constitution": 10, "Intelligence": 10, "Wisdom": 10, "Charisma": 10 } }""")!);
+        await builder.ApplyAsync(JsonNode.Parse("""{ "pick": "Class", "option": "Legality Test Class" }""")!);
+        await builder.SettleAsync();
+
+        async Task<JsonNode> Get(string path) => JsonNode.Parse(await api.GetStringAsync($"/api/characters/{builder.CharacterId}{path}", TestContext.CancellationToken))!;
+        var choice = (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!;
+        var ruleId = choice["ruleId"]!.GetValue<Guid>();
+        var parent = choice["registrationId"]!.GetValue<Guid>();
+        var options = (await Get($"/builder/selection-rules/{ruleId}/options"))["options"]!.AsArray();
+        Guid Option(string name) => options.Single(o => o!["name"]!.GetValue<string>() == name)!["elementId"]!.GetValue<Guid>();
+        options.Single(o => o!["name"]!.GetValue<string>() == "Strong Feat")!["eligible"]!.GetValue<bool>().Should().BeFalse();
+        Task<HttpResponseMessage> Register(Guid elementId, bool allowIneligible = false) =>
+            api.PostAsJsonAsync($"/api/characters/{builder.CharacterId}/builder/selection-rules/{ruleId}/register",
+                new { ParentRegistration = parent, ElementId = elementId, AllowIneligible = allowIneligible }, TestContext.CancellationToken);
+
+        // not an option of this choice at all: the class itself
+        var notOffered = await Register((await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["section"]!.GetValue<string>() == "Class" && c["depth"]!.GetValue<int>() == 0)!["selected"]!["elementId"]!.GetValue<Guid>());
+        notOffered.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await notOffered.Content.ReadAsStringAsync(TestContext.CancellationToken)).Should().Contain("is not one of the options");
+
+        // the same type, but not among this choice's options (another group): refused too
+        var lookup = await api.PostAsJsonAsync("/api/elements/aurora-lookup", new { Ids = new[] { "ID_TEST_LEGALITY_OTHER_FEAT" } }, TestContext.CancellationToken);
+        var otherFeat = JsonNode.Parse(await lookup.Content.ReadAsStringAsync(TestContext.CancellationToken))!["elements"]!["ID_TEST_LEGALITY_OTHER_FEAT"]!.GetValue<Guid>();
+        var otherGroup = await Register(otherFeat);
+        otherGroup.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await otherGroup.Content.ReadAsStringAsync(TestContext.CancellationToken)).Should().Contain("is not one of the options");
+        // offered but not eligible: refused, and the choice stays open
+        var notEligible = await Register(Option("Strong Feat"));
+        notEligible.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await notEligible.Content.ReadAsStringAsync(TestContext.CancellationToken)).Should().Contain("Strength 13 or higher");
+        (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!["selected"].Should().BeNull();
+
+        // eligible: taken, no warning
+        (await Register(Option("Open Feat"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var picked = (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!["selected"]!;
+        picked["name"]!.GetValue<string>().Should().Be("Open Feat");
+        picked["warning"]?.GetValue<string>().Should().BeNull();
+
+        // a replayed pick: allowed explicitly, and marked
+        (await Register(Option("Strong Feat"), allowIneligible: true)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var marked = (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!["selected"]!;
+        marked["name"]!.GetValue<string>().Should().Be("Strong Feat");
+        marked["warning"]!.GetValue<string>().Should().Contain("Strength 13 or higher");
     }
 
     [TestMethod]
@@ -481,6 +564,9 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
     private sealed class ReferenceHost(IntegrationHost integration, string connection, string root) : IAsyncDisposable
     {
         public IntegrationHost Integration => integration;
+
+        /// <summary>The host's folders (content, homebrew), for a test that adds content of its own.</summary>
+        public string Root => root;
 
         public async Task ExecuteAsync(string sql)
         {
