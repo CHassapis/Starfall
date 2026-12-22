@@ -69,9 +69,9 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | P2-A3 | Condition/effect durations | done (#83, live d01d7f73); **reopened** by review R1 (timers longer than one turn never counted down: `nextTurn` dropped `countDown().left`); fixed with multi-round tests in #94 |
 | P2-A4 | Small encounter history with safe undo | done (#87, live 308062e4); **reopened** by reviews R2/R4 (undo lost a removed condition's timer; pending concentration saves survived an undo; a partial multi-member undo closed the entry); fixed in #94 |
 | P2-A5 | Encounter duplication with state reset | done (#61, live 0f3a5c8f) |
-| P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | merged (#90, 50c8d635; gate PASS); live with the next deploy |
+| P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | done (#90), live ef9f6239 |
 | P2-C1 | Content interpretation audit, written source precedence, deterministic recognisers with conditions kept, Structured/Recognised/Partial/Manual/Conflict classification, duplicate-effect prevention, reason codes and Content Health section (+ P4.2 diagnostics, + Aurora XML Helper, + Heroquill conditional effects) | done (this PR): importer recogniser for always-on magic item effects (precision first; 9 items, 0 conflicts on all content), Content health section, mechanic-recognised/-conflict diagnostics; docs/content-compatibility.md |
-| P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | magic items done (#91): 220 5etools magic items Aurora lacks, from their structured fields; recogniser below them. Class/subclass mechanics and reconciliation of obsolete generated copies: see review R5 |
+| P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | done: 220 magic items Aurora lacks (#91, #95), live; class/subclass mechanics and old generated copies closed with evidence in review R5 (#99) |
 | P2-C3 | Validation on content update: changed ids, affected characters, before/after figures, compatibility report, hold-and-promote, known-good recovery (+ P4.6 import preview) | done (this PR + homelab 27c7408): nightly tries updates on the test copy, holds them when characters would change, --promote applies; Content page shows a held update. Kit installs import directly (backup first) |
 
 ### Unearthed Arcana 2025–2026
@@ -98,7 +98,7 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 |---|---|---|
 | P4-R | One mechanical regression gate: stable check ids, recorded outcomes, missing/disappeared checks fail, regressions block promotion, baseline changes need approval; public synthetic fixtures + private content-dependent data; differential checks against Aurora saves; bounded seeded generated and pairwise characters (Borealis gate, Incudo oracle and ADR 0042, Soul Forge, DaybreakBuilder and Aurora Borealis tests, Aurora Lights behaviours: reviewed once each) | **done**: CI gate + homelab gate (every real character; Aurora oracle, Incudo ADR 0042 method; ≤20 seeded generated characters with invariants and round trips, Borealis method); planted DC+1 caught by the oracle only; PASS on #89/#92 (PHASE_4_COMPLETION_REPORT §2) |
 | P4-V | Content version grouping and preferred copies in pickers, never changing a character's selection | deferred: needs a per-character edition preference and a grouped-list design for every picker (an owner decision); never changes a selection |
-| P4-U | Unified selection interface (search, edition/source filters, counts, version marks, Show all options with reasons) on the existing pickers (UI half of P2-L) | merged (#90, with P2-L); live with the next deploy |
+| P4-U | Unified selection interface (search, edition/source filters, counts, version marks, Show all options with reasons) on the existing pickers (UI half of P2-L) | done (#90, with P2-L), live ef9f6239 |
 | P4-K | Linked element descriptions (only if small) | **deferred** past v1.0: not small (PHASE_4_COMPLETION_REPORT §5) |
 | P4-F | Combined feature presentation (only if small) | **deferred** past v1.0: not small (PHASE_4_COMPLETION_REPORT §5) |
 | P4-C | Code consolidation with demonstrated equivalence (+ P3 technical debt) | **done**: #89 (ability-score handlers), #92 (content lists), live 876a0cc6; other duplicates kept with reasons (PHASE_4_COMPLETION_REPORT §4) |
@@ -118,23 +118,23 @@ Each is verified independently before it is fixed; existing characters and produ
 
 | Id | Finding | Status |
 |---|---|---|
-| R1 | P2-A3: `nextTurn()` discards `countDown().left`, so multi-turn conditions never end | confirmed (new tests fail on the old code); fixed in `fix/combat-timers-undo` |
-| R2 | P2-A4: undo of a removed timed monster condition after timer clean-up restores it without its timer | confirmed; the change keeps the timers of the conditions it removes and the undo puts them back (expiry after undo tested) |
+| R1 | P2-A3: `nextTurn()` discards `countDown().left`, so multi-turn conditions never end | confirmed (new tests fail on the old code); fixed in #94, live |
+| R2 | P2-A4: undo of a removed timed monster condition after timer clean-up restores it without its timer | confirmed; the change keeps the timers of the conditions it removes and the undo puts them back (expiry after undo tested); fixed in #94, live |
 | R3 | PR #90 `rulesOf()` classifies "(2024 rules)" as 2014 | fixed in #96 |
-| R4 | Pending concentration saves survive an undo when the snapshot had no list; multi-member undo partial failures | confirmed in `PartyCombat.Undo`; none before now means none, snapshots always carry the list; each party member is marked as it is put back, a retry skips those done, the entry's request id makes a retry idempotent |
+| R4 | Pending concentration saves survive an undo when the snapshot had no list; multi-member undo partial failures | confirmed; none before now means none, each party member is marked as it is put back, a retry skips those done and cannot apply twice; fixed in #94, live |
 | R5 | P2-C2 reconciliation: class/subclass feature mechanics and obsolete generated copies | closed with evidence (#99). Features: 26 stated always-on effects without a rule, 24 of them situational in context, so text is not applied to features; the real gaps became corrections (grants that write their id as `name`: 2024 Radiant Soul and Thought Shield, gith psionics; Power of Shadow; Transmuted Anatomy). Copies: 4 of 521 stored are superseded, one in use; not removed automatically. Also fixed: playtest homebrew hid published entries. Reasons: `docs/content-compatibility.md` |
 | R6 | Homelab commit 27c7408 (staged nightly updates) backed up; staging, hold, promote and recovery work | done: pushed to the private repository; two recovery faults fixed (a failed live import was lost; unreadable snapshots passed as clean); 15-scenario sandbox test |
-| R7 | Current dependency advisory position (Pkcs recorded as resolved) | handed to the Phase 3 session (P3-S), re-run on the current tip |
-| R8 | Integrated CI and the full regression gate after all parallel branches merge | outstanding: part of F-V and the P4-R gate, on the combined tip |
+| R7 | Current dependency advisory position (Pkcs recorded as resolved) | done (#97): 27 open alerts down to 3 medium, build tools; Pkcs resolved (10.0.13) |
+| R8 | Integrated CI and the full regression gate after all parallel branches merge | done: CI and the full gate on the merged code (V1_0_FINAL_VERIFICATION.md) |
 
 ### Final deliverables
 
 | Id | Requirement | Status |
 |---|---|---|
-| F-V | Final integrated verification (full lifecycle, all suites, live-copy comparison) (+ P3 M7, + P4.11) | outstanding |
-| F-S | `.claude/skills/starfall-maintenance/` (SKILL.md + references: architecture map, mechanical index, troubleshooting, testing, operations), every path and command verified, public-safe; CLAUDE.md / AGENTS.md / directive reconciled | outstanding |
-| F-D | README, installation and maintenance docs, handover, architecture, OpenAPI accuracy, CHANGELOG, `V1_0_RELEASE_NOTES.md` | outstanding |
-| F-R | v1.0.0 tag and GitHub release after the owner's final review; directive updated to maintenance mode | outstanding |
+| F-V | Final integrated verification (full lifecycle, all suites, live-copy comparison) (+ P3 M7, + P4.11) | done 2026-12-22 on ef9f6239: V1_0_FINAL_VERIFICATION.md |
+| F-S | `.claude/skills/starfall-maintenance/` (SKILL.md + references: architecture map, mechanical index, troubleshooting, testing, operations), every path and command verified, public-safe; CLAUDE.md / AGENTS.md / directive reconciled | done (#100) |
+| F-D | README, installation and maintenance docs, handover, architecture, OpenAPI accuracy, CHANGELOG, `V1_0_RELEASE_NOTES.md` | done (#100): README, release notes (`docs/releases/v1.0.0.md`, draft until the tag), maintenance skill as handover |
+| F-R | v1.0.0 tag and GitHub release after the owner's final review; directive updated to maintenance mode | **waiting for the owner**: tag and release only after the final review; then the directive switches to maintenance mode |
 
 ## 4. Execution order
 
@@ -152,7 +152,7 @@ Dependencies decide it; sessions may work in parallel only on disjoint files and
 
 - Decided 2026-12-17: an outside check on GitHub (backup age, public door); RPO up to 24 h accepted, no log backups, database on SIMPLE recovery; pre-deploy backups kept 7 days; upstream pictures, portraits and sheet-template logos kept as
   they are; no separate player token key until the admin key is rotated (Phase 3 report §6).
-- Content updates: auto-promote when no character's figures change and hold otherwise (recommended), or keep
+- Content updates (implemented as recommended, reversible with `STARLIGHTS_NIGHTLY_STAGE=0`): auto-promote when no character's figures change and hold otherwise (recommended), or keep
   applying every night.
 - Lint in CI and "branch must be up to date" before merge.
 - The two unmerged 2026-10 fix branches: merge or close.
