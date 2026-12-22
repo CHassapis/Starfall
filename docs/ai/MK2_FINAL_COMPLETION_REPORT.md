@@ -40,7 +40,7 @@ Finished in this mission (base `b409275`; each merges cleanly alone and all toge
 | Homebrew append lifecycle | PASS | `append-builder.py` 14/14 on the release tree (a first 13/14 was the script reading 2 s after a pick while another build ran; state was right) |
 | SQL Server rollback safety | PASS | `SqlServer` category 11/11 on SQL Server 2022 (failures before save, after deletions, while committing, rebuilding targets) |
 | File atomicity | documented limit | `APPEND_FINAL_VERIFICATION.md`: "not crash-proof", recovery steps; no stronger claim made |
-| Skill proficiencies / expertise | PASS | API, interactive sheet and PDF; expertise double marks rendered (Vesper, 50 COIN) |
+| Skill proficiencies / expertise | PASS | API, interactive sheet and PDF; expertise double marks rendered (two characters) |
 | PDF export | PASS | all characters downloaded in the browser, rendered page by page (poppler): stats, saves, skills, attacks, portrait, inventory, spell pages; spells listed twice = Aurora's own PDF (2014+2024 printings) |
 | Multiclass | PASS after #14 | Wizard 3/Cleric 1 both editions vs hand calculation: HP 27, 3d6+1d8, PB, saves, DCs, AC; slots wrong only on 2014 → #14 |
 | Builder: create, level, spells, preparation, rests, HP | PASS | Codex's `workflows.mjs` + `play-checks.mjs` (adapted to this install): 3 characters, cast, slots, prepare/unprepare, short/long rest, Second Wind |
@@ -82,7 +82,7 @@ Finished in this mission (base `b409275`; each merges cleanly alone and all toge
 | Slate destructive chip contrast 4.42:1; Characters cards nest controls | a11y, minor | no |
 | 9 npm advisories need shadcn CLI / typography majors (build tooling only) | low | no |
 | `--skip-content` + manual `admin.sh import` needs `/api/elements/initialize` first (the documented Content-page path does it) | low | no |
-| Two Aurora files share the name "Barry McKockiner" (levels 3 and 5) | data, not code | no |
+| Two Aurora files share a character name (levels 3 and 5) | data, not code | no |
 
 ## 6. Repository and deployment readiness
 

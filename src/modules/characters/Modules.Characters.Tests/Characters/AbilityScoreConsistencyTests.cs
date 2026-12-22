@@ -13,7 +13,7 @@ public class AbilityScoreConsistencyTests
     public void AStoredTotalThatDoesNotAddUp_IsRepairedByTheNextCalculation()
     {
         // Arrange: Charisma base 13 + 1, but the stored total says 11 (a lost update between two writers)
-        var character = Character.Create("Vesper");
+        var character = Character.Create("Wren");
         var abilities = AbilitiesComponent.Create(character.Id);
         character.AddComponent(abilities);
         var registration = Registration.Create(character.Id, new ElementId(Guid.NewGuid()), "Charisma", "Ability");

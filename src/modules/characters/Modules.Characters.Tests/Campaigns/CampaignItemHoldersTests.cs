@@ -11,8 +11,8 @@ public class CampaignItemHoldersTests
 {
     private static readonly Guid CampaignId = Guid.NewGuid();
     private static readonly Guid Rapier = Guid.NewGuid();
-    private static readonly Guid Fedra = Guid.NewGuid();
-    private static readonly Guid Barry = Guid.NewGuid();
+    private static readonly Guid Rowan = Guid.NewGuid();
+    private static readonly Guid Tam = Guid.NewGuid();
 
     private static CampaignEntry Item(string title, string data)
     {
@@ -24,18 +24,18 @@ public class CampaignItemHoldersTests
     [TestMethod]
     public void FindsBookItemsByElement_AndTheCampaignsOwnItemsByName()
     {
-        var rapier = Item("Ashen Rapier", $$"""{"elementId":"{{Rapier}}"}""");
-        var locket = Item("Grandmother's locket", "{}");
-        var lost = Item("Sunsword", "{}");
+        var rapier = Item("Silver Rapier", $$"""{"elementId":"{{Rapier}}"}""");
+        var locket = Item("Old locket", "{}");
+        var lost = Item("Lost Blade", "{}");
         var party = new List<(Guid, string, CharacterInventory)>
         {
-            (Fedra, "Fedra", new CharacterInventory { Items = [new InventoryItem { Id = "a", Name = "Grandmother's Locket", Custom = new CustomItem { Source = "Curse of Strahd" } }] }),
-            (Barry, "Barry", new CharacterInventory { Items = [new InventoryItem { Id = "b", ElementId = Rapier }, new InventoryItem { Id = "c", ElementId = Rapier, Quantity = 2 }] }),
+            (Rowan, "Rowan", new CharacterInventory { Items = [new InventoryItem { Id = "a", Name = "Old Locket", Custom = new CustomItem { Source = "The Test Campaign" } }] }),
+            (Tam, "Tam", new CharacterInventory { Items = [new InventoryItem { Id = "b", ElementId = Rapier }, new InventoryItem { Id = "c", ElementId = Rapier, Quantity = 2 }] }),
         };
 
-        var holders = CampaignItemHolders.Find([rapier, locket, lost], "Curse of Strahd", party);
+        var holders = CampaignItemHolders.Find([rapier, locket, lost], "The Test Campaign", party);
 
-        holders.Should().BeEquivalentTo([new ItemHolder(rapier.Id, Barry, "Barry", 3), new ItemHolder(locket.Id, Fedra, "Fedra", 1)]);
+        holders.Should().BeEquivalentTo([new ItemHolder(rapier.Id, Tam, "Tam", 3), new ItemHolder(locket.Id, Rowan, "Rowan", 1)]);
         // a homebrew item of the same name from elsewhere is not the campaign's
         CampaignItemHolders.Find([locket], "Another campaign", party).Should().BeEmpty();
     }

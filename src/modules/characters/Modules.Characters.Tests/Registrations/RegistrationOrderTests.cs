@@ -34,7 +34,7 @@ public sealed class RegistrationOrderTests
     private readonly Mock<IElementsModuleQueries> _elements = new();
     private readonly Mock<IRegistrationRepository> _registrations = new();
     private readonly Mock<ICharactersRepository> _characters = new();
-    private readonly Character _character = new CharacterCreationService().Create("Fedra");
+    private readonly Character _character = new CharacterCreationService().Create("Test Rogue");
     private readonly Guid _dexterity = Guid.NewGuid();
     private readonly List<Registration> _abilityRegistrations = [];
 
