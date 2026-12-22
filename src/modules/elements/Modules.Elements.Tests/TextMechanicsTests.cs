@@ -145,6 +145,16 @@ public class TextMechanicsTests
     }
 
     [TestMethod]
+    public void AnItemThatGrows_StatesNoSingleValue_AndIsManual()
+    {
+        var item = Item("You gain a +1 bonus to attack and damage rolls made with this magic weapon. In its awakened state, the weapon's bonus to attack and damage rolls increases to +2.",
+            setters: """<set name="enhancement">2</set>""", type: "Weapon");
+
+        Run(item).Should().Be(MechanicsSupport.Manual);
+        item.Descendants().Should().NotContain(x => (string?)x.Attribute("starfall") == "recognised");
+    }
+
+    [TestMethod]
     public void PartlyStructured_IsPartial_AndOnlyTheAlwaysOnPartIsAdded()
     {
         var item = Item("While wearing this mantle, you have resistance to cold damage. As a bonus action, you can activate it. You gain a +2 bonus to AC for 1 minute.");
@@ -152,5 +162,48 @@ public class TextMechanicsTests
         Run(item).Should().Be(MechanicsSupport.Partial);
         AddedGrants(item).Should().Equal("ID_INTERNAL_CONDITION_DAMAGE_RESISTANCE_COLD");
         AddedStats(item).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The whole magic item corpus (Aurora Legacy and the pull-request content, AURORA_ELEMENTS / AURORA_PRS; skipped
+    /// without them): counts per support, every item given an effect and every conflict, printed for review; the
+    /// reviewed result is that no item is in conflict.
+    /// </summary>
+    [TestMethod]
+    public void RealContent_CountsAndConflicts()
+    {
+        var roots = new[] { Environment.GetEnvironmentVariable("AURORA_ELEMENTS"), Environment.GetEnvironmentVariable("AURORA_PRS") }
+            .Where(r => !string.IsNullOrEmpty(r) && Directory.Exists(r)).ToList();
+        if (roots.Count == 0)
+        {
+            Assert.Inconclusive("AURORA_ELEMENTS is not set to the Aurora Legacy elements");
+        }
+        var documents = new List<XDocument>();
+        foreach (var file in roots.SelectMany(r => Directory.EnumerateFiles(r!, "*.xml", SearchOption.AllDirectories)).Where(f => !f.Contains("/.git/", StringComparison.Ordinal)))
+        {
+            try
+            {
+                documents.Add(XDocument.Load(file));
+            }
+            catch (System.Xml.XmlException)
+            {
+            }
+        }
+        documents.Add(Services.BuiltIn.BuiltInContent.FixesDocument());
+        var added = new List<(string Id, string Name, IReadOnlyList<RecognisedEffect> Effects)>();
+
+        var support = TextMechanics.Apply(documents, added);
+
+        Console.WriteLine(string.Join(", ", support.Values.GroupBy(v => v).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
+        foreach (var (_, name, effects) in added.DistinctBy(a => a.Id))
+        {
+            Console.WriteLine($"  added: {name}: {string.Join(", ", effects.Select(TextMechanics.Describe))}");
+        }
+        var conflicts = support.Where(s => s.Value == MechanicsSupport.Conflict).Select(s => s.Key).Order().ToList();
+        foreach (var id in conflicts)
+        {
+            Console.WriteLine($"  conflict: {id}");
+        }
+        conflicts.Should().BeEmpty();
     }
 }

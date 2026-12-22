@@ -134,6 +134,12 @@ public static partial class TextMechanics
             }
             found.AddRange(inSentence);
         }
+        // an item that grows ("the weapon's bonus to attack and damage rolls increases to +2" when awakened): the first
+        // number is one stage of several, so its numeric bonuses are manual
+        if (Regex.IsMatch(plain, @"\bincreases? to \+\d", RegexOptions.IgnoreCase))
+        {
+            found = [.. found.Select(e => e.Value is not null && e.Kind is not ("walk" or "fly" or "climb" or "swim" or "darkvision") ? e with { Conditional = true } : e)];
+        }
         return found;
     }
 
@@ -181,7 +187,8 @@ public static partial class TextMechanics
         (bool, bool) ByStat(Func<string, bool> match)
         {
             var hit = stats.Where(s => match(s.Name)).ToList();
-            return hit.Count == 0 ? (false, false) : (true, hit.Any(s => s.Value == e.Value?.ToString()));
+            // "equal to your walking speed" has no number: any rule for that speed is the same thing
+            return hit.Count == 0 ? (false, false) : (true, e.Value is null || hit.Any(s => s.Value == e.Value.ToString()));
         }
         var target = e.Target.ToLowerInvariant();
         return e.Kind switch
@@ -227,6 +234,11 @@ public static partial class TextMechanics
         {
             return (MechanicsSupport.None, [], effects);
         }
+        // a text that gives one effect several values (an item that grows: "+1 … when awakened, +2 … when exalted")
+        // states no single value: those effects are manual, never a conflict with the rules
+        var ambiguous = effects.Where(e => !e.Conditional).GroupBy(e => (e.Kind, e.Target.ToLowerInvariant()))
+            .Where(g => g.Select(e => e.Value).Distinct().Count() > 1).SelectMany(g => g).ToHashSet();
+        effects = [.. effects.Select(e => ambiguous.Contains(e) ? e with { Conditional = true } : e)];
         var firm = effects.Where(e => !e.Conditional).ToList();
         var conditional = effects.Count - firm.Count;
         var toAdd = new List<RecognisedEffect>();
@@ -258,38 +270,45 @@ public static partial class TextMechanics
         var result = new Dictionary<string, MechanicsSupport>(StringComparer.Ordinal);
         foreach (var element in documents.SelectMany(d => d.Descendants("element")).Where(e => (string?)e.Attribute("type") == "Magic Item"))
         {
-            var (support, toAdd, _) = Classify(element);
-            // a weapon's or armor's "+N" is its enhancement, a setter like Aurora's "Weapon, +1"
-            foreach (var e in toAdd.Where(e => e.Kind is "enhancement" or "armor-enhancement" && e.Value is not null).Take(1))
-            {
-                var setters = element.Element("setters");
-                if (setters is null)
-                {
-                    setters = new XElement("setters");
-                    element.AddFirst(setters);
-                }
-                setters.Add(new XElement("set", new XAttribute("name", "enhancement"), new XAttribute("starfall", "recognised"), e.Value));
-            }
-            var rules = toAdd.SelectMany(RulesFor).ToList();
-            if (rules.Count > 0)
-            {
-                var ruleElement = element.Element("rules");
-                if (ruleElement is null)
-                {
-                    ruleElement = new XElement("rules");
-                    element.Add(ruleElement);
-                }
-                ruleElement.Add(rules);
-            }
-            if (toAdd.Count > 0)
-            {
-                added.Add(((string?)element.Attribute("id") ?? string.Empty, (string?)element.Attribute("name") ?? string.Empty, toAdd));
-            }
+            var support = ApplyTo(element, added);
             if ((string?)element.Attribute("id") is { } id)
             {
                 result[id] = support;
             }
         }
         return result;
+    }
+
+    /// <summary>Adds the recognised always-on effects to one element and returns its support (see <see cref="Apply(IEnumerable{XDocument})"/>).</summary>
+    public static MechanicsSupport ApplyTo(XElement element, List<(string Id, string Name, IReadOnlyList<RecognisedEffect> Effects)>? added = null)
+    {
+        var (support, toAdd, _) = Classify(element);
+        // a weapon's or armor's "+N" is its enhancement, a setter like Aurora's "Weapon, +1"
+        foreach (var e in toAdd.Where(e => e.Kind is "enhancement" or "armor-enhancement" && e.Value is not null).Take(1))
+        {
+            var setters = element.Element("setters");
+            if (setters is null)
+            {
+                setters = new XElement("setters");
+                element.AddFirst(setters);
+            }
+            setters.Add(new XElement("set", new XAttribute("name", "enhancement"), new XAttribute("starfall", "recognised"), e.Value));
+        }
+        var rules = toAdd.SelectMany(RulesFor).ToList();
+        if (rules.Count > 0)
+        {
+            var ruleElement = element.Element("rules");
+            if (ruleElement is null)
+            {
+                ruleElement = new XElement("rules");
+                element.Add(ruleElement);
+            }
+            ruleElement.Add(rules);
+        }
+        if (toAdd.Count > 0)
+        {
+            added?.Add(((string?)element.Attribute("id") ?? string.Empty, (string?)element.Attribute("name") ?? string.Empty, toAdd));
+        }
+        return support;
     }
 }
