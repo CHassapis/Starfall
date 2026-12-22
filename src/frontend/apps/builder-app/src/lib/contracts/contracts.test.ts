@@ -78,6 +78,7 @@ describe("the import diagnostics contract", () => {
     expect(property("ContentJobStatus", "diagnostics")?.items?.$ref).toBe("#/components/schemas/ImportDiagnostic");
     expect(property("AuroraImportResult", "diagnostics")?.items?.$ref).toBe("#/components/schemas/ImportDiagnostic");
     expect(property("ContentJobStatus", "log")?.items?.type).toBe("string");
+    expect(JSON.stringify(property("ContentJobStatus", "characters"))).toContain("#/components/schemas/ContentCharacterReport");
     expect(property("UploadHomebrewResponse", "warnings")?.items?.type).toBe("string");
     expect(checkShape(document, "ImportDiagnostic", { severity: "warning", code: "grant-unresolved", importer: "aurora", message: "x", omitted: null })).toEqual([]);
     expect(checkShape(document, "ImportDiagnostic", { severity: "fatal", code: "grant-unresolved", importer: "aurora" })).toEqual([

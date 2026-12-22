@@ -5613,6 +5613,24 @@
           }
         }
       },
+      "CharacterChange": {
+        "required": [
+          "character",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "CharacterClassDataModel": {
         "type": "object",
         "properties": {
@@ -7030,6 +7048,36 @@
           }
         }
       },
+      "ContentCharacterReport": {
+        "required": [
+          "updated",
+          "failed",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "updated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CharacterChange"
+            }
+          }
+        }
+      },
       "ContentCheckResponse": {
         "required": [
           "checkedAt",
@@ -7197,6 +7245,16 @@
           },
           "entries": {
             "$ref": "#/components/schemas/ImportEntryCounts"
+          },
+          "characters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContentCharacterReport"
+              }
+            ]
           }
         }
       },
