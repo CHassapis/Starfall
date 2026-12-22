@@ -152,8 +152,8 @@ backups named in older notes are gone). Pre-deploy backups are now kept 7 days, 
 | # | Finding | Severity |
 |---|---|---|
 | B1 | **No recent restore rehearsal from off-site into an isolated environment**: none in the off-site job's log, the last known check is the owner's note of 2026-10-14; no measured RTO. `restore-copy` restores into the *live* SQL instance as `starlights_copy` (the instance and SA login are shared with production). **Done 2026-12-16**: `starlights-dr-rehearsal.sh` (homelab), see §7. | High (for v1.0) |
-| B2 | **RPO is 24 h and there is no point-in-time restore**: FULL recovery model, but all 214 recorded backups are `COPY_ONLY` and there are no log backups (the log is 647 MB allocated, 5 MB used). Because no ordinary full backup was ever taken, the log chain never started and the log truncates as under SIMPLE. One full backup without `COPY_ONLY` (a manual `BACKUP`, or a tool) would start the chain, and with no log backups the log would then grow until the disk fills. | Medium (accept or change) |
-| B3 | **Backup failure visibility depends on the server**: alerts go to ntfy on the same host and only on failure. If cron or the server stops, nothing is sent. No dead-man's switch. **Partly done**: Uptime Kuma push monitors for both jobs (a missed run alerts after 25 h); a dead server still needs an outside heartbeat (owner). | Medium |
+| B2 | **RPO is 24 h and there is no point-in-time restore**: FULL recovery model, but all 214 recorded backups are `COPY_ONLY` and there are no log backups (the log is 647 MB allocated, 5 MB used). Because no ordinary full backup was ever taken, the log chain never started and the log truncates as under SIMPLE. One full backup without `COPY_ONLY` (a manual `BACKUP`, or a tool) would start the chain, and with no log backups the log would then grow until the disk fills. **Decided 2026-12-17**: the owner accepts an RPO of up to 24 h (no log backups); the live database was switched to SIMPLE recovery the same day, which matches how it already behaved and removes the log-growth trap. | Medium → done |
+| B3 | **Backup failure visibility depends on the server**: alerts go to ntfy on the same host and only on failure. If cron or the server stops, nothing is sent. No dead-man's switch. **Partly done**: Uptime Kuma push monitors for both jobs (a missed run alerts after 25 h); a dead server still needs an outside heartbeat (owner). **Done 2026-12-17 (owner chose an outside alert)**: a scheduled workflow on GitHub, in the private backup repository, runs every 2 hours and fails (GitHub emails the owner) when the newest off-site backup is over 28 h old; it also checks that the public door answers 401 once its address is stored as a repository secret. Source in the homelab repository. | Medium → done |
 | B4 | The `home-1..5.webp` pictures are outside every Starfall backup (probably in Duplicati's set with the rest of `homelab/config`; not verified). **Done**: `art/` is in the off-site backup since 2026-12-16. | Low |
 | B5 | Rollback for migrations: images roll back, the schema doesn't. Every deploy's rollback is "restore the pre-deploy `.bak`", which used to disappear on Sunday. **Decided 2026-12-17**: pre-deploy backups are kept 7 days, so every deploy of the last week can be rolled back. | Medium → done |
 
@@ -262,10 +262,9 @@ OpenAPI and release notes wait.
 ### Decisions for the owner
 
 - ~~Pre-deploy backups~~ **decided 2026-12-17**: kept 7 days.
-- RPO: is 24 h acceptable, or add log backups / more frequent off-site runs? And the recovery model: switch to
-  SIMPLE (matches today's behaviour, removes the log-growth trap) or keep FULL with log backups.
-- Web server refresh (S1a): rebuild the web image with fresh base images soon, as its own small deploy.
-- A dead-man's switch for the nightly and off-site jobs (where should a missing run be noticed?).
+- ~~RPO and recovery model~~ **decided 2026-12-17**: up to 24 h is accepted, no log backups; the database is on SIMPLE recovery.
+- ~~Web server refresh (S1a)~~ done 2026-12-16.
+- ~~Outside alert~~ **decided 2026-12-17**: yes; a GitHub-hosted check every 2 hours (B3).
 - ~~Licensing~~ **decided 2026-12-17**: keep the upstream pictures, portraits and sheet-template logos as they are.
 - Lint in CI and "branch must be up to date" before merge.
 - The two unmerged 2026-10 fix branches: merge or close.
@@ -330,7 +329,7 @@ Production and the test copy are never touched.
 
 Each run restored 31 characters, 1 campaign and 620 campaign entries, matching the manifest. CHECKDB was clean and the API listed every character.
 
-**RPO:** up to 24 h. The off-site job runs nightly at 05:15. The weekly and pre-deploy copies are local only. Point-in-time restore isn't possible (B2).
+**RPO:** up to 24 h, accepted by the owner (2026-12-17). The off-site job runs nightly at 05:15. The weekly and pre-deploy copies are local only. Point-in-time restore isn't possible; the database is on SIMPLE recovery (B2).
 
 **Clean-install RTO** (a new machine) was not measured. It adds the build: the kit's install took 2 min with a warm Docker cache (§9); a cold build takes longer.
 

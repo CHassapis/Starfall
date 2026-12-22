@@ -88,7 +88,7 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 |---|---|---|
 | P3-S | Security: dependency advisories (incl. Pkcs), web image/nginx refresh, access-matrix tests, XML/upload safety, deployment exposure (+ 4B.2 CORS review) | **partly done**: base images refreshed (nginx, .NET, Node, SQL Server CU28, live 2026-12-16); #59 live (upload DTD refusal, campaign privacy HTTP tests); left: CSP trial, new-endpoint tests after Phase 2, 4B.2 CORS review |
 | P3-D | Data integrity and failure tests outside combat (builder, trades, gifts, Save/Discard, content updates) | **done**: #66 live 2026-12-17 (extras lock, Battle-view changes survive Discard; both reproduced on a restored copy, fixed and re-tested); combat items with P2-A1 |
-| P3-B | Backup and recovery: isolated off-site restore rehearsal with measured RTO/RPO, clean-install inputs, failure visibility, rollback matrix | **mostly done**: DR rehearsal script + measured data RTO 27–105 s, RPO ≤ 24 h; Kuma heartbeats; art in off-site backup; test-copy retention fix done 2026-12-08; pre-deploy backups kept 7 days (owner, 2026-12-17); left: owner decisions (recovery model/RPO, outside heartbeat) |
+| P3-B | Backup and recovery: isolated off-site restore rehearsal with measured RTO/RPO, clean-install inputs, failure visibility, rollback matrix | **done**: DR rehearsal script + measured data RTO 27–105 s, RPO ≤ 24 h; Kuma heartbeats; art in off-site backup; test-copy retention fix done 2026-12-08; pre-deploy backups kept 7 days (owner, 2026-12-17); RPO 24 h accepted + SIMPLE recovery, outside check on GitHub every 2 h (owner, 2026-12-17) |
 | P3-P | Performance baseline and storage rules (measured, no speculative work) | **done** 2026-12-16 (PHASE_3_COMPLETION_REPORT §8); storage pruning rule = owner housekeeping |
 | P3-I | Linux kit on a disposable install; browsers/devices (physical vs emulated); Windows unverified unless really run (+ 4B.1 local development) | **partly done**: Linux kit PASS on a disposable install (2026-12-16); devices (physical) and Windows open |
 
@@ -135,9 +135,7 @@ Dependencies decide it; sessions may work in parallel only on disjoint files and
 
 ## 5. Owner decisions pending
 
-- RPO 24 h or log backups; recovery model SIMPLE or FULL with log backups. Where a missed nightly/off-site run
-  should be noticed when the server itself is down.
-- Decided 2026-12-17: pre-deploy backups kept 7 days; upstream pictures, portraits and sheet-template logos kept as
+- Decided 2026-12-17: an outside check on GitHub (backup age, public door); RPO up to 24 h accepted, no log backups, database on SIMPLE recovery; pre-deploy backups kept 7 days; upstream pictures, portraits and sheet-template logos kept as
   they are; no separate player token key until the admin key is rotated (Phase 3 report §6).
 - Content updates: auto-promote when no character's figures change and hold otherwise (recommended), or keep
   applying every night.
