@@ -4,6 +4,17 @@ Updated 2026-12-16 (#40–#53: unarmed strike bonuses and sheet row, calculator 
 verification, weapon ability choice; API + web live 1ed505ee, rollback images `rollback-73d3b143`, backup
 `…-pre-sheet-unarmed-ability.bak`). Keep under ~80 lines; replace stale lines.
 
+## Unearthed Arcana 2025–2026 (#85, #88; live 2026-12-22, API de9173f4, rollback `rollback-d01d7f73`)
+All nine documents: [UA_2025_2026_INTEGRATION_REPORT.md](UA_2025_2026_INTEGRATION_REPORT.md).
+- **#85:** a Source element with `playtest=true` files its book under Unearthed Arcana, even in the homebrew folder.
+- **Content:** private Aurora XML in the server's homebrew folder (9 `ua-20*.xml`). The generator and the staging
+  files live in the server's private configuration, outside git. Book names end "(2024 rules)", because the caster
+  edition check reads "2024" in the book name.
+- **Admin import (private script):** new UA and homebrew books start off for existing characters, except a
+  character already using that book.
+- **Gotcha:** reprocess throws when content drops a rule that a character's registration uses (rule ids hash the
+  element id, rule type, name and level). Keep earlier rules when you replace content a character uses.
+
 ## Earlier task (merged #33, live since 2026-10-23): warnings and errors (`fix/warnings-and-errors`)
 Build 89 warnings → 0 (vulnerable Pkcs/MessagePack pinned, MSTest duplicates, EF1002, obsolete test helpers,
 test cancellation tokens), frontend chunk-size warning (PDF sheet route lazy, chunk groups), API log WRN/ERR
