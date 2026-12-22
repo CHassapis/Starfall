@@ -292,16 +292,17 @@ install, and never run deployment scripts as tests.
 
 - Windows/WSL2 installs and exhaustive class, content and accessibility coverage are not certified. Installing as an
   app was checked with browser emulation of iPhone and Android, not on physical devices.
-- Homebrew saving needs a completed initial content import. Custom classes do not implement Mystic Arcanum,
-  third-casters or custom resource pools. Simultaneous builder/Battle edits can leave charge displays stale.
+- Homebrew saving needs a completed initial content import. Custom classes can be third-casters or pact casters with
+  Mystic Arcanum; they cannot define resource pools of their own.
+- Situational effects (for a duration, on activation, against some creatures) are shown, not applied. What is
+  automatic and what is manual: [content-compatibility.md](docs/content-compatibility.md).
 - Custom attack figures stay as written; they are not recalculated on level-up. The API exposes the ingredients for
   weapon attacks, not finished attack totals.
 - Campaign exports are readable archives; campaign import is not implemented. Character imports require matching
   books and homebrew. Units convert numbers and short rule labels, not rules prose or free text.
 - There is no offline mode: the installed app needs the server.
-- `npm audit` lists advisories in development tooling and react-router's server mode, which the released static web
-  app does not run; the server's NuGet audit lists a transitive `System.Security.Cryptography.Pkcs` to update.
-  The v0.10.0 [verification report](docs/ai/V0_10_0_VERIFICATION.md) has the full evidence.
+- Open dependency advisories, if any, are listed with their reasons in the
+  [Phase 3 report](docs/ai/PHASE_3_COMPLETION_REPORT.md).
 
 ## Licence and attribution
 
