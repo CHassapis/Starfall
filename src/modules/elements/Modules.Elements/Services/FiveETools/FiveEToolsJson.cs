@@ -148,6 +148,9 @@ internal sealed class FiveEToolsJson
             JsonValue v when v.TryGetValue<string>(out var name) => array.ToList().FindIndex(i =>
                 i is JsonObject o ? string.Equals(Str(o, "name"), name, StringComparison.OrdinalIgnoreCase) : i?.ToString() == name),
             JsonObject o when o["index"] is JsonValue index && index.TryGetValue<int>(out var at) => at,
+            // the first text entry the pattern matches ("^While wearing this ring,": a copy that rewords a sentence)
+            JsonObject o when o["regex"] is JsonValue r && r.TryGetValue<string>(out var pattern) =>
+                array.ToList().FindIndex(i => i is JsonValue t && t.TryGetValue<string>(out var text) && Regex.IsMatch(text, pattern)),
             _ => -1,
         };
 

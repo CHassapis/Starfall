@@ -188,12 +188,13 @@ public static partial class TextMechanics
         {
             var hit = stats.Where(s => match(s.Name)).ToList();
             // "equal to your walking speed" has no number: any rule for that speed is the same thing
-            return hit.Count == 0 ? (false, false) : (true, e.Value is null || hit.Any(s => s.Value == e.Value.ToString()));
+            // "+1" and "1" are the same value
+            return hit.Count == 0 ? (false, false) : (true, e.Value is null || hit.Any(s => Number(s.Value) == e.Value));
         }
         var target = e.Target.ToLowerInvariant();
         return e.Kind switch
         {
-            "enhancement" or "armor-enhancement" => enhancement is not null ? (true, enhancement == e.Value?.ToString())
+            "enhancement" or "armor-enhancement" => enhancement is not null ? (true, Number(enhancement) == e.Value)
                 : e.Kind == "armor-enhancement" ? ByStat(n => n.StartsWith("ac", StringComparison.Ordinal)) : ByStat(n => n.EndsWith(":attack", StringComparison.Ordinal)),
             "ac" => enhancement is not null ? (true, true) : ByStat(n => n.StartsWith("ac", StringComparison.Ordinal)),
             "saves" => ByStat(n => n.Contains(":save", StringComparison.Ordinal) || n.Contains("saving", StringComparison.Ordinal)),
@@ -211,6 +212,9 @@ public static partial class TextMechanics
             _ => (true, true),
         };
     }
+
+    private static int? Number(string? value) =>
+        int.TryParse(value?.Trim(), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>An effect in words, for reports: "+1 to saves", "resistance to fire", "swim speed".</summary>
     public static string Describe(RecognisedEffect e) => e.Kind switch

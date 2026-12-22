@@ -111,6 +111,16 @@ public class TextMechanicsTests
     }
 
     [TestMethod]
+    public void ARuleWrittenWithAPlusSign_IsTheSameValue()
+    {
+        // Aurora writes some values as "+1" (the UA Forge Domain's Soul of the Forge): not a conflict
+        var item = Item("While wearing this ring, you gain a +1 bonus to AC.", rules: """<stat name="ac:misc" value="+1" equipped="[armor:heavy]" />""");
+
+        Run(item).Should().Be(MechanicsSupport.Structured);
+        AddedStats(item).Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void ARuleWithAnotherValue_IsAConflict_AndNothingIsAdded()
     {
         var item = Item("While holding this wand, you gain a +2 bonus to spell attack rolls.", rules: """<stat name="spellcasting:attack" value="1" />""");
