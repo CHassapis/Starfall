@@ -6,9 +6,14 @@ using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Data.EntityFramework;
+using Starlights.Modules.Characters.Domain.Characters;
 using Starlights.Modules.Characters.Services.Calculation;
+using Starlights.Modules.Characters.Services.Processing;
 using Starlights.Modules.Elements.Data.EntityFramework;
+using Starlights.Platform.Data;
 
 namespace Starlights.Integration.Tests.Calculation;
 
@@ -51,6 +56,7 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
         var expected = (JsonObject)spec["expected"]!.DeepClone();
         var failures = await CheckAsync(builder, expected, "built");
         failures.AddRange(await CheckTracesAsync(builder, api, expected, "built"));
+        failures.AddRange(await CheckSettledAsync(host, builder, "built"));
 
         foreach (var scenario in spec["scenarios"]?.AsArray() ?? [])
         {
@@ -61,6 +67,7 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
             expected = Merge(expected, (JsonObject)scenario["expected"]!);
             failures.AddRange(await CheckAsync(builder, expected, scenario["id"]!.GetValue<string>()));
             failures.AddRange(await CheckTracesAsync(builder, api, expected, scenario["id"]!.GetValue<string>()));
+            failures.AddRange(await CheckSettledAsync(host, builder, scenario["id"]!.GetValue<string>()));
         }
 
         failures.Should().BeEmpty();
@@ -214,6 +221,21 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
     }
 
     // ---- checks
+
+    /// <summary>
+    /// The background work leaves out a run of the character's rules that would change nothing. So once a character has
+    /// settled, a run asked for on purpose changes nothing either: one left out too early would show here.
+    /// </summary>
+    private static async Task<List<string>> CheckSettledAsync(ReferenceHost host, ReferenceCharacterBuilder builder, string stage)
+    {
+        using var scope = host.Integration.Services.CreateScope();
+        var snapshots = scope.ServiceProvider.GetRequiredService<IPersistence>().GetRepository<ICharacterSnapshotsRepository>();
+        var before = await snapshots.FingerprintAsync(builder.CharacterId);
+        before.Should().NotBeNull();
+        var result = await scope.ServiceProvider.GetRequiredService<IRegistrationProcessor>().ReproccessRegistrations(new CharacterId(builder.CharacterId));
+        result.HasError.Should().BeFalse();
+        return await snapshots.FingerprintAsync(builder.CharacterId) == before ? [] : [$"[{stage}] running the settled character's rules again changed {result.AffectedRows} row(s)"];
+    }
 
     private static async Task<List<string>> CheckAsync(ReferenceCharacterBuilder builder, JsonObject expected, string stage)
     {

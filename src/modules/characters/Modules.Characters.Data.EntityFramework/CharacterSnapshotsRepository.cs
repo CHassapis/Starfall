@@ -1,5 +1,6 @@
 ﻿using System.Data;
 using System.Data.Common;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -64,6 +65,17 @@ internal class CharacterSnapshotsRepository : RepositoryBase<CharacterSnapshot>,
     public void Remove(CharacterSnapshot snapshot) => Entities.Remove(snapshot);
 
     public Task<string> CaptureAsync(Guid characterId) => CaptureAsync(characterId, CharacterColumns);
+
+    public async Task<string?> FingerprintAsync(Guid characterId)
+    {
+        if (!Context.Database.IsRelational())
+        {
+            return null;
+        }
+        // (quotes inside a text are escaped in JSON, so only the column itself matches)
+        var rows = (await CaptureAsync(characterId)).Replace("\"IsProcessed\":false", "\"IsProcessed\":true", StringComparison.Ordinal);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rows)));
+    }
 
     public Task<string> CapturePortableAsync(Guid characterId) => CaptureAsync(characterId, PortableCharacterColumns);
 

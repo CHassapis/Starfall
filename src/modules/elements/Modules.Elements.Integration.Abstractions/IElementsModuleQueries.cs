@@ -59,6 +59,12 @@ public interface IElementsModuleQueries
     Task<List<ElementDataModel>> GetElementsWithRules(IReadOnlyCollection<Guid> elementIds);
 
     /// <summary>
+    /// Goes up whenever content is imported, updated or removed while the server runs: what was worked out from the
+    /// content under another number may no longer hold.
+    /// </summary>
+    long ContentVersion { get; }
+
+    /// <summary>
     /// The elements some rule's requirements, or some element's own requirements, refer to: when a character gains or
     /// loses one of these, its other rules and the elements granted to it have to be looked at again.
     /// </summary>

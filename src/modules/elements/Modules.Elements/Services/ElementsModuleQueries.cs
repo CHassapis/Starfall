@@ -97,6 +97,8 @@ internal class ElementsModuleQueries : IElementsModuleQueries
     // its own) is never judged by requirements read before or elsewhere. An in-memory database isn't cached.
     private static (string Scope, long Version, DateTime Loaded, IReadOnlySet<Guid> Ids)? s_referenced;
 
+    public long ContentVersion => ElementsContentVersion.Current;
+
     private string? CacheScope => _persistence.GetRepository<IElementsRepository>().CacheScope;
 
     private static bool Fresh(string? scope, string cachedScope, long version, DateTime loaded) =>

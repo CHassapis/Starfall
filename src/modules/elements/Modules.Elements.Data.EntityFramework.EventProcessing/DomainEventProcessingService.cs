@@ -20,11 +20,13 @@ public sealed class DomainEventProcessingService : BackgroundService
 
     private readonly ILogger<DomainEventProcessingService> _logger;
     private readonly IServiceScopeFactory _factory;
+    private readonly EventLogPruning _pruning;
 
     public DomainEventProcessingService(ILogger<DomainEventProcessingService> logger, IServiceScopeFactory factory)
     {
         _logger = logger;
         _factory = factory;
+        _pruning = new EventLogPruning(logger);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -118,6 +120,12 @@ public sealed class DomainEventProcessingService : BackgroundService
                     throw;
                 }
             }
+        }
+
+        // nothing waiting: the moment to drop handled events that are only history by now
+        if (newEvents.Count == 0 && await _pruning.RunAsync(context, stoppingToken))
+        {
+            return TimeSpan.FromMilliseconds(InitialInterval);
         }
 
         var next = newEvents.Count switch

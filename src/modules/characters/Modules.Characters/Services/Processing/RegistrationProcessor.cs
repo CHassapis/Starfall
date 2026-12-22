@@ -73,7 +73,37 @@ public class RegistrationProcessor : IRegistrationProcessor
     public async Task<ProcessRegistrationResult> ReproccessRegistrations(CharacterId characterId)
     {
         using var gate = await LockAsync(characterId);
+        // whoever asks for this run wants it done
+        Settled.TryRemove(characterId.Value, out _);
         return await ReproccessRegistrationsLocked(characterId);
+    }
+
+    // per character, the content and the fingerprint of its rows with which a run of its rules last changed nothing.
+    // What a run does follows from those two alone, so with the same it would change nothing again. Only ever saves
+    // work: without an entry (after a restart, say) the rules are run.
+    private static readonly ConcurrentDictionary<Guid, (long Content, string Rows)> Settled = new();
+
+    public async Task<ProcessRegistrationResult> ReprocessIfChanged(CharacterId characterId)
+    {
+        using var gate = await LockAsync(characterId);
+
+        var content = _elements.ContentVersion;
+        var snapshots = _persistence.GetRepository<ICharacterSnapshotsRepository>();
+        var before = await snapshots.FingerprintAsync(characterId.Value);
+        if (before is not null && Settled.TryGetValue(characterId.Value, out var settled) && settled == (content, before))
+        {
+            _logger.LogDebug("character {CharacterId} is as its rules last left it; nothing to do", characterId.Value);
+            return ProcessRegistrationResult.Success();
+        }
+
+        var result = await ReproccessRegistrationsLocked(characterId);
+
+        // nothing written, and nobody else changed the character meanwhile
+        if (before is not null && !result.HasError && result.AffectedRows == 0 && await snapshots.FingerprintAsync(characterId.Value) == before)
+        {
+            Settled[characterId.Value] = (content, before);
+        }
+        return result;
     }
 
     private async Task<ProcessRegistrationResult> ProcessRegistrationLocked(RegistrationId registrationId)
