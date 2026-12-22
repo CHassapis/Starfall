@@ -79,8 +79,8 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | Id | Requirement | Status |
 |---|---|---|
 | UA-1 | Inventory of the supplied documents, upstream availability, revision map | done (all 9 documents supplied and read; [report](UA_2025_2026_INTEGRATION_REPORT.md)) |
-| UA-2 | Private content (outside git) through the homebrew/local pipeline, off by default, revisions distinct; reusable engine support where a pattern recurs | built and verified on the test copy (331 elements, 9 books); Sources change `feature/playtest-sources`; live import after merge |
-| UA-3 | Integration report and verification | report written; live check after the import |
+| UA-2 | Private content (outside git) through the homebrew/local pipeline, off by default, revisions distinct; reusable engine support where a pattern recurs | done: live 2026-12-22 (#85 deployed as de9173f4; content imported, 31 characters reprocessed, snapshots identical) |
+| UA-3 | Integration report and verification | done ([report](UA_2025_2026_INTEGRATION_REPORT.md); test copy and live verified) |
 
 ### Phase 3: hardening
 

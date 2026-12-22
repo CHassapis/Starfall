@@ -216,7 +216,16 @@ and simulator display of the features' text.
 
 | Piece | Where |
 |---|---|
-| Playtest books filed under Unearthed Arcana wherever their files live (Sources) | pull request `feature/playtest-sources` |
-| This report and the tracker rows | pull request `docs/ua-2025-2026-report` |
+| Playtest books filed under Unearthed Arcana wherever their files live (Sources) | #85, merged and deployed 2026-12-22 (de9173f4) |
+| This report and the tracker rows | #88 |
 | The nine private content files and the generator | the server only (outside git), in its backed-up configuration |
 | New playtest/homebrew books start off for existing characters (admin import) | the server's private scripts |
+
+**Live, 2026-12-22.**
+- **Deploy:** the API was deployed with the guarded routine (verified backup, rollback images). Character
+  snapshots were identical, the public door answered 401 and the API log had no errors.
+- **Content import:** a second verified backup was taken first. The nine files replaced the two earlier ones in
+  the homebrew folder: 331 elements imported and 32 replaced in place. All 31 characters reprocessed without
+  failure, and snapshots before and after were identical.
+- **Sources:** the nine books are listed under Unearthed Arcana and are off for every character. The one exception
+  is the character on the earlier conversion: the two books it uses stay on, and its choices are intact.
