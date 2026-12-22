@@ -19,25 +19,8 @@
     <meta name="theme-color" content="#f4f0e8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Starfall</title>
-    <!-- the saved theme before the first paint (mirrors normalizeTheme in src/lib/themes.ts), so a Midnight or
-         Slate page never flashes Porcelain while the app loads -->
-    <script>
-      (function () {
-        var t = null;
-        try { t = localStorage.getItem("starlights-ui-theme"); } catch (e) { /* storage unavailable */ }
-        if (t === "dark") t = "midnight";
-        if (t === "light") t = "porcelain";
-        if (t === "system") t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "midnight" : "porcelain";
-        if (t !== "midnight" && t !== "slate") t = "porcelain";
-        var root = document.documentElement, dark = t !== "porcelain";
-        root.dataset.theme = t;
-        root.classList.add(dark ? "dark" : "light");
-        root.style.colorScheme = dark ? "dark" : "light";
-        // the browser bar / installed app's title bar in the theme's background (lib/themes.ts THEMES[].colors[0])
-        var bar = document.querySelector('meta[name="theme-color"]');
-        if (bar) bar.setAttribute("content", t === "midnight" ? "#0c1628" : t === "slate" ? "#2d3e51" : "#f4f0e8");
-      })();
-    </script>
+    <!-- the saved theme before the first paint (public/theme-boot.js) -->
+    <script src="/theme-boot.js"></script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
