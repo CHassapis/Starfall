@@ -195,8 +195,22 @@ public class RegistrationProcessor : IRegistrationProcessor
 
         foreach (var existingRule in context.Registration.IncludeRules.ToList())
         {
-            var ruleDefinition = associatedElement.IncludeRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedIncludeRuleId)
-                ?? throw new RegistrationProcessingException($"The associated include rule not found for existing rule '{existingRule.Id}'.");
+            var ruleDefinition = associatedElement.IncludeRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedIncludeRuleId);
+            if (ruleDefinition is null)
+            {
+                // the element's content changed since (an update import re-created it with other rules, e.g. a grant of
+                // another version of a spell): this rule is gone from it, so it goes from the registration with what it
+                // brought in; the element's current rules are added next (as for statistic rules)
+                _logger.LogInformation("removing include rule '{RuleId}' from registration {ElementName} ({ElementType}): the element no longer has it",
+                    existingRule.Id, context.Registration.AssociatedElementName, context.Registration.AssociatedElementType);
+                context.Registration.RemoveIncludeRule(existingRule);
+                var orphan = await registrationRepository.GetRegistrationByOriginatingRuleAsync(existingRule.Id);
+                if (orphan is not null)
+                {
+                    await UnregisterIncluded(context, orphan);
+                }
+                continue;
+            }
 
             // check level requirement for now
             if (ruleDefinition.LevelRequirement > 0) // no lookup needed if no level requirement
@@ -376,8 +390,21 @@ public class RegistrationProcessor : IRegistrationProcessor
 
         foreach (var existingRule in context.Registration.SelectionRules.ToList())
         {
-            var ruleDefinition = associatedElement.SelectionRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedSelectionRuleId)
-                ?? throw new RegistrationProcessingException($"The associated selection rule not found for existing rule '{existingRule.Id}'.");
+            var ruleDefinition = associatedElement.SelectionRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedSelectionRuleId);
+            if (ruleDefinition is null)
+            {
+                // the element no longer has this choice (its content changed since): the choice and what was picked in
+                // it go; the element's current choices are offered next (as for statistic rules)
+                _logger.LogInformation("removing selection rule '{RuleId}' from registration {ElementName} ({ElementType}): the element no longer has it",
+                    existingRule.Id, context.Registration.AssociatedElementName, context.Registration.AssociatedElementType);
+                context.Registration.RemoveSelectionRule(existingRule);
+                if (existingRule.HasCurrentSelection()
+                    && await registrationRepository.GetRegistrationByOriginatingRuleAsync(existingRule.Id) is { } picked)
+                {
+                    await UnregisterIncluded(context, picked);
+                }
+                continue;
+            }
 
             // apply progression-aware level gating
             if (ruleDefinition.LevelRequirement > 0) // no lookup needed if no level requirement
