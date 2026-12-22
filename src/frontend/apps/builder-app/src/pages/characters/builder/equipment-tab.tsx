@@ -46,6 +46,7 @@ import {
   attacks,
   type AttackMode,
   attunementMax,
+  carryingMultiplier,
   equipProblems,
   equipSlots,
   groupInventory,
@@ -96,7 +97,7 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
       attacks: new Map(attacks(inventory, byId, facts).map((a) => [a.entryId, a])),
       // every way each weapon can be used (one hand, two hands, thrown, off hand), per inventory entry
       modes: attackModes(inventory, byId, facts, { onePerName: false }).reduce((m, a) => m.set(a.entryId, [...(m.get(a.entryId) ?? []), a]), new Map<string, AttackMode[]>()),
-      weight: weight(inventory, byId, facts.strength),
+      weight: weight(inventory, byId, facts.strength, carryingMultiplier(facts.has)),
       problems: equipProblems(inventory, byId, attunementMax(facts)),
     };
   }, [inventory, byId, facts]);

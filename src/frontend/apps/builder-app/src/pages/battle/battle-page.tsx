@@ -700,7 +700,7 @@ export function Vitals({
       {/* four to a row on a phone too: two rows instead of three before the actions */}
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
         <Stat label="Armor class" value={ac.total} sub={ac.changes.length ? ac.changes.join(" · ") : data.armor.label + (data.armor.shield ? ` + ${data.armor.shield}` : "")} className={ac.total !== data.armorClass ? "border-sky-300/50" : undefined} />
-        <Stat label="Initiative" value={signed(data.initiative)} />
+        <Stat label="Initiative" value={signed(data.initiative)} sub={data.initiativeAdvantage ? "advantage" : undefined} />
         <Stat label="Speed" value={u.units === "metric" ? <>{u.distanceNumber(speed)} <span className="normal-case">m</span></> : u.distance(speed)} sub={[data.speeds.fly && `fly ${u.distanceNumber(data.speeds.fly)}`, data.speeds.climb && `climb ${u.distanceNumber(data.speeds.climb)}`, data.speeds.swim && `swim ${u.distanceNumber(data.speeds.swim)}`].filter(Boolean).join(" · ") || undefined} />
         <Stat label="Proficiency" value={signed(data.proficiencyBonus)} />
         <Stat label="Passive Perception" value={data.passivePerception} sub={data.vision.join(", ") || undefined} className={extra} />

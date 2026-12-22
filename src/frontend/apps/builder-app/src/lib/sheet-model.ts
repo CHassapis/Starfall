@@ -1,5 +1,5 @@
 import { bonusesApplyWhen, describeBonuses } from "@/lib/rules/custom-bonuses";
-import { armorClass, attunementMax, displayName, resolve, sheetAttacks, weight, type Catalog, type CharacterFacts, type Inventory, type Resolved } from "@/lib/rules/items";
+import { armorClass, attunementMax, carryingMultiplier, displayName, resolve, sheetAttacks, weight, type Catalog, type CharacterFacts, type Inventory, type Resolved } from "@/lib/rules/items";
 import { preparedIds, spellSlots, type Caster, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import type { TraceRecorder } from "@/lib/rules/trace";
 
@@ -177,7 +177,7 @@ export function sheetEquipment(inventory: Inventory, catalog: Catalog, facts: Ch
   // Aurora's boxes are headed "#1" and "#2" when nothing names them
   while (storage.length < 2) storage.push({ name: `#${storage.length + 1}`, items: [] });
 
-  const w = weight(inventory, catalog, facts.strength);
+  const w = weight(inventory, catalog, facts.strength, carryingMultiplier(facts.has));
   return {
     gear,
     magicGear,

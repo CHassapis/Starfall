@@ -296,8 +296,8 @@ public class RegistrationProcessor : IRegistrationProcessor
     /// An element's own requirements (Aurora's &lt;requirements&gt; on the element itself), which Aurora applies to
     /// every element a character has, granted ones too: a grant of an element whose requirements fail does not apply.
     /// This is how Aurora's content replaces a feature: a 2024 class feature requires that the character lacks the
-    /// subclass's "… Feature Replacement" grant (Circle Forms replaces Wild Shape). Terms Starfall cannot check (an
-    /// element missing from the content, a bracket term of no known kind) leave the grant as it is.
+    /// subclass's "… Feature Replacement" grant (Circle Forms replaces Wild Shape). Where the outcome hangs on a term
+    /// Starfall cannot check (an element missing from the content, a bracket term of no known kind), the grant stays.
     /// </summary>
     private async Task<bool> OwnRequirementsMet(ProcessingContext context, Guid elementId)
     {
@@ -306,11 +306,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         {
             return true;
         }
-        if (RequirementTerms.Unknown(requirements).Any())
-        {
-            return true;
-        }
-        return await RequirementsMet(context, requirements);
+        return await RequirementsMet(context, requirements)
+            || (RequirementTerms.Unknown(requirements).Any() && await RequirementsMet(context, requirements, unknown: true));
     }
 
     /// <summary>
@@ -632,7 +629,8 @@ public class RegistrationProcessor : IRegistrationProcessor
     /// Whether a rule's requirements hold for the character: against the elements it has registered and its
     /// level (see <see cref="RequirementsExpression"/>). Rules without requirements always apply.
     /// </summary>
-    private async Task<bool> RequirementsMet(ProcessingContext context, string? requirements)
+    /// <param name="unknown">What a term nothing can check counts as.</param>
+    private async Task<bool> RequirementsMet(ProcessingContext context, string? requirements, bool unknown = false)
     {
         if (string.IsNullOrWhiteSpace(requirements))
         {
@@ -671,7 +669,7 @@ public class RegistrationProcessor : IRegistrationProcessor
             context.Items[EquippedKey] = equipment;
         }
 
-        return RequirementsExpression.Evaluate(requirements, registered.Contains, values, equipment.Holds);
+        return RequirementsExpression.Evaluate(requirements, registered.Contains, values, equipment.Holds, unknown);
     }
 
     private const string RegisteredElementsKey = "RegisteredElements";

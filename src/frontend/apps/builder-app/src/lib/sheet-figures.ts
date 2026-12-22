@@ -41,6 +41,8 @@ export interface SheetFigures {
   facts: CharacterFacts & { strength: number };
   proficiencyBonus: number;
   initiative: number;
+  /** Feral Instinct, a Weapon of Warning: initiative is rolled with advantage */
+  initiativeAdvantage: boolean;
   speeds: { walk: number; fly: number; climb: number; swim: number };
   passivePerception: number;
   armorClass: number;
@@ -74,6 +76,7 @@ export function sheetFigures(input: SheetFigureInput, trace?: TraceRecorder): Sh
     facts,
     proficiencyBonus,
     initiative: initiativeOf(mod, stat, trace),
+    initiativeAdvantage: input.has.has("ID_INTERNAL_GRANTS_INITIATIVE_ADVANTAGE"),
     speeds: speedsOf(stat, trace),
     passivePerception: passivePerceptionOf(input.perception, mod("WIS"), trace, stat("perception:passive"), input.statistics.find((s) => s.groupName === "perception:passive")?.values?.[0]),
     armorClass: armor.total,

@@ -19,7 +19,8 @@ public static class RequirementsExpression
         Evaluate(expression, hasElement, name => name is "level" or "character" ? characterLevel : null);
 
     /// <param name="value">A bracket term's value by its lowercase Aurora name ("str", "level:warlock"); null when unknown.</param>
-    public static bool Evaluate(string expression, Func<Guid, bool> hasElement, Func<string, int?> value, Func<string, bool>? equipped = null)
+    /// <param name="unknown">What a term nothing can check counts as (<see cref="RequirementTermKind.Unknown"/>).</param>
+    public static bool Evaluate(string expression, Func<Guid, bool> hasElement, Func<string, int?> value, Func<string, bool>? equipped = null, bool unknown = false)
     {
         var tokens = RequirementTerms.Tokenize(expression);
         var position = 0;
@@ -42,7 +43,7 @@ public static class RequirementsExpression
                 case RequirementTermKind.Type:
                     return value(inner.Trim().ToLowerInvariant()) is > 0;
                 default:
-                    return false;
+                    return unknown;
             }
         }
 

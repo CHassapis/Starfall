@@ -6,6 +6,7 @@ import {
   attacks,
   attunementMax,
   auroraAttackList,
+  carryingMultiplier,
   sheetAttacks,
   displayName,
   equipProblems,
@@ -109,6 +110,25 @@ describe("weight", () => {
 
   it("says when the character is over their carrying capacity", () => {
     expect(weight(inv(entry("i", "ingot", { quantity: 151 })), catalog, 10).encumbered).toBe(true);
+  });
+
+  it("has a capacity by the creature's size: half for Tiny, the same for Small and Medium, doubled for each size above", () => {
+    const of = (...marks: string[]) => carryingMultiplier(new Set(marks));
+    expect([of("ID_SIZE_TINY"), of("ID_SIZE_SMALL"), of("ID_SIZE_MEDIUM"), of("ID_SIZE_LARGE"), of("ID_SIZE_HUGE"), of("ID_SIZE_GARGANTUAN")]).toEqual([0.5, 1, 1, 2, 4, 8]);
+    // a species whose content names no size counts as Medium
+    expect(of()).toBe(1);
+  });
+
+  it("counts Powerful Build as one size larger, which gives a Small creature nothing, and doubles it for the Totem Warrior's bear", () => {
+    const larger = "ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_COUNTS_AS_LARGER", doubled = "ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_DOUBLED";
+    expect(carryingMultiplier(new Set(["ID_SIZE_MEDIUM", larger]))).toBe(2);
+    expect(carryingMultiplier(new Set(["ID_SIZE_SMALL", larger]))).toBe(1);
+    expect(carryingMultiplier(new Set(["ID_SIZE_TINY", larger]))).toBe(1);
+    expect(carryingMultiplier(new Set(["ID_SIZE_MEDIUM", doubled]))).toBe(2);
+    expect(carryingMultiplier(new Set(["ID_SIZE_MEDIUM", larger, doubled]))).toBe(4);
+    // a goliath with Strength 16: 16 × 15 × 2
+    const w = weight(inv(), catalog, 16, carryingMultiplier(new Set(["ID_SIZE_MEDIUM", larger])));
+    expect([w.capacity, w.pushDragLift]).toEqual([480, 960]);
   });
 
   it("uses a homebrew item's own weight", () => {
@@ -359,6 +379,11 @@ describe("armor class", () => {
     const heavy = armorClass(inv(entry("a", "chain", { equipped: "Armor" })), catalog, facts({ DEX: 18 }));
     expect(heavy.total).toBe(16);
     expect(heavy.stealthDisadvantage).toBe(true);
+  });
+
+  it("has no Stealth disadvantage in armor that is mithral (its mark), and keeps the rest of the armor", () => {
+    const heavy = armorClass(inv(entry("a", "chain", { equipped: "Armor" })), catalog, facts({ DEX: 18 }, {}, ["ID_INTERNAL_GRANTS_IGNORE_STEALTH_DISADVANTAGE"]));
+    expect([heavy.total, heavy.stealthDisadvantage]).toEqual([16, false]);
   });
 
   it("does not count armor that is only carried", () => {

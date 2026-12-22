@@ -84,7 +84,7 @@ function Details({ s }: { s: SheetData }) {
       <dl className="grid grid-cols-3 gap-2">
         <Stat label="Armor class" value={s.armorClass} />
         <Stat label="Max HP" value={s.hitPoints ?? "—"} />
-        <Stat label="Initiative" value={signed(s.initiative)} />
+        <Stat label="Initiative" value={signed(s.initiative)} note={s.initiativeAdvantage ? "advantage" : undefined} />
       </dl>
       <p className="leading-snug">
         <span className="mr-1.5 text-xs font-medium uppercase text-muted-foreground">Passive</span>
@@ -134,11 +134,14 @@ function Details({ s }: { s: SheetData }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function Stat({ label, value, note }: { label: string; value: string | number; note?: string }) {
   return (
     <div className="rounded-md border px-2 py-1 text-center">
       <dt className="truncate text-[11px] uppercase leading-tight text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-semibold leading-tight">{value}</dd>
+      <dd className="text-lg font-semibold leading-tight">
+        {value}
+        {note && <span className="block text-[11px] font-normal text-muted-foreground">{note}</span>}
+      </dd>
     </div>
   );
 }
