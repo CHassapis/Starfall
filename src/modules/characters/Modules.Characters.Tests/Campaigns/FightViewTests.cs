@@ -60,6 +60,36 @@ public class FightViewTests
     }
 
     [TestMethod]
+    public void Mark_GoesIntoTheDmsHistory_WithWhoDidIt_AndNeverToPlayers()
+    {
+        var fight = Sample();
+        fight["timers"] = JsonNode.Parse("""[{"id":"t1","target":"m1","condition":"Frightened","at":"start","of":"m1","turns":3}]""");
+        FightView.Mark(fight, "m1", "Prone", on: true, by: "Ash");
+        FightView.Mark(fight, "m1", "Prone", on: true, by: "Ash").Should().BeTrue("it already is: nothing to do");
+        FightView.Mark(fight, "m1", "Frightened", on: false, by: "Ash");
+
+        var history = fight["history"]!.AsArray();
+        history.Select(h => h!["by"]!.ToString()).Should().Equal("Ash", "Ash");
+        history[0]!["text"]!.ToString().Should().StartWith("Prone on ");
+        var taken = history[1]!["creatures"]![0]!;
+        taken["before"]!["conditions"]!.AsArray().Select(c => c!["name"]!.ToString()).Should().Contain("Frightened");
+        taken["after"]!["conditions"]!.ToJsonString().Should().Be(fight["combatants"]![1]!["conditions"]!.ToJsonString(), "the page compares them before an undo");
+        taken["timers"]!.AsArray().Should().ContainSingle("an undo puts back how long it had left").Which!["turns"]!.GetValue<int>().Should().Be(3);
+        FightView.ForPlayers(fight).ContainsKey("history").Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void Mark_KeepsTheNewestHistoryOnly()
+    {
+        var fight = Sample();
+        for (var i = 0; i < 40; i++)
+        {
+            FightView.Mark(fight, "m1", "Prone", on: i % 2 == 0, by: "Ash");
+        }
+        fight["history"]!.AsArray().Should().HaveCount(FightView.HistoryKept);
+    }
+
+    [TestMethod]
     public void Validate_RefusesDuplicateIdsAndNamelessCreatures()
     {
         FightView.Validate(Sample()).Should().BeNull();

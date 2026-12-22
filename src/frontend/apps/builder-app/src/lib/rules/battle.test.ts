@@ -1,46 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  effectFor,
-  effectiveArmorClass,
-  effectiveSpeed,
-  hitChanceWithDie,
-  itemHealing,
-  itemRiders,
-  average,
-  averageGreatWeapon,
-  castingAction,
-  critical,
-  EMPTY_COMBAT,
-  expectedDamage,
-  findPool,
-  formatRoll,
-  heal,
-  hitChance,
-  longRest,
-  newRage,
-  newTurn,
-  parseRoll,
-  parseUsage,
-  poolFromText,
-  regainsOneOnShortRest,
-  restOfRegain,
-  shortRest,
-  spellEffect,
-  spellMechanicsOf,
-  spellTraceKey,
-  takeDamage,
-  comesBackOn,
-  customKey,
-  newDay,
-  removeResource,
-  resourceMax,
-  resourceTraceKey,
-  saveResource,
-  usesKeyOf,
-  RESOURCE_DAMAGE,
-  type CustomResource,
-  type ResourceFacts,
-} from "./battle";
+import { effectFor, effectiveArmorClass, effectiveSpeed, hitChanceWithDie, itemHealing, itemRiders, average, averageGreatWeapon, castingAction, critical, EMPTY_COMBAT, expectedDamage, findPool, formatRoll, heal, hitChance, longRest, newRage, newTurn, parseRoll, parseUsage, poolFromText, regainsOneOnShortRest, restOfRegain, shortRest, spellEffect, spellMechanicsOf, spellTraceKey, takeDamage, comesBackOn, customKey, newDay, removeResource, resourceMax, resourceTraceKey, saveResource, usesKeyOf, RESOURCE_DAMAGE, type CustomResource, type ResourceFacts, concentrationAdvantage, rollSave } from "./battle";
 import { TraceRecorder } from "./trace";
 
 // spell texts below are written for these tests in the shape of the books' wording, not copied from them
@@ -493,3 +452,17 @@ describe("pools whose sheet text names no rest (Phase 1, G3)", () => {
   });
 });
 
+
+describe("concentration saves rolled here", () => {
+  const seq = (...rolls: number[]) => () => (rolls.shift()! - 1) / 20;
+  it("rolls one d20, or two and keeps the better or the worse", () => {
+    expect(rollSave(3, "normal", seq(9, 20))).toEqual({ dice: [9], d20: 9, total: 12 });
+    expect(rollSave(3, "advantage", seq(4, 15))).toEqual({ dice: [4, 15], d20: 15, total: 18 });
+    expect(rollSave(-1, "disadvantage", seq(4, 15))).toEqual({ dice: [4, 15], d20: 4, total: 3 });
+  });
+  it("War Caster and Eldritch Mind give advantage; a feature that only mentions them doesn't", () => {
+    expect(concentrationAdvantage([{ title: "Alert" }, { title: "War Caster" }])).toBe("War Caster");
+    expect(concentrationAdvantage([{ title: "Eldritch Mind" }])).toBe("Eldritch Mind");
+    expect(concentrationAdvantage([{ title: "War Caster's Focus" }, { title: "Resilient (Constitution)" }])).toBeNull();
+  });
+});

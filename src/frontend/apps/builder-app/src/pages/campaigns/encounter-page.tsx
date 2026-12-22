@@ -21,7 +21,8 @@ import { applyDefense, DAMAGE_TYPES, DEFENSE_MODES, defenseFor, type Defenses, t
 import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
-import { changeCreatures, changedSince, concentrationCheck, expiredOnNextTurn, partyToUndo, partyUndone, undoCreatures, withHistory, type FightHistoryEntry, health, inOrder, isConcentrating, lapsedTimers, MARKS, nextTurn, timerLabel, withoutTimers, type Combatant, type Fight, type FightTimer } from "@/lib/rules/encounter";
+import { changeCreatures, changedSince, concentrationCheck, expiredOnNextTurn, expiredOnRemoval, movedLine, partyToUndo, partyUndone, savesDue, timerFor, undoCreatures, UNTIL_TAKEN_OFF, withHistory, withoutCombatant, type FightHistoryEntry, health, inOrder, isConcentrating, lapsedTimers, MARKS, nextTurn, timerLabel, withoutTimers, type Combatant, type DurationChoice, type Fight, type FightTimer } from "@/lib/rules/encounter";
+import { ConditionDuration } from "./condition-duration";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
 import { areaDamage } from "@/lib/rules/monster-actions";
 import { cn } from "@/lib/utils";
@@ -55,6 +56,9 @@ export function EncounterPage() {
   useEffect(() => {
     const fight = fightQuery.data?.fight;
     if (!fightQuery.data?.dm || !fight) return;
+    // a change still on its way shows here before the server answered: a party member's condition, which their own
+    // state holds, isn't in it yet, and its new timer would look lapsed
+    if (change.isPending || partyEffect.isPending || partyUndo.isPending) return;
     const gone = lapsedTimers(fight);
     const key = gone.map((t) => t.id).join(",");
     if (gone.length === 0 || lapsedSent.current === key) return;
@@ -65,7 +69,7 @@ export function EncounterPage() {
       .map(({ t, c }) => ({ characterId: c!.characterId!, kind: "condition" as const, condition: t.condition, on: false }));
     if (off.length) partyEffect.mutate(off, { onSuccess: ({ results }) => announce(results), onError: (e) => toast.error(e.message) });
     change.mutate({ change: (x) => withoutTimers(x, lapsedTimers(x)), base: fight }, { onError: (e) => toast.error(e.message) });
-  }, [fightQuery.data, change, partyEffect]);
+  }, [fightQuery.data, change, partyEffect, partyUndo]);
 
   if (campaign.error instanceof CampaignLockedError) {
     return (
@@ -120,14 +124,28 @@ export function EncounterPage() {
   const update = (cid: string, patch: Partial<Combatant>) => apply((x) => ({ ...x, combatants: x.combatants.map((c) => (c.id === cid ? { ...c, ...patch } : c)) }));
   // a party member's damage, healing, temporary hit points or conditions go into their own fight state (the server's
   // party-effect), which their simulator shows; the fight shows them again on its next read
-  const onParty = (targets: PartyEffectTarget[]) =>
+  // `timer`: how long the condition it puts on lasts; written once the character has the condition
+  const onParty = (targets: PartyEffectTarget[], timer?: FightTimer) =>
     partyEffect.mutate(targets, {
       onSuccess: ({ results }) => {
         announce(results);
         // the history keeps what it was before, for an undo while nothing else changed them
         const done = results.filter((r) => !r.repeated && r.before && r.revision != null);
-        if (done.length)
-          apply((x) => withHistory(x, { ...stamp(), text: describeParty(targets, results), party: done.map((r) => ({ characterId: r.characterId, revision: r.revision!, before: r.before })) }));
+        if (done.length === 0 && !timer) return;
+        apply((x) => {
+          const timed = timer ? { ...x, timers: [...(x.timers ?? []), timer] } : x;
+          if (done.length === 0) return timed;
+          const values = partyValues(done);
+          return withHistory(timed, {
+            ...stamp(),
+            text: describeParty(targets, results),
+            ...(values.length ? { values } : {}),
+            party: done.map((r) => {
+              const timers = timersTakenOff(x, r.characterId, targets);
+              return { characterId: r.characterId, revision: r.revision!, before: r.before, ...(timers.length ? { timers } : {}) };
+            }),
+          });
+        });
       },
       onError: (e) => toast.error(e.message),
     });
@@ -159,19 +177,39 @@ export function EncounterPage() {
       .map(({ t, c }) => ({ characterId: c!.characterId!, kind: "condition" as const, condition: t.condition, on: false }));
     if (off.length) onParty(off);
   };
+  // a condition the DM takes off one creature (its save at the end of its turn), whoever it is
+  const takeOff = (target: string, condition: string) => {
+    const c = f.combatants.find((x) => x.id === target);
+    if (!c) return;
+    if (c.kind === "pc" && c.characterId && !c.conditions.some((k) => k.name === condition && !k.fromSheet)) onParty([{ characterId: c.characterId, kind: "condition", condition, on: false }]);
+    else apply((x) => changeCreatures(x, [{ target, patch: { conditions: (x.combatants.find((y) => y.id === target)?.conditions ?? []).filter((k) => k.name !== condition) } }], { ...stamp(), text: `${condition} off ${c.name}` }));
+  };
   const next = () => {
-    endForParty(expiredOnNextTurn(f));
+    const ending = f.combatants.find((c) => c.id === f.turn);
+    const out = expiredOnNextTurn(f);
+    // a save due at the end of this turn: said once more as the turn passes, unless the condition ends now anyway
+    for (const t of savesDue(f).filter((t) => !out.some((o) => o.id === t.id)))
+      toast.message(`${ending?.name}: ${t.condition}`, {
+        description: "A saving throw at the end of its turn ends it.",
+        duration: 20000,
+        action: { label: "It saved", onClick: () => takeOff(t.target, t.condition) },
+      });
+    endForParty(out);
     apply((x) => {
       const n = nextTurn(x);
       return withHistory(n, { ...stamp(), text: `Round ${n.round}: ${n.combatants.find((c) => c.id === n.turn)?.name ?? "?"}'s turn` });
     });
   };
+  // a creature leaves the fight: on its own turn the turn passes on, and what that ends ends
+  const removeCreature = (c: Combatant) => {
+    if (f.active) endForParty(expiredOnRemoval(f, c.id));
+    apply((x) => (x.active ? withoutCombatant(x, c.id) : { ...x, combatants: x.combatants.filter((y) => y.id !== c.id), turn: x.turn === c.id ? null : x.turn }));
+  };
   // a condition put on a creature, for as long as the DM chose
   const addCondition = (c: Combatant, name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => {
     const t = timer ? { ...timer, id: newCombatantId(), target: c.id, condition: name } : null;
     if (c.kind === "pc" && c.characterId) {
-      onParty([{ characterId: c.characterId, kind: "condition", condition: name, on: true }]);
-      if (t) apply((x) => ({ ...x, timers: [...(x.timers ?? []), t] }));
+      onParty([{ characterId: c.characterId, kind: "condition", condition: name, on: true }], t ?? undefined);
     } else {
       changeMonsters([{ target: c.id, patch: { conditions: [...c.conditions, { name, by: "DM" }] } }], `${name} on ${c.name}`, (x) => ({ ...x, timers: t ? [...(x.timers ?? []), t] : x.timers }));
     }
@@ -306,7 +344,9 @@ export function EncounterPage() {
               selected={selected.has(c.id)}
               onSelect={(on) => setSelected((s) => { const n = new Set(s); if (on) n.add(c.id); else n.delete(c.id); return n; })}
               update={(patch) => update(c.id, patch)}
-              remove={() => apply((x) => ({ ...x, combatants: x.combatants.filter((y) => y.id !== c.id), turn: x.turn === c.id ? null : x.turn }))}
+              remove={() => removeCreature(c)}
+              saves={f.active && f.turn === c.id ? savesDue(f) : []}
+              onSaved={(condition) => takeOff(c.id, condition)}
             />
           ))}
         </ol>
@@ -427,9 +467,9 @@ function OwnCreature({ onAdd }: { onAdd: (c: Combatant) => void }) {
 
 const HEALTH_TONE: Record<string, string> = { unhurt: "text-emerald-600", hurt: "text-amber-600", bloodied: "text-red-600", down: "text-muted-foreground line-through" };
 
-function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party, current, shareStats, selected, onSelect, update, remove }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; timers: FightTimer[]; addCondition: (name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => void; log: (patch: Partial<Pick<Combatant, "hp" | "conditions">>, text: string) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void }) {
+function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party, current, shareStats, selected, onSelect, update, remove, saves, onSaved }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; timers: FightTimer[]; addCondition: (name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => void; log: (patch: Partial<Pick<Combatant, "hp" | "conditions">>, text: string) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void; saves: FightTimer[]; onSaved: (condition: string) => void }) {
   const [amount, setAmount] = useState("");
-  const [lasts, setLasts] = useState("");
+  const [lasts, setLasts] = useState<DurationChoice>(UNTIL_TAKEN_OFF);
   const [showStats, setShowStats] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const runnable = dm && c.kind !== "pc" && (c.link?.category === "bestiary" || !!stats);
@@ -532,10 +572,8 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party
             onChange={(e) => {
               if (!e.target.value) return;
               // on a party member it goes into their own state (their simulator applies it); the timer stays in the fight
-              const timer: Omit<FightTimer, "id" | "target" | "condition"> | null = lasts.startsWith("conc:")
-                ? { concentration: lasts.slice(5) }
-                : lasts === "start1" ? { at: "start", of: c.id, turns: 1 } : lasts === "end1" ? { at: "end", of: c.id, turns: 1 } : lasts === "min" ? { at: "start", of: c.id, turns: 10 } : null;
-              addCondition(e.target.value, timer);
+              addCondition(e.target.value, timerFor(lasts, c.id));
+              setLasts(UNTIL_TAKEN_OFF); // chosen for this condition, not for the next one
             }}
             className="h-9 rounded-md border bg-transparent px-1 text-xs text-muted-foreground sm:h-7"
           >
@@ -547,21 +585,19 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party
             ))}
           </select>
         )}
-        {dm && (
-          <select aria-label={`How long a condition on ${c.name} lasts`} value={lasts} onChange={(e) => setLasts(e.target.value)} className="h-9 rounded-md border bg-transparent px-1 text-xs text-muted-foreground sm:h-7">
-            <option value="">until taken off</option>
-            <option value="start1">until the start of its next turn</option>
-            <option value="end1">until the end of its next turn</option>
-            <option value="min">1 minute (10 rounds)</option>
-            {party.filter((p) => isConcentrating(p)).map((p) => (
-              <option key={p.id} value={`conc:${p.id}`}>
-                while {p.name} concentrates
-              </option>
-            ))}
-          </select>
-        )}
+        {dm && <ConditionDuration on={c} creatures={party} value={lasts} onChange={setLasts} />}
         {dm && c.notes !== undefined && <span className="text-xs text-muted-foreground">{c.notes}</span>}
       </div>
+      {dm && saves.length > 0 && (
+        <p role="status" className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-md bg-violet-500/10 px-2 py-1 text-xs">
+          <TimerIcon className="size-3.5 text-violet-500" /> Save at the end of this turn:
+          {saves.map((t) => (
+            <Button key={t.id} size="sm" variant="outline" className="h-8 text-xs sm:h-6" onClick={() => onSaved(t.condition)}>
+              {t.condition}: it saved
+            </Button>
+          ))}
+        </p>
+      )}
       {runnable && showActions && <MonsterPanel c={c} homebrew={stats} party={party} update={update} />}
       {stats && showStats && (
         <div className="mt-2 rounded-md border bg-background/60 p-2">
@@ -573,7 +609,23 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party
 }
 
 /** A history entry's id and time. */
-const stamp = () => ({ id: newCombatantId(), at: new Date().toISOString() });
+const stamp = () => ({ id: newCombatantId(), at: new Date().toISOString(), by: "DM" });
+
+/** What a party effect moved, from and to: "Ash: 27 → 15 HP", "Ash: 5 → 0 temporary HP". */
+function partyValues(results: PartyEffectResult[]): string[] {
+  return results.flatMap((r) => {
+    const before = r.before as { damage?: number; temporaryHitPoints?: number } | undefined;
+    const was = r.maxHitPoints == null || before?.damage == null ? null : Math.max(0, r.maxHitPoints - before.damage);
+    return [movedLine(r.name, "HP", was, r.hitPoints), movedLine(r.name, "temporary HP", before?.temporaryHitPoints, r.temporaryHitPoints)].filter((l): l is string => !!l);
+  });
+}
+
+/** The timers of the conditions these changes take off a party member: kept with the history entry for an undo. */
+function timersTakenOff(fight: Fight, characterId: string, targets: PartyEffectTarget[]): FightTimer[] {
+  const target = fight.combatants.find((c) => c.characterId === characterId)?.id;
+  const off = targets.filter((t) => t.characterId === characterId && t.kind === "condition" && t.on === false).map((t) => t.condition);
+  return (fight.timers ?? []).filter((t) => t.target === target && off.includes(t.condition));
+}
 
 /** A party effect in words, for the history ("Ash takes 12", "Prone on Ash"). */
 function describeParty(targets: PartyEffectTarget[], results: PartyEffectResult[]): string {
@@ -601,8 +653,12 @@ function FightHistory({ history, onUndo }: { history: FightHistoryEntry[]; onUnd
       <ol className="mt-2 space-y-1">
         {[...history].reverse().map((e) => (
           <li key={e.id} className="flex flex-wrap items-center gap-2">
-            <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">{new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-            <span className={cn("min-w-0 flex-1", e.undone && "text-muted-foreground line-through")}>{e.text}</span>
+            <span className="w-16 shrink-0 whitespace-nowrap font-mono text-xs text-muted-foreground">{new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            <span className={cn("min-w-0 flex-1", e.undone && "text-muted-foreground line-through")}>
+              {e.text}
+              {e.values?.length ? <span className="text-xs text-muted-foreground"> · {e.values.join(", ")}</span> : null}
+              {e.by && e.by !== "DM" ? <span className="text-xs text-muted-foreground"> · by {e.by}</span> : null}
+            </span>
             {!e.undone && (e.creatures?.length || e.party?.length) ? (
               <Button size="sm" variant="ghost" className="h-7" onClick={() => onUndo(e)}>
                 {e.creaturesUndone || e.partyUndone?.length ? "Undo the rest" : "Undo"}
