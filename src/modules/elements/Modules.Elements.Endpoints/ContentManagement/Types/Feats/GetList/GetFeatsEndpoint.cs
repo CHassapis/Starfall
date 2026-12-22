@@ -1,4 +1,4 @@
-using FastEndpoints;
+﻿using FastEndpoints;
 using Microsoft.Extensions.Logging;
 using Starlights.Modules.Elements.Data;
 using Starlights.Modules.Elements.Domain;
@@ -38,7 +38,10 @@ public sealed class GetFeatsEndpoint : EndpointWithoutRequest<GetFeatsResponse>
         var repository = _persistence.GetRepository<IElementsRepository>();
         var elements = await repository.GetElementsByTypeAsync(ElementTypeConstants.Feat);
 
+        // only elements made in the content manager have these parts; imported ones (Aurora, 5etools) are left out
+        // rather than failing the whole list
         var items = elements
+            .Where(e => e.GetComponent<FeatAspects>() is not null)
             .Select(element =>
             {
                 var attributes = element.GetRequiredComponent<FeatAspects>();
