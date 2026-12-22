@@ -5,8 +5,8 @@
  * conditions on creatures from their Battle Action Simulator, where the conditions then give advantage or
  * disadvantage on their attacks by themselves.
  */
-import { ArrowLeftIcon, CopyIcon, DicesIcon, EyeIcon, EyeOffIcon, FlameIcon, HeartIcon, PlayIcon, PlusIcon, ShieldIcon, SkipForwardIcon, SquareIcon, SwordsIcon, Trash2Icon, XIcon } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { ArrowLeftIcon, CopyIcon, DicesIcon, EyeIcon, EyeOffIcon, FlameIcon, HeartIcon, PlayIcon, PlusIcon, ShieldIcon, SkipForwardIcon, SquareIcon, SwordsIcon, TimerIcon, Trash2Icon, XIcon } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CreaturePeek } from "@/components/creature-peek";
@@ -21,7 +21,7 @@ import { applyDefense, DAMAGE_TYPES, DEFENSE_MODES, defenseFor, type Defenses, t
 import { useHomebrewMonsters } from "@/lib/api/homebrew";
 import { creatureStats, type CompendiumLink } from "@/lib/lore/campaign-links";
 import { useLoreMeta } from "@/lib/lore/data";
-import { concentrationCheck, health, inOrder, isConcentrating, MARKS, nextTurn, type Combatant, type Fight } from "@/lib/rules/encounter";
+import { concentrationCheck, expiredOnNextTurn, health, inOrder, isConcentrating, lapsedTimers, MARKS, nextTurn, timerLabel, withoutTimers, type Combatant, type Fight, type FightTimer } from "@/lib/rules/encounter";
 import type { HomebrewMonster } from "@/lib/rules/homebrew";
 import { areaDamage } from "@/lib/rules/monster-actions";
 import { cn } from "@/lib/utils";
@@ -49,6 +49,22 @@ export function EncounterPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const homebrew = useHomebrewMonsters(!!campaign.data?.campaign.useHomebrew && !!campaign.data.dm);
   const defenses = usePartyDefenses(id, !!campaign.data?.dm);
+  // conditions that lasted while someone concentrated end with the concentration (the DM's page does it, once each)
+  const lapsedSent = useRef("");
+  useEffect(() => {
+    const fight = fightQuery.data?.fight;
+    if (!fightQuery.data?.dm || !fight) return;
+    const gone = lapsedTimers(fight);
+    const key = gone.map((t) => t.id).join(",");
+    if (gone.length === 0 || lapsedSent.current === key) return;
+    lapsedSent.current = key;
+    const off = gone
+      .map((t) => ({ t, c: fight.combatants.find((x) => x.id === t.target) }))
+      .filter(({ t, c }) => c?.kind === "pc" && c.characterId && c.conditions.some((k) => k.name === t.condition))
+      .map(({ t, c }) => ({ characterId: c!.characterId!, kind: "condition" as const, condition: t.condition, on: false }));
+    if (off.length) partyEffect.mutate(off, { onSuccess: ({ results }) => announce(results), onError: (e) => toast.error(e.message) });
+    change.mutate({ change: (x) => withoutTimers(x, lapsedTimers(x)), base: fight }, { onError: (e) => toast.error(e.message) });
+  }, [fightQuery.data, change, partyEffect]);
 
   if (campaign.error instanceof CampaignLockedError) {
     return (
@@ -108,6 +124,32 @@ export function EncounterPage() {
       onSuccess: ({ results }) => announce(results),
       onError: (e) => toast.error(e.message),
     });
+  // a party member's conditions whose time ran out come off their own state
+  const endForParty = (timers: FightTimer[]) => {
+    const off = timers
+      .map((t) => ({ t, c: f.combatants.find((x) => x.id === t.target) }))
+      .filter(({ t, c }) => c?.kind === "pc" && c.characterId && c.conditions.some((k) => k.name === t.condition))
+      .map(({ t, c }) => ({ characterId: c!.characterId!, kind: "condition" as const, condition: t.condition, on: false }));
+    if (off.length) onParty(off);
+  };
+  const next = () => {
+    endForParty(expiredOnNextTurn(f));
+    apply(nextTurn);
+  };
+  // a condition put on a creature, for as long as the DM chose
+  const addCondition = (c: Combatant, name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => {
+    const t = timer ? { ...timer, id: newCombatantId(), target: c.id, condition: name } : null;
+    if (c.kind === "pc" && c.characterId) {
+      onParty([{ characterId: c.characterId, kind: "condition", condition: name, on: true }]);
+      if (t) apply((x) => ({ ...x, timers: [...(x.timers ?? []), t] }));
+    } else {
+      apply((x) => ({
+        ...x,
+        combatants: x.combatants.map((y) => (y.id === c.id ? { ...y, conditions: [...y.conditions, { name, by: "DM" }] } : y)),
+        timers: t ? [...(x.timers ?? []), t] : x.timers,
+      }));
+    }
+  };
 
   return (
     <div className="container mx-auto max-w-5xl space-y-5 px-4 py-6 pb-24 3xl:max-w-7xl">
@@ -124,7 +166,7 @@ export function EncounterPage() {
           <div className="flex flex-wrap gap-2">
             {f.active ? (
               <>
-                <Button onClick={() => apply(nextTurn)} className="bg-amber-500 text-black hover:bg-amber-400">
+                <Button onClick={next} className="bg-amber-500 text-black hover:bg-amber-400">
                   <SkipForwardIcon /> Next turn
                 </Button>
                 <Button variant="outline" onClick={() => apply((x) => ({ ...x, active: false, turn: null }))}>
@@ -229,6 +271,8 @@ export function EncounterPage() {
               dm={dm}
               defenses={c.characterId ? defenses.data?.get(c.characterId) : undefined}
               onParty={onParty}
+              timers={(f.timers ?? []).filter((t) => t.target === c.id)}
+              addCondition={(name, timer) => addCondition(c, name, timer)}
               party={f.combatants}
               current={f.active && f.turn === c.id}
               shareStats={f.shareStats}
@@ -358,8 +402,9 @@ function OwnCreature({ onAdd }: { onAdd: (c: Combatant) => void }) {
 
 const HEALTH_TONE: Record<string, string> = { unhurt: "text-emerald-600", hurt: "text-amber-600", bloodied: "text-red-600", down: "text-muted-foreground line-through" };
 
-function Row({ c, stats, dm, defenses, onParty, party, current, shareStats, selected, onSelect, update, remove }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void }) {
+function Row({ c, stats, dm, defenses, onParty, timers, addCondition, party, current, shareStats, selected, onSelect, update, remove }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; timers: FightTimer[]; addCondition: (name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void }) {
   const [amount, setAmount] = useState("");
+  const [lasts, setLasts] = useState("");
   const [showStats, setShowStats] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const runnable = dm && c.kind !== "pc" && (c.link?.category === "bestiary" || !!stats);
@@ -440,8 +485,9 @@ function Row({ c, stats, dm, defenses, onParty, party, current, shareStats, sele
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         {c.conditions.map((k) => (
-          <span key={k.name} title={[MARKS.find((m) => m.name === k.name)?.note, k.fromSheet ? (k.name === "Concentrating" ? `concentrating ${k.by}` : "set by the player in their simulator") : k.by && `marked by ${k.by}`].filter(Boolean).join(" · ")} className={cn("inline-flex items-center gap-1 rounded-full border border-violet-400/50 bg-violet-500/10 px-2 py-0.5 text-xs", k.fromSheet && "border-dashed")}>
+          <span key={k.name} title={[timers.find((t) => t.condition === k.name) && timerLabel(timers.find((t) => t.condition === k.name)!, (id) => party.find((p) => p.id === id)?.name ?? "?"), MARKS.find((m) => m.name === k.name)?.note, k.fromSheet ? (k.name === "Concentrating" ? `concentrating ${k.by}` : "set by the player in their simulator") : k.by && `marked by ${k.by}`].filter(Boolean).join(" · ")} className={cn("inline-flex items-center gap-1 rounded-full border border-violet-400/50 bg-violet-500/10 px-2 py-0.5 text-xs", k.fromSheet && "border-dashed")}>
             {k.name}
+            {timers.some((t) => t.condition === k.name) && <TimerIcon className="size-3 text-violet-500" aria-label={timerLabel(timers.find((t) => t.condition === k.name)!, (id) => party.find((p) => p.id === id)?.name ?? "?")} />}
             {dm && !k.fromSheet && (
               <button type="button" aria-label={`Take ${k.name} off ${c.name}`} onClick={() => update({ conditions: c.conditions.filter((x) => x.name !== k.name) })}>
                 <XIcon className="size-3" />
@@ -460,9 +506,11 @@ function Row({ c, stats, dm, defenses, onParty, party, current, shareStats, sele
             value=""
             onChange={(e) => {
               if (!e.target.value) return;
-              // on a party member: into their own state, so their simulator applies it
-              if (c.kind === "pc" && c.characterId) onParty([{ characterId: c.characterId, kind: "condition", condition: e.target.value, on: true }]);
-              else update({ conditions: [...c.conditions, { name: e.target.value, by: "DM" }] });
+              // on a party member it goes into their own state (their simulator applies it); the timer stays in the fight
+              const timer: Omit<FightTimer, "id" | "target" | "condition"> | null = lasts.startsWith("conc:")
+                ? { concentration: lasts.slice(5) }
+                : lasts === "start1" ? { at: "start", of: c.id, turns: 1 } : lasts === "end1" ? { at: "end", of: c.id, turns: 1 } : lasts === "min" ? { at: "start", of: c.id, turns: 10 } : null;
+              addCondition(e.target.value, timer);
             }}
             className="h-9 rounded-md border bg-transparent px-1 text-xs text-muted-foreground sm:h-7"
           >
@@ -470,6 +518,19 @@ function Row({ c, stats, dm, defenses, onParty, party, current, shareStats, sele
             {MARKS.filter((m) => !c.conditions.some((k) => k.name === m.name)).map((m) => (
               <option key={m.name} value={m.name}>
                 {m.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {dm && (
+          <select aria-label={`How long a condition on ${c.name} lasts`} value={lasts} onChange={(e) => setLasts(e.target.value)} className="h-9 rounded-md border bg-transparent px-1 text-xs text-muted-foreground sm:h-7">
+            <option value="">until taken off</option>
+            <option value="start1">until the start of its next turn</option>
+            <option value="end1">until the end of its next turn</option>
+            <option value="min">1 minute (10 rounds)</option>
+            {party.filter((p) => isConcentrating(p)).map((p) => (
+              <option key={p.id} value={`conc:${p.id}`}>
+                while {p.name} concentrates
               </option>
             ))}
           </select>

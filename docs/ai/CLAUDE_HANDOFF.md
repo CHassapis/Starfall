@@ -65,6 +65,10 @@ Visual fidelity ([VISUAL_FIDELITY_REPORT.md](VISUAL_FIDELITY_REPORT.md), 2026-10
   `components/concentration-prompt.tsx` shows them in `battle-page.tsx` and `interactive-sheet.tsx` (Codex's: one
   component each; the damage toasts for concentration went). The Battle view's condition toggle uses `withCondition`
   (incapacitating conditions end concentration). DM board: concentrating monsters roll their save when hit.
+- Condition durations (Phase 2 mission 04): `Fight.timers` (`FightTimer`: start/end of a creature's turn × turns, or
+  while a creature concentrates) in the fight JSON; `nextTurn` ends monsters' run-out conditions, the DM's page ends
+  party members' through party effects and lapses concentration timers. `battle-page.tsx` (Codex's): `offerMark`
+  passes `whileConcentrating` for concentration spells (the server adds the timer).
 - Free casts + Mystic Arcanum (Phase 1 mission 1): `pages/battle/battle-page.tsx` (Codex's): the spell card's "Cast
   with" menu offers "Free (n/m left)" / "Arcanum (n/m left)" (arcanum: no slot options), `cast(…, free)` spends
   `spell:<name>` uses, `RestDialog` rests `restablesOf(model)` (features + `model.spellUses`).

@@ -22,6 +22,7 @@ public static class FightView
     };
 
     private const int MaxCombatants = 60;
+    private const int MaxTimers = 200;
     private const int MaxLength = 100_000;
 
     public static JsonObject Parse(string? json)
@@ -46,6 +47,11 @@ public static class FightView
         if (fight.ToJsonString().Length > MaxLength)
         {
             return "The encounter is too big.";
+        }
+        if (fight["timers"] is { } timers && (timers is not JsonArray timerList || timerList.Count > MaxTimers
+            || timerList.Any(t => t is not JsonObject o || o["target"]?.GetValueKind() != JsonValueKind.String || o["condition"]?.GetValueKind() != JsonValueKind.String)))
+        {
+            return $"At most {MaxTimers} condition timers, each naming its creature and condition.";
         }
         if (fight["combatants"] is not JsonArray combatants)
         {
@@ -127,7 +133,12 @@ public static class FightView
             ["turn"] = turn is not null && shown.Contains(turn) ? turn : null,
             ["shareStats"] = shareStats,
             ["combatants"] = visible,
+            // how long conditions last, for the creatures players see (and only naming creatures they see)
+            ["timers"] = new JsonArray([.. (fight["timers"] as JsonArray ?? []).OfType<JsonObject>()
+                .Where(t => shown.Contains(t["target"]?.ToString() ?? "") && Seen(t["of"]) && Seen(t["concentration"]))
+                .Select(t => t.DeepClone())]),
         };
+        bool Seen(JsonNode? id) => id is null || shown.Contains(id.ToString());
     }
 
     // what WithParty adds to a player character, never stored with the fight
@@ -229,7 +240,7 @@ public static class FightView
     /// Marks a condition on a visible creature, or takes it off (a player from their simulator). False when there is
     /// no such creature or condition.
     /// </summary>
-    public static bool Mark(JsonObject fight, string combatantId, string condition, bool on, string by)
+    public static bool Mark(JsonObject fight, string combatantId, string condition, bool on, string by, string? whileConcentrating = null)
     {
         if (!Markable.Contains(condition))
         {
@@ -248,6 +259,22 @@ public static class FightView
             target["conditions"] = conditions;
         }
         var existing = conditions.OfType<JsonObject>().FirstOrDefault(c => string.Equals(c["name"]?.ToString(), name, StringComparison.OrdinalIgnoreCase));
+        if (on && existing is null && whileConcentrating is not null)
+        {
+            // it lasts while the marker concentrates (a spell they cast): the DM's page ends it with the concentration
+            if (fight["timers"] is not JsonArray timers)
+            {
+                timers = [];
+                fight["timers"] = timers;
+            }
+            timers.Add(new JsonObject
+            {
+                ["id"] = Guid.NewGuid().ToString("N")[..12],
+                ["target"] = combatantId,
+                ["condition"] = name,
+                ["concentration"] = whileConcentrating,
+            });
+        }
         if (on && existing is null)
         {
             conditions.Add(new JsonObject { ["name"] = name, ["by"] = by });

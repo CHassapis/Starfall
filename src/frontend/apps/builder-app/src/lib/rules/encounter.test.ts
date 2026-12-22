@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attackRoll, concentrationCheck, failChanceWith, health, inOrder, isConcentrating, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
+import { attackRoll, concentrationCheck, countDown, expiredOnNextTurn, lapsedTimers, timerLabel, withoutTimers, type FightTimer, failChanceWith, health, inOrder, isConcentrating, monsterStats, nextTurn, proficiencyOf, targetSave, type Fight } from "./encounter";
 
 const roll = (target: string[], o: Partial<Parameters<typeof attackRoll>[0]> = {}) =>
   attackRoll({ melee: true, within5: true, manual: "normal", ownDisadvantage: [], ownInvisible: false, target, ...o });
@@ -124,6 +124,63 @@ describe("concentrationCheck", () => {
   it("knows a concentrating creature", () => {
     expect(isConcentrating({ conditions: [{ name: "Concentrating", by: "DM" }] })).toBe(true);
     expect(isConcentrating({ conditions: [{ name: "Prone" }] })).toBe(false);
+  });
+});
+
+describe("condition timers", () => {
+  const base: Fight = {
+    revision: 0, active: true, round: 1, turn: "a", shareStats: false,
+    combatants: [
+      { id: "a", kind: "monster", name: "Ogre", initiative: 20, conditions: [{ name: "Frightened", by: "DM" }, { name: "Concentrating", by: "DM" }] },
+      { id: "b", kind: "monster", name: "Wolf", initiative: 10, conditions: [{ name: "Prone", by: "DM" }, { name: "Restrained", by: "DM" }] },
+      { id: "p", kind: "pc", name: "Ash", characterId: "x", initiative: 5, conditions: [{ name: "Blinded", fromSheet: true }] },
+    ],
+  };
+  const t = (o: Partial<FightTimer>): FightTimer => ({ id: o.id ?? "t", target: "b", condition: "Prone", ...o });
+
+  it("counts down at the start or end of the named creature's turn", () => {
+    const timers = [t({ id: "s", at: "start", of: "b", turns: 1 }), t({ id: "e", at: "end", of: "a", turns: 2 }), t({ id: "x", at: "start", of: "p", turns: 1 })];
+    const { left, expired } = countDown(timers, "a", "b");
+    expect(expired.map((x) => x.id)).toEqual(["s"]);
+    expect(left.find((x) => x.id === "e")!.turns).toBe(1);
+    expect(left.find((x) => x.id === "x")!.turns).toBe(1);
+  });
+
+  it("Next turn takes a run-out condition off a monster", () => {
+    const fight = { ...base, timers: [t({ id: "s", at: "start", of: "b" })] };
+    const next = nextTurn(fight, () => 0.5);
+    expect(next.turn).toBe("b");
+    expect(next.combatants.find((c) => c.id === "b")!.conditions.map((k) => k.name)).toEqual(["Restrained"]);
+    expect(next.timers).toEqual([]);
+  });
+
+  it("a party member's run-out condition is reported, not taken off the fight (it lives in their state)", () => {
+    const fight = { ...base, turn: "b", timers: [t({ id: "p1", target: "p", condition: "Blinded", at: "end", of: "b" })] };
+    expect(expiredOnNextTurn(fight).map((x) => x.id)).toEqual(["p1"]);
+    const next = nextTurn(fight, () => 0.5);
+    expect(next.combatants.find((c) => c.id === "p")!.conditions.map((k) => k.name)).toEqual(["Blinded"]);
+    expect(next.timers).toEqual([]);
+  });
+
+  it("concentration timers lapse when the creature stops concentrating", () => {
+    const fight = { ...base, timers: [t({ id: "c", target: "b", condition: "Restrained", concentration: "a" })] };
+    expect(lapsedTimers(fight)).toEqual([]);
+    const stopped = { ...fight, combatants: fight.combatants.map((c) => (c.id === "a" ? { ...c, conditions: [] } : c)) };
+    expect(lapsedTimers(stopped).map((x) => x.id)).toEqual(["c"]);
+    const after = withoutTimers(stopped, lapsedTimers(stopped));
+    expect(after.combatants.find((c) => c.id === "b")!.conditions.map((k) => k.name)).toEqual(["Prone"]);
+  });
+
+  it("a timer whose condition was taken off by hand lapses too", () => {
+    const fight = { ...base, timers: [t({ id: "g", target: "b", condition: "Grappled", at: "start", of: "b" })] };
+    expect(lapsedTimers(fight).map((x) => x.id)).toEqual(["g"]);
+  });
+
+  it("says how long", () => {
+    const name = (id: string) => ({ a: "Ogre", b: "Wolf" })[id] ?? id;
+    expect(timerLabel(t({ at: "end", of: "a", turns: 1 }), name)).toBe("until the end of Ogre's next turn");
+    expect(timerLabel(t({ at: "start", of: "b", turns: 10 }), name)).toBe("10 rounds (at the start of Wolf's turn)");
+    expect(timerLabel(t({ concentration: "a" }), name)).toBe("while Ogre concentrates");
   });
 });
 

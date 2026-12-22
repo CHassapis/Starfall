@@ -11096,6 +11096,10 @@
           },
           "on": {
             "type": "boolean"
+          },
+          "whileConcentrating": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

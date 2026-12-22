@@ -58,6 +58,87 @@ export interface Fight {
   /** players see monsters' armor class and saves */
   shareStats: boolean;
   combatants: Combatant[];
+  /** how long conditions last (see FightTimer); missing in fights saved before durations */
+  timers?: FightTimer[];
+}
+
+/**
+ * How long a condition on a creature lasts: until the start or end of a creature's turn, after `turns` of them (1: its
+ * next turn; 10: a minute), or while a creature concentrates (the spell that put it there). The DM's Next turn ends
+ * the ones that run out; the DM's page ends the concentration ones when the concentration ends.
+ */
+export interface FightTimer {
+  id: string;
+  /** the creature the condition is on */
+  target: string;
+  condition: string;
+  at?: "start" | "end";
+  /** whose turn counts (a creature's id) */
+  of?: string;
+  turns?: number;
+  /** the creature whose concentration it lasts for */
+  concentration?: string;
+}
+
+/** A timer's few words for the page: "until the end of Ogre's next turn", "2 rounds", "while Ash concentrates". */
+export function timerLabel(t: FightTimer, nameOf: (id: string) => string): string {
+  if (t.concentration) return `while ${nameOf(t.concentration)} concentrates`;
+  const who = t.of ? `${nameOf(t.of)}'s` : "its";
+  const turns = t.turns ?? 1;
+  return turns === 1 ? `until the ${t.at ?? "start"} of ${who} next turn` : `${turns} rounds (at the ${t.at ?? "start"} of ${who} turn)`;
+}
+
+/**
+ * The timers that run out when the turn passes from `ended` (its turn ends) to `starting` (its turn starts): each
+ * counts down when its creature's turn ends or starts as it says. Returns the timers left and those that ran out.
+ */
+export function countDown(timers: FightTimer[], ended: string | null, starting: string): { left: FightTimer[]; expired: FightTimer[] } {
+  const left: FightTimer[] = [];
+  const expired: FightTimer[] = [];
+  for (const t of timers) {
+    if (t.concentration) {
+      left.push(t);
+      continue;
+    }
+    const counts = (t.at === "end" && ended !== null && t.of === ended) || ((t.at ?? "start") === "start" && t.of === starting);
+    const turns = (t.turns ?? 1) - (counts ? 1 : 0);
+    if (turns <= 0) expired.push(t);
+    else left.push(counts ? { ...t, turns } : t);
+  }
+  return { left, expired };
+}
+
+/** Whether a creature in the fight is concentrating (marked, or its player's simulator says so). */
+function concentratingNow(fight: Fight, id: string): boolean {
+  const c = fight.combatants.find((x) => x.id === id);
+  return !!c && c.conditions.some((k) => k.name === "Concentrating");
+}
+
+/**
+ * Timers that no longer hold: the creature concentrating stopped (or left the fight), or the creature the condition is
+ * on left the fight or lost the condition by other means.
+ */
+export function lapsedTimers(fight: Fight): FightTimer[] {
+  return (fight.timers ?? []).filter((t) => {
+    const target = fight.combatants.find((c) => c.id === t.target);
+    if (!target || !target.conditions.some((k) => k.name === t.condition)) return true;
+    return !!t.concentration && !concentratingNow(fight, t.concentration);
+  });
+}
+
+/** The fight without these timers and, on monsters and NPCs, their conditions (a party member's are in their own state). */
+export function withoutTimers(fight: Fight, gone: FightTimer[]): Fight {
+  if (gone.length === 0) return fight;
+  const ids = new Set(gone.map((t) => t.id));
+  return {
+    ...fight,
+    timers: (fight.timers ?? []).filter((t) => !ids.has(t.id)),
+    combatants: fight.combatants.map((c) => {
+      if (c.kind === "pc") return c;
+      const names = gone.filter((t) => t.target === c.id).map((t) => t.condition);
+      return names.length ? { ...c, conditions: c.conditions.filter((k) => !(names.includes(k.name) && !k.fromSheet)) } : c;
+    }),
+  };
 }
 
 export const EMPTY_FIGHT: Fight = { revision: 0, active: false, round: 1, turn: null, shareStats: false, combatants: [] };
@@ -190,6 +271,8 @@ export function nextTurn(fight: Fight, random: () => number = Math.random): Figh
   const next = at < 0 ? 0 : (at + 1) % order.length;
   const round = at >= 0 && next === 0 ? fight.round + 1 : fight.round;
   const id = order[next].id;
+  // conditions whose time ran out (a party member's go through their own state: see expiredOnNextTurn)
+  fight = withoutTimers(fight, countDown(fight.timers ?? [], at >= 0 ? fight.turn : null, id).expired);
   // what lasts until the start of a creature's next turn ends now: its Dodge, its Reckless Attack
   const combatants = fight.combatants.map((c) => {
     if (c.id !== id) return c;
@@ -201,6 +284,15 @@ export function nextTurn(fight: Fight, random: () => number = Math.random): Figh
     return { ...next, recharging: state.recharging, legendarySpent: state.legendarySpent, turnNotes: rolls.length ? rolls : undefined };
   });
   return { ...fight, combatants, turn: id, round };
+}
+
+/** The timers the DM's next Next turn ends (for a party member's conditions, which live in their own state). */
+export function expiredOnNextTurn(fight: Fight): FightTimer[] {
+  const order = inOrder(fight.combatants);
+  if (order.length === 0) return [];
+  const at = order.findIndex((c) => c.id === fight.turn);
+  const next = at < 0 ? 0 : (at + 1) % order.length;
+  return countDown(fight.timers ?? [], at >= 0 ? fight.turn : null, order[next].id).expired;
 }
 
 /** How hurt a creature looks. */

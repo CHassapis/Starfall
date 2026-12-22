@@ -81,12 +81,14 @@ export function useChangeFight(campaignId: string, entryId: string) {
 export function useMarkFight() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (m: { campaignId: string; entryId: string; characterId: string; combatantId: string; condition: string; on: boolean }) =>
-      apiClient.post<{ characterId: string; combatantId: string; condition: string; on: boolean }, FightView>(`/api/campaigns/${m.campaignId}/entries/${m.entryId}/fight/mark`, {
+    // whileConcentrating: the condition lasts while this character concentrates (a spell of theirs); the DM's page ends it
+    mutationFn: (m: { campaignId: string; entryId: string; characterId: string; combatantId: string; condition: string; on: boolean; whileConcentrating?: boolean }) =>
+      apiClient.post<{ characterId: string; combatantId: string; condition: string; on: boolean; whileConcentrating: boolean }, FightView>(`/api/campaigns/${m.campaignId}/entries/${m.entryId}/fight/mark`, {
         characterId: m.characterId,
         combatantId: m.combatantId,
         condition: m.condition,
         on: m.on,
+        whileConcentrating: !!m.whileConcentrating,
       }),
     onSuccess: (saved, m) => {
       qc.setQueryData(fightKey(m.campaignId, m.entryId), normal(saved));

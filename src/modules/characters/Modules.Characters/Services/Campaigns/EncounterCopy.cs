@@ -13,7 +13,7 @@ public static partial class EncounterCopy
     public const int MaxTitle = 200;
 
     // what a fight's run leaves behind at the top level; anything else is set-up (shareStats) and is kept
-    private static readonly string[] RunState = ["revision", "active", "round", "turn", "history"];
+    private static readonly string[] RunState = ["revision", "active", "round", "turn", "history", "timers"];
 
     // what a creature's part in a run leaves behind (monster-actions.ts MonsterState, encounter.ts Combatant), and
     // what WithParty adds to a player character (never stored, taken out again here to be safe)
