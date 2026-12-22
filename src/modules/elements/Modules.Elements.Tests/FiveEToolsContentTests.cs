@@ -222,6 +222,30 @@ public class FiveEToolsContentTests
     }
 
     [TestMethod]
+    public void ACopyThatRewordsASentence_ByPattern_ShowsTheNewWords()
+    {
+        // 5etools' "_copy" with "replaceArr" and a regex: the stronger ring rewords the first sentence of the weaker one
+        var data = Directory.CreateTempSubdirectory("fivetools-copy").FullName;
+        File.WriteAllText(Path.Combine(data, "items.json"), """
+            {"item": [
+              {"name": "Test Band", "source": "XDMG", "rarity": "rare", "type": "RG|XDMG", "reqAttune": true, "bonusSpellAttack": "+1",
+               "entries": ["While wearing this ring, you gain a +1 bonus to spell attack rolls.", "It hums."]},
+              {"name": "Test Greater Band", "source": "XDMG", "rarity": "legendary", "bonusSpellAttack": "+3",
+               "_copy": {"name": "Test Band", "source": "XDMG", "_mod": {"entries": {"mode": "replaceArr", "replace": {"regex": "^While wearing this ring,"},
+                 "items": "While wearing this ring, you gain a +3 bonus to spell attack rolls."}}}}
+            ]}
+            """);
+        var books = new Dictionary<string, (string Name, DateTime? Published)>(StringComparer.OrdinalIgnoreCase) { ["XDMG"] = ("Dungeon Master's Guide (2024)", new DateTime(2024, 11, 12)) };
+        var content = new FiveEToolsContent(new FiveEToolsJson(data), new FiveEToolsAuroraIndex([]), books, NullLogger.Instance);
+
+        var greater = content.Generate().Root!.Elements().Single(e => (string)e.Attribute("name")! == "Test Greater Band");
+
+        var text = greater.Element("description")!.Value;
+        text.Should().Contain("+3 bonus to spell attack rolls").And.Contain("It hums.").And.NotContain("+1 bonus");
+        greater.Descendants().Should().NotContain(x => (string?)x.Attribute("starfall") == "recognised", "the text now agrees with the structured +3");
+    }
+
+    [TestMethod]
     public void MagicItemsAuroraLacks_TranslateTheirStructuredFields_AndNothingTwice()
     {
         // synthetic entries in 5etools' format (no book text): what Aurora has, mundane gear and the rest
