@@ -133,6 +133,48 @@ public sealed class RegistrationProcessorTests
     }
 
     [TestMethod]
+    public async Task ProcessRegistration_ReplacesAnIncludeRuleTheElementNoLongerHas()
+    {
+        // an update import re-created the element granting another version of a spell: the old grant goes (with what it
+        // brought in), the new one comes in its place, and reprocessing doesn't stop on the missing rule
+        var processor = CreateProcessor();
+        var characterId = CharacterId.New();
+        var elementId = Guid.NewGuid();
+        var registration = Registration.Create(characterId, new(elementId), "Level 3: Subclass Spells", "Archetype Feature");
+        var old = registration.CreateIncludeRule(new(Guid.NewGuid()), new(Guid.NewGuid()), "Old Spell");
+        _registrations.Setup(r => r.GetRegistrationAsync(registration.Id)).ReturnsAsync(registration);
+        _characters.Setup(c => c.GetCharacterAsync(characterId.Value)).ReturnsAsync(Character.Create("Test"));
+        var newRuleId = Guid.NewGuid();
+        var newSpell = Guid.NewGuid();
+        _elements.Setup(m => m.GetElementWithRules(elementId)).ReturnsAsync(CreateBaseElementWithIncludeRule(elementId, newRuleId, newSpell, "Level 3: Subclass Spells", "Archetype Feature"));
+        _elements.Setup(m => m.GetElementWithRules(newSpell)).ReturnsAsync(CreateIncludedElement(newSpell));
+
+        var act = () => processor.ProcessRegistration(registration.Id);
+
+        await act.Should().NotThrowAsync();
+        registration.IncludeRules.Should().NotContain(old);
+        registration.IncludeRules.Should().ContainSingle().Which.AssociatedIncludeRuleId.Value.Should().Be(newRuleId);
+    }
+
+    [TestMethod]
+    public async Task ProcessRegistration_DropsASelectionRuleTheElementNoLongerHas()
+    {
+        var processor = CreateProcessor();
+        var characterId = CharacterId.New();
+        var elementId = Guid.NewGuid();
+        var registration = Registration.Create(characterId, new(elementId), "Feat", "Feat");
+        var old = registration.CreateSelectionRule(new(Guid.NewGuid()), "Feat Feature", "Old Choice");
+        _registrations.Setup(r => r.GetRegistrationAsync(registration.Id)).ReturnsAsync(registration);
+        _characters.Setup(c => c.GetCharacterAsync(characterId.Value)).ReturnsAsync(Character.Create("Test"));
+        _elements.Setup(m => m.GetElementWithRules(elementId)).ReturnsAsync(new ElementDataModel { Id = elementId, Name = "Feat", Type = "Feat", IncludeRules = [] });
+
+        var act = () => processor.ProcessRegistration(registration.Id);
+
+        await act.Should().NotThrowAsync();
+        registration.SelectionRules.Should().NotContain(old);
+    }
+
+    [TestMethod]
     public async Task ProcessRegistration_ShouldCreateSelectionRules_WhenPresentOnElement()
     {
         // Arrange
