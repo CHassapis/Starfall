@@ -86,23 +86,23 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 
 | Id | Requirement | Status |
 |---|---|---|
-| P3-S | Security: dependency advisories (incl. Pkcs), web image/nginx refresh, access-matrix tests, XML/upload safety, deployment exposure (+ 4B.2 CORS review) | **partly done**: base images refreshed (nginx, .NET, Node, SQL Server CU28, live 2026-12-16); #59 live (upload DTD refusal, campaign privacy HTTP tests); left: CSP trial, new-endpoint tests after Phase 2, 4B.2 CORS review |
+| P3-S | Security: dependency advisories (incl. Pkcs), web image/nginx refresh, access-matrix tests, XML/upload safety, deployment exposure (+ 4B.2 CORS review) | **done**: base images refreshed (live 2026-12-16); #59 live (upload DTD refusal, campaign privacy tests); #84 Phase 2 endpoint access tests; #86 CSP live; 4B.2 CORS reviewed (no change); #92 content lists live; advisories re-checked 2026-12-22, web updates #97 (Aspire AppHost bump separate, dev-only) |
 | P3-D | Data integrity and failure tests outside combat (builder, trades, gifts, Save/Discard, content updates) | **done**: #66 live 2026-12-17 (extras lock, Battle-view changes survive Discard; both reproduced on a restored copy, fixed and re-tested); combat items with P2-A1 |
 | P3-B | Backup and recovery: isolated off-site restore rehearsal with measured RTO/RPO, clean-install inputs, failure visibility, rollback matrix | **done**: DR rehearsal script + measured data RTO 27–105 s, RPO ≤ 24 h; Kuma heartbeats; art in off-site backup; test-copy retention fix done 2026-12-08; pre-deploy backups kept 7 days (owner, 2026-12-17); RPO 24 h accepted + SIMPLE recovery, outside check on GitHub every 2 h (owner, 2026-12-17) |
 | P3-P | Performance baseline and storage rules (measured, no speculative work) | **done** 2026-12-16 (PHASE_3_COMPLETION_REPORT §8); storage pruning rule = owner housekeeping |
-| P3-I | Linux kit on a disposable install; browsers/devices (physical vs emulated); Windows unverified unless really run (+ 4B.1 local development) | **partly done**: Linux kit PASS on a disposable install (2026-12-16); devices (physical) and Windows open |
+| P3-I | Linux kit on a disposable install; browsers/devices (physical vs emulated); Windows unverified unless really run (+ 4B.1 local development) | **done** (Linux kit PASS 2026-12-16); physical devices, Firefox/Safari and Windows **unverified**, recorded (PHASE_3_COMPLETION_REPORT §9) |
 
 ### Phase 4: regression gate, consolidation, final refinement (with 4B and external references)
 
 | Id | Requirement (merged sources) | Status |
 |---|---|---|
-| P4-R | One mechanical regression gate: stable check ids, recorded outcomes, missing/disappeared checks fail, regressions block promotion, baseline changes need approval; public synthetic fixtures + private content-dependent data; differential checks against Aurora saves; bounded seeded generated and pairwise characters (Borealis gate, Incudo oracle and ADR 0042, Soul Forge, DaybreakBuilder and Aurora Borealis tests, Aurora Lights behaviours: reviewed once each) | partly done: CI gate (hand-worked reference characters, mandatory SQL suites) + the homelab gate script against every real character (planted regression caught, clean run passed); external-engine differential checks outstanding |
+| P4-R | One mechanical regression gate: stable check ids, recorded outcomes, missing/disappeared checks fail, regressions block promotion, baseline changes need approval; public synthetic fixtures + private content-dependent data; differential checks against Aurora saves; bounded seeded generated and pairwise characters (Borealis gate, Incudo oracle and ADR 0042, Soul Forge, DaybreakBuilder and Aurora Borealis tests, Aurora Lights behaviours: reviewed once each) | **done**: CI gate + homelab gate (every real character; Aurora oracle, Incudo ADR 0042 method; ≤20 seeded generated characters with invariants and round trips, Borealis method); planted DC+1 caught by the oracle only; PASS on #89/#92 (PHASE_4_COMPLETION_REPORT §2) |
 | P4-V | Content version grouping and preferred copies in pickers, never changing a character's selection | deferred: needs a per-character edition preference and a grouped-list design for every picker (an owner decision); never changes a selection |
 | P4-U | Unified selection interface (search, edition/source filters, counts, version marks, Show all options with reasons) on the existing pickers (UI half of P2-L) | merged (#90, with P2-L); live with the next deploy |
-| P4-K | Linked element descriptions (only if small) | outstanding (deferrable) |
-| P4-F | Combined feature presentation (only if small) | outstanding (deferrable) |
-| P4-C | Code consolidation with demonstrated equivalence (+ P3 technical debt) | outstanding |
-| P4-A | Attribution and licensing: third-party notices, bundled art/logos/sheet templates options for the owner (+ P3 licensing, + 4B.8) | partly done: THIRD_PARTY_NOTICES.md (#72); assets kept as they are (owner, 2026-12-17) |
+| P4-K | Linked element descriptions (only if small) | **deferred** past v1.0: not small (PHASE_4_COMPLETION_REPORT §5) |
+| P4-F | Combined feature presentation (only if small) | **deferred** past v1.0: not small (PHASE_4_COMPLETION_REPORT §5) |
+| P4-C | Code consolidation with demonstrated equivalence (+ P3 technical debt) | **done**: #89 (ability-score handlers), #92 (content lists), live 876a0cc6; other duplicates kept with reasons (PHASE_4_COMPLETION_REPORT §4) |
+| P4-A | Attribution and licensing: third-party notices, bundled art/logos/sheet templates options for the owner (+ P3 licensing, + 4B.8) | **done**: THIRD_PARTY_NOTICES.md (#72; methods and licence summary added); assets kept as they are (owner, 2026-12-17) |
 | P4-B1..B3 | Local/Windows development setup, CORS ordering, Aspire simplification (Giacomo Macrini's fork) | done (#70, cherry-picked; CORS tests; Windows runtime not verified) |
 | P4-B4 | Identifier generation without `crypto.randomUUID()` on plain-HTTP LAN origins (AutomaticPotato) | done (#65, adapted, co-authored) |
 | P4-B5 | Bestiary stat-block-only printing (AutomaticPotato) | done (#67, cherry-picked) |
@@ -110,7 +110,7 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | P4-B7 | Moon Druid / feature replacement reconciliation | done (#38 engine; #69 the missing removal test, adapted) |
 | P4-B9 | Community update awareness: release check in Server Status (opt-out, cached, no telemetry), fork/provenance awareness, safe fork-sync docs | done (#71) |
 | P4-M12 | Metric units (DaybreakBuilder addendum) | done earlier (#24, Imperial/Metric display) |
-| P4-X | Remaining external-reference findings not covered above (Tome & Table permissions, Priority C repositories only on a specific question) | outstanding (bounded) |
+| P4-X | Remaining external-reference findings not covered above (Tome & Table permissions, Priority C repositories only on a specific question) | **done**: Aurora Borealis reviewed; Tome & Table not locatable (no link), no open question depends on it; Priority C closed (PHASE_4_COMPLETION_REPORT §3) |
 
 ### Independent review findings (Codex, 2026-12-22)
 
