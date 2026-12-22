@@ -64,12 +64,12 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 
 | Id | Requirement (merged sources) | Status |
 |---|---|---|
-| P2-A1 | Unified player/DM combat state: DM damage/heal/temp HP/conditions on PCs, resistances, 0 HP, per-write revision, fight row lock, idempotent operations, stale-tab protection (+ P1-G6, + Heroquill shared-state review, + P3 D-items for combat) | next (Phase 1 is complete) |
-| P2-A2 | Concentration prompts from any damage path | outstanding |
-| P2-A3 | Condition/effect durations | outstanding |
-| P2-A4 | Small encounter history with safe undo | outstanding |
+| P2-A1 | Unified player/DM combat state: DM damage/heal/temp HP/conditions on PCs, resistances, 0 HP, per-write revision, fight row lock, idempotent operations, stale-tab protection (+ P1-G6, + Heroquill shared-state review, + P3 D-items for combat) | done (#77, #78, #79; live) |
+| P2-A2 | Concentration prompts from any damage path | done (#81, live 3005dfa5) |
+| P2-A3 | Condition/effect durations | done (#83, live d01d7f73) |
+| P2-A4 | Small encounter history with safe undo | done (#87, live 308062e4) |
 | P2-A5 | Encounter duplication with state reset | done (#61, live 0f3a5c8f) |
-| P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | outstanding |
+| P2-L | Character legality: eligible options by default, "Show all options" with reasons, selection disabled when ineligible, server-side enforcement, warnings (not removal) for existing invalid choices, DM-approved exceptions explicit (+ P4.3 advanced prerequisites, + Borealis prereq review, + Incudo ADR 0071) | merged (#90, 50c8d635; gate PASS); live with the next deploy |
 | P2-C1 | Content interpretation audit, written source precedence, deterministic recognisers with conditions kept, Structured/Recognised/Partial/Manual/Conflict classification, duplicate-effect prevention, reason codes and Content Health section (+ P4.2 diagnostics, + Aurora XML Helper, + Heroquill conditional effects) | done (this PR): importer recogniser for always-on magic item effects (precision first; 9 items, 0 conflicts on all content), Content health section, mechanic-recognised/-conflict diagnostics; docs/content-compatibility.md |
 | P2-C2 | 5etools translation: magic items Aurora lacks, class/subclass feature mechanics, Aurora reconciliation without moving characters by name (+ Soul Forge 5etools review) | done (this PR): 220 5etools magic items Aurora lacks, from their structured fields; recogniser below them |
 | P2-C3 | Validation on content update: changed ids, affected characters, before/after figures, compatibility report, hold-and-promote, known-good recovery (+ P4.6 import preview) | done (this PR + homelab 27c7408): nightly tries updates on the test copy, holds them when characters would change, --promote applies; Content page shows a held update. Kit installs import directly (backup first) |
@@ -97,8 +97,8 @@ Status: **done** (merged and live), **review** (pull request open), **active**, 
 | Id | Requirement (merged sources) | Status |
 |---|---|---|
 | P4-R | One mechanical regression gate: stable check ids, recorded outcomes, missing/disappeared checks fail, regressions block promotion, baseline changes need approval; public synthetic fixtures + private content-dependent data; differential checks against Aurora saves; bounded seeded generated and pairwise characters (Borealis gate, Incudo oracle and ADR 0042, Soul Forge, DaybreakBuilder and Aurora Borealis tests, Aurora Lights behaviours: reviewed once each) | partly done: CI gate (hand-worked reference characters, mandatory SQL suites) + the homelab gate script against every real character (planted regression caught, clean run passed); external-engine differential checks outstanding |
-| P4-V | Content version grouping and preferred copies in pickers, never changing a character's selection | outstanding |
-| P4-U | Unified selection interface (search, edition/source filters, counts, version marks, Show all options with reasons) on the existing pickers (UI half of P2-L) | outstanding |
+| P4-V | Content version grouping and preferred copies in pickers, never changing a character's selection | deferred: needs a per-character edition preference and a grouped-list design for every picker (an owner decision); never changes a selection |
+| P4-U | Unified selection interface (search, edition/source filters, counts, version marks, Show all options with reasons) on the existing pickers (UI half of P2-L) | merged (#90, with P2-L); live with the next deploy |
 | P4-K | Linked element descriptions (only if small) | outstanding (deferrable) |
 | P4-F | Combined feature presentation (only if small) | outstanding (deferrable) |
 | P4-C | Code consolidation with demonstrated equivalence (+ P3 technical debt) | outstanding |
