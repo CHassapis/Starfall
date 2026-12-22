@@ -20,12 +20,14 @@ public sealed class GetSpellcastingEndpoint : EndpointWithoutRequest<Spellcastin
     private readonly IPersistence _persistence;
     private readonly ISpellIndex _spells;
     private readonly StatisticsCalculator _statistics;
+    private readonly IElementsModuleQueries _elements;
 
-    public GetSpellcastingEndpoint(IPersistence persistence, ISpellIndex spells, StatisticsCalculator statistics)
+    public GetSpellcastingEndpoint(IPersistence persistence, ISpellIndex spells, StatisticsCalculator statistics, IElementsModuleQueries elements)
     {
         _persistence = persistence;
         _spells = spells;
         _statistics = statistics;
+        _elements = elements;
     }
 
     public override void Configure()
@@ -46,7 +48,7 @@ public sealed class GetSpellcastingEndpoint : EndpointWithoutRequest<Spellcastin
 
         var registrations = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationsAsync(character.Id);
         var statistics = _statistics.Calculate(character, [.. registrations]).Statistics;
-        var input = MagicCharacterFactory.Create(character, registrations, statistics);
+        var input = await MagicCharacterFactory.WithClassSourcesAsync(MagicCharacterFactory.Create(character, registrations, statistics), _elements);
 
         var magic = await _spells.GetElementMagicAsync(input.Registrations.Select(r => r.ElementId).Distinct().ToList(), ct);
         await Send.OkAsync(SpellcastingFacts.Build(input, magic, await _spells.GetAsync(ct)), ct);

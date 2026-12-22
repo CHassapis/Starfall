@@ -257,6 +257,31 @@ public class SpellcastingFactsTests
     }
 
     [TestMethod]
+    public void ACasterUnderA2024Class_Is2024_WhateverItsSubclassBook()
+    {
+        // a subclass spellcasting from a later book (Arcana Unleashed, an Unearthed Arcana playtest) on the 2024 Monk
+        var b = new Build();
+        var monk = b.Add("Class", "Monk", null);
+        b.Classes.Add(new MagicClass(monk, "Monk", 7, "Player's Handbook (2024)"));
+        var sub = b.Add("Archetype", "Warrior of the Mystic Arts", monk);
+        b.Add("Archetype Feature", "Level 3: Spellcasting", sub, Casting("Warrior of the Mystic Arts", source: "Arcana Unleashed"));
+
+        b.Facts().Casters.Single().Edition.Should().Be("2024");
+    }
+
+    [TestMethod]
+    public void ACasterUnderA2014Class_StaysAsItsBookSays()
+    {
+        var b = new Build();
+        var rogue = b.Add("Class", "Rogue", null);
+        b.Classes.Add(new MagicClass(rogue, "Rogue", 3, "Player's Handbook"));
+        var sub = b.Add("Archetype", "Arcane Trickster", rogue);
+        b.Add("Archetype Feature", "Spellcasting", sub, Casting("Arcane Trickster", source: "Player's Handbook"));
+
+        b.Facts().Casters.Single().Edition.Should().Be("2014");
+    }
+
+    [TestMethod]
     public void MagicState_Validation()
     {
         new CharacterMagic { Prepared = new() { ["Cleric"] = [Guid.NewGuid()] }, ExpendedSlots = new() { [1] = 2 }, ExpendedPactSlots = 1 }.Validate().Should().BeNull();
