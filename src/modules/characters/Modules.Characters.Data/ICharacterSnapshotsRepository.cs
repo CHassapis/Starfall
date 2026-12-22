@@ -15,6 +15,12 @@ public interface ICharacterSnapshotsRepository : IRepository
     /// <summary>The character as it is now, as JSON (the same for the same character: rows in id order).</summary>
     Task<string> CaptureAsync(Guid characterId);
 
+    /// <summary>
+    /// A digest of everything <see cref="CaptureAsync"/> captures, to tell whether anything about the character changed;
+    /// null when the store cannot say (the in-memory one). A registration being marked as handled is no change.
+    /// </summary>
+    Task<string?> FingerprintAsync(Guid characterId);
+
     /// <summary>Puts the character back as the captured JSON describes it (in one transaction).</summary>
     Task RestoreAsync(Guid characterId, string data);
 
