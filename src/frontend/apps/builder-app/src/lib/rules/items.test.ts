@@ -131,6 +131,15 @@ describe("weight", () => {
     expect([w.capacity, w.pushDragLift]).toEqual([480, 960]);
   });
 
+  it("weighs a magic item by its own weight, or as what it is made from when it has none", () => {
+    const staff: ItemInfo = { id: "staff", name: "Test Staff", elementType: "Magic Item", auroraId: "ID_TEST_STAFF", categories: ["Staffs"], weight: 4, magic: { rarity: "Rare" }, base: { kind: "Weapon", rule: "Longsword" } };
+    const blade: ItemInfo = { ...staff, id: "blade", name: "Test Blade", auroraId: "ID_TEST_BLADE", weight: 0 };
+    const both = new Map([...catalog, ["staff", staff], ["blade", blade]] as [string, ItemInfo][]);
+    expect(weight(inv(entry("s", "staff")), both, 10).carried).toBe(4);
+    expect(weight(inv(entry("s", "staff", { baseElementId: "longsword" })), both, 10).carried).toBe(4);
+    expect(weight(inv(entry("b", "blade", { baseElementId: "longsword" })), both, 10).carried).toBe(3);
+  });
+
   it("uses a homebrew item's own weight", () => {
     const w = weight(inv({ id: "h", name: "Anvil", quantity: 1, custom: { weight: 100 } }), catalog, 10);
     expect(w.carried).toBe(100);
@@ -163,6 +172,22 @@ describe("magic weapons with dice of their own", () => {
     // finesse: Dexterity for its attack and damage, like any dagger
     const lines = sheetAttacks(inv(entry("u", "dawndagger", { equipped: "Main Hand" })), withIt, facts({ STR: 8, DEX: 18 }, {}, ["ID_PROFICIENCY_WEAPON_PROFICIENCY_DAGGER"]));
     expect(lines[0]).toMatchObject({ name: "Dagger of Dawn", attack: "+7 vs AC", damage: "1d6+4 piercing" });
+  });
+
+  it("add the range and the properties they have of their own to their weapon's", () => {
+    // as the server sends them: a figure the item does not say is null
+    const own = (id: string, name: string, rule: string, weapon: ItemInfo["weapon"]): [string, ItemInfo] =>
+      [id, { id, name, elementType: "Magic Item", auroraId: `ID_${id}`, categories: ["Magic Weapons"], magic: { rarity: "Rare" }, base: { kind: "Weapon", rule }, weapon }];
+    const withThem = new Map([
+      ...catalog,
+      own("dart", "Far Dagger", "Dagger", { damage: "1d4", damageType: "piercing", versatile: null, range: "60/150", properties: ["Thrown"] }),
+      own("twin", "Twin Blade", "Longsword", { damage: "1d8", damageType: "slashing", versatile: "1d10", range: null, properties: ["Finesse", "Light", "Versatile"] }),
+    ]);
+    expect(resolve(entry("a", "dart"), withThem).weapon).toMatchObject({ range: "60/150", properties: ["Finesse", "Light", "Thrown"] });
+    expect(resolve(entry("b", "twin"), withThem).weapon).toMatchObject({ versatile: "1d10", properties: ["Versatile", "Finesse", "Light"], martial: true });
+    // finesse of its own: Dexterity counts, which no other longsword allows
+    const lines = sheetAttacks(inv(entry("b", "twin", { equipped: "Main Hand" })), withThem, facts({ STR: 8, DEX: 18 }, {}, ["ID_PROFICIENCY_WEAPON_PROFICIENCY_LONGSWORD"]));
+    expect(lines[0]).toMatchObject({ name: "Twin Blade", attack: "+7 vs AC", damage: "1d8+4 slashing" });
   });
 
   it("imply no base when their rule is a category of weapons (+1 Weapon)", () => {

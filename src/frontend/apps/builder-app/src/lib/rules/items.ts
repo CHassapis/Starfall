@@ -184,6 +184,16 @@ export function isRangedWeapon(w: WeaponInfo): boolean {
 
 const withRanged = (w: WeaponInfo | null | undefined) => (w && !w.ranged && isRangedWeapon(w) ? { ...w, ranged: true } : w);
 
+/** A magic weapon with figures of its own (a homebrew dagger doing 1d6, a javelin that flies 60/150 ft., a longsword that is light) has its base's others. */
+const ownFigures = (own: WeaponInfo, base: WeaponInfo): WeaponInfo => ({
+  ...base,
+  damage: own.damage,
+  damageType: own.damageType ?? base.damageType,
+  versatile: own.versatile ?? base.versatile,
+  range: own.range ?? base.range,
+  properties: [...new Set([...(base.properties ?? []), ...(own.properties ?? [])])],
+});
+
 export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
   const item = entry.elementId ? catalog.get(entry.elementId) : undefined;
   const chosen = entry.baseElementId ? catalog.get(entry.baseElementId) : undefined;
@@ -192,7 +202,9 @@ export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
   const implied = chosen ? undefined : namedBase(item, catalog);
   const base = chosen ?? implied;
   const custom = entry.custom ?? undefined;
-  const weight = custom?.weight ?? (base ? (base.weight ?? 0) + (item?.weight ?? 0) : (item?.weight ?? 0));
+  // a magic item's own weight is all of it (a Staff of Fire weighs 4 lb., quarterstaff and all); without one it weighs
+  // what it is made from does ("Weapon, +1")
+  const weight = custom?.weight ?? (item?.weight || base?.weight || 0);
   const container = item?.container
     ? { capacity: item.container.capacityLb ?? null, weightless: !!item.container.weightless, detached: !!item.container.detached }
     : custom?.container
@@ -208,8 +220,7 @@ export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
     categories: item ? [...new Set([...item.categories, ...(base?.categories ?? [])])] : custom?.category ? [custom.category] : ["Adventuring Gear"],
     magic: !!item?.magic || !!custom?.magic,
     requiresAttunement: !!item?.magic?.attunement || !!custom?.attunement,
-    // a magic weapon with dice of its own (a homebrew dagger doing 1d6) keeps its base's other figures
-    weapon: withRanged(base?.weapon && item?.weapon ? { ...base.weapon, damage: item.weapon.damage, damageType: item.weapon.damageType ?? base.weapon.damageType } : (base?.weapon ?? item?.weapon)),
+    weapon: withRanged(base?.weapon && item?.weapon ? ownFigures(item.weapon, base.weapon) : (base?.weapon ?? item?.weapon)),
     armor: base?.armor ?? item?.armor,
     container,
   };
