@@ -14,10 +14,6 @@ updates:
       time: "06:00"
       timezone: "Europe/Amsterdam"
     open-pull-requests-limit: 10
-    reviewers:
-      - "swdriessen"
-    assignees:
-      - "swdriessen"
     commit-message:
       prefix: "deps"
       prefix-development: "deps-dev"
@@ -51,10 +47,6 @@ updates:
       time: "06:00"
       timezone: "Europe/Amsterdam"
     open-pull-requests-limit: 5
-    reviewers:
-      - "swdriessen"
-    assignees:
-      - "swdriessen"
     commit-message:
       prefix: "ci"
       include: "scope"
@@ -78,10 +70,6 @@ updates:
       time: "06:00"
       timezone: "Europe/Amsterdam"
     open-pull-requests-limit: 10
-    reviewers:
-      - "swdriessen"
-    assignees:
-      - "swdriessen"
     commit-message:
       prefix: "deps"
       prefix-development: "deps-dev"
