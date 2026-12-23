@@ -29,6 +29,7 @@ import {
   resourceTraceKey,
   usesKeyOf,
 } from "@/lib/rules/battle";
+import { defenseWords } from "@/lib/rules/defenses";
 import { removeFavoriteRoll, saveFavoriteRoll } from "@/lib/rules/favorite-rolls";
 import { pactSlots } from "@/lib/rules/magic";
 import { slugOf } from "@/lib/rules/trace";
@@ -94,6 +95,7 @@ export function InteractiveSheetPage() {
       </div>
     );
   const data = sheet.data;
+  const defenses = defenseWords(data.defenses);
   const explain = sheet.explain;
   const state = combat.data;
   // the sheet's features and the player's own resources, as the battle view lists them
@@ -266,6 +268,7 @@ export function InteractiveSheetPage() {
               Passive Perception {data.passivePerception}
               {why("passive-perception", "Passive Perception", data.passivePerception)} · {data.vision.join(", ") || "Normal vision"}
             </p>
+            {defenses.length > 0 && <p className="mt-2 text-sm">{defenses.join(" · ")}</p>}
             <p className="mt-2 text-sm text-muted-foreground">Languages: {data.languages.join(", ") || "None selected"}</p>
           </Section>
         </div>
