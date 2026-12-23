@@ -1,9 +1,10 @@
 # Reference characters
 
-Eleven synthetic characters whose figures were worked out by hand from the rules, used by both test suites:
+Eleven synthetic characters, and a twelfth from [a new book](#the-new-book), whose figures were worked out by hand from
+the rules, used by both test suites:
 
 - the server suite (`src/tests/integration/Starlights.Integration.Tests/Tests/Calculation/ReferenceCharacterTests.cs`)
-  imports `content/` into an in-memory database, builds each character through the API step by step, and checks
+  imports `content/` into a new database of a disposable SQL Server, builds each character through the API step by step, and checks
   the server's figures, statistics, spellcasting and calculation traces;
 - the web suite (`src/lib/reference-characters.test.ts`) feeds the same characters' server figures and inventory
   to the sheet's calculations (`src/lib/sheet-figures.ts`) and checks the sheet, the PDF fields, the battle view
@@ -93,6 +94,33 @@ DOMParser and is not run by these tests.
 
 The server suite fails when the server has one the file does not list. `catalog.json` lists the reference items
 with the fields the sheet needs; the server suite checks that the server's item catalog agrees with it.
+
+## The new book
+
+`new-book/` answers one question: what happens when a book arrives that nobody wrote code for? "Ref Almanac" is invented, in
+the wording rules books use, with one element for each kind of mechanic such a book brings. **Nothing in Starfall may name
+anything in it**: when a part of it stops working, the general code is what needs fixing.
+
+| In the book | What has to come of it |
+|---|---|
+| a magic weapon whose +2 is only in its words | attack and damage +2 |
+| AC while wearing no armor and no shield, as a rule | comes and goes with the armor |
+| +1 AC against ranged attacks, only in words | not applied: a condition the player keeps |
+| a belt that sets Strength, only in words | the score, and everything that follows from it |
+| a feat with proficiency and its double | expertise |
+| a species' spell, once per long rest without a slot | a use of its own in the battle view |
+| a subclass's spells at two levels | always prepared, each from its level |
+| a class resource equal to the class level | grows with the class, comes back on its rest |
+| a rule of +1 whose words say +2 | the rule stands; the import and the Content page name it |
+| a rule and words that agree | counted once |
+| a mechanic Starfall has never heard of | shown, never guessed |
+| an item both the Aurora file and 5etools have | once; the one only 5etools has is added |
+
+`character.json` is a character made from it, in the format of `characters/`; `catalog.json` describes its items. The web
+suite checks the sheet, the PDF, the battle view and what is read from words. The server suite
+(`ReferenceCharacterTests.NewBook.cs`) brings the book in the way an update does, beside c01, who was there before, and also
+checks that c01 stays as it was, that a corrected printing changes the two entries it corrects and nothing else, and that a
+download that broke off changes nothing.
 
 The server suite needs a disposable SQL Server (saving an inventory takes a row lock): set `STARFALL_TEST_SQLSERVER`
 as for the other `SqlServer` tests. CI does.

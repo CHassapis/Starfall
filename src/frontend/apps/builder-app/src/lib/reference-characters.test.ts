@@ -6,7 +6,9 @@ import { detailsValues } from "@/lib/aurora-sheet";
 import { buildBattleModel } from "@/lib/battle-model";
 import type { CalculationTrace } from "@/lib/contracts/calculation-trace";
 import { checkShape, type OpenApiDocument } from "@/lib/contracts/openapi-contract";
-import { effectFor, effectiveArmorClass } from "@/lib/rules/battle";
+import { effectFor, effectiveArmorClass, itemHealing, itemRiders, parseUsage } from "@/lib/rules/battle";
+import { freeCastFrom } from "@/lib/rules/free-casts";
+import { itemUses } from "@/lib/rules/item-uses";
 import { auroraAttackList, type AuroraAttack, type CustomAttack, type Inventory, type ItemInfo } from "@/lib/rules/items";
 import { spellSlots, type Caster } from "@/lib/rules/magic";
 import { replay, TraceRecorder } from "@/lib/rules/trace";
@@ -72,15 +74,20 @@ const specs = readdirSync(new URL("characters/", root))
   .sort()
   .map((f) => JSON.parse(read(`characters/${f}`)) as Spec);
 
+// a character from a book Starfall has never seen (README.md, "The new book")
+const newBook = JSON.parse(read("new-book/character.json")) as Spec;
+
 // the item catalog as the server describes the reference items (the server suite checks it agrees)
 const catalog = new Map(
-  (JSON.parse(read("catalog.json")).items as ItemInfo[]).map((i) => [i.id, { ...i, categories: i.categories ?? [] }] as [string, ItemInfo]),
+  ["catalog.json", "new-book/catalog.json"].flatMap((file) =>
+    (JSON.parse(read(file)).items as ItemInfo[]).map((i) => [i.id, { ...i, categories: i.categories ?? [] }] as [string, ItemInfo]),
+  ),
 );
 
 // the reference content's element names by id: the sheet counts Extra Attack by its name
 const names = new Map<string, string>();
-for (const file of readdirSync(new URL("content/", root)).filter((f) => f.endsWith(".xml"))) {
-  for (const tag of read(`content/${file}`).matchAll(/<element\b[^>]*>/g)) {
+for (const file of [...readdirSync(new URL("content/", root)).map((f) => `content/${f}`), "new-book/almanac.xml"].filter((f) => f.endsWith(".xml"))) {
+  for (const tag of read(file).matchAll(/<element\b[^>]*>/g)) {
     const name = tag[0].match(/\bname="([^"]*)"/)?.[1];
     const id = tag[0].match(/\bid="([^"]*)"/)?.[1];
     if (name && id) names.set(id, name);
@@ -277,7 +284,7 @@ describe("reference characters through the web app's calculations", () => {
     expect(specs.flatMap((s) => s.scenarios ?? []).length).toBeGreaterThanOrEqual(6);
   });
 
-  for (const spec of specs) {
+  for (const spec of [...specs, newBook]) {
     it(`${spec.id}: the sheet, the PDF and the battle view have the figures worked out by hand`, () => {
       let built = build({ inventory: { revision: 1, items: [], coins: {} } as unknown as Inventory }, spec.steps);
       let expected = spec.expected;
@@ -289,6 +296,28 @@ describe("reference characters through the web app's calculations", () => {
       }
     });
   }
+
+  // what the battle view reads from words, on the new book's own: a species' free cast, a class's resource, and nothing
+  // where the words say nothing it knows
+  it("the new book's words: a free cast, a growing resource, and nothing made up", () => {
+    const element = (id: string) => read("new-book/almanac.xml").match(new RegExp(`<element\\b[^>]*\\bid="${id}"[\\s\\S]*?</element>`))![0];
+    const words = (id: string) => element(id).match(/<description>([\s\S]*?)<\/description>/)![1];
+
+    expect(freeCastFrom([words("ID_NEW_RACIAL_TRAIT_LANTERN")], 3)).toEqual({ uses: 1, recharge: "long", slots: true });
+
+    // the sheet fills the usage line from the statistic, which the server works out (5 at level 5, 6 at level 6)
+    const usage = element("ID_NEW_CLASS_FEATURE_SAGE_RESERVE").match(/\busage="([^"]*)"/)![1];
+    for (const e of [newBook.expected, newBook.scenarios!.find((s) => s.id === "level-6")!.expected]) {
+      const points = e.statistics!["ref-reserve:points"].value;
+      expect(parseUsage(usage.replace("{{ref reserve:points}}", String(points)))).toEqual({ kind: "count", max: points, recharge: "short" });
+    }
+
+    for (const id of ["ID_NEW_MAGIC_HOURGLASS", "ID_NEW_MAGIC_CLOAK"]) {
+      expect(itemUses(words(id), { consumable: false, edition: "2024", castsSpells: false }), id).toEqual([]);
+      expect(itemRiders(words(id)), id).toEqual([]);
+      expect(itemHealing(words(id)), id).toBeNull();
+    }
+  });
 
   it("c10's steps are what the Aurora import makes of its attack list and rolled hit points", () => {
     // the parts of an Aurora character file (.dnd5e) the import reads for c10, synthetic and written for this test

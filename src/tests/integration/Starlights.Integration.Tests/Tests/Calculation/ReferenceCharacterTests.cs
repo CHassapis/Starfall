@@ -77,20 +77,29 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
     [Timeout(300_000, CooperativeCancellation = true)]
     public async Task TheItemCatalog_DescribesTheReferenceItemsAsTheWebTestsDo()
     {
-        var catalog = JsonNode.Parse(await File.ReadAllTextAsync(ReferenceFile("catalog.json"), TestContext.CancellationToken))!["items"]!.AsArray();
         await using var host = await StartAsync();
         using var api = host.Integration.CreateClient();
+        (await CatalogDifferencesAsync(api, "catalog.json", id => id.StartsWith("ID_REF_", StringComparison.Ordinal))).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Where the served item catalog differs from a catalog file written by hand (the web tests' catalog): in a field the
+    /// calculations read, or in which of the items (those <paramref name="listed"/> picks) there are.
+    /// </summary>
+    private async Task<List<string>> CatalogDifferencesAsync(HttpClient api, string file, Func<string, bool> listed)
+    {
+        var catalog = JsonNode.Parse(await File.ReadAllTextAsync(ReferenceFile(file), TestContext.CancellationToken))!["items"]!.AsArray();
         var served = JsonNode.Parse(await api.GetStringAsync("/api/elements/items", TestContext.CancellationToken))!["items"]!.AsArray()
-            .Where(i => i!["auroraId"]?.GetValue<string>().StartsWith("ID_REF_", StringComparison.Ordinal) == true)
+            .Where(i => i!["auroraId"]?.GetValue<string>() is { } id && listed(id))
             .ToDictionary(i => i!["auroraId"]!.GetValue<string>(), i => i!);
 
-        var failures = new List<string>();
+        var differences = new List<string>();
         foreach (var item in catalog)
         {
             var auroraId = item!["auroraId"]!.GetValue<string>();
             if (!served.TryGetValue(auroraId, out var server))
             {
-                failures.Add($"{auroraId} is not in the item catalog");
+                differences.Add($"{auroraId} is not in the item catalog");
                 continue;
             }
             foreach (var field in new[] { "name", "elementType", "slot", "hasRules", "weapon", "armor", "magic", "base" })
@@ -99,12 +108,12 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
                 var have = Comparable(server[field]);
                 if (want != have)
                 {
-                    failures.Add($"{auroraId} {field}: catalog.json has {want}, the server {have}");
+                    differences.Add($"{auroraId} {field}: {file} has {want}, the server {have}");
                 }
             }
         }
-        served.Keys.Except(catalog.Select(i => i!["auroraId"]!.GetValue<string>())).Should().BeEmpty("catalog.json lists every reference item");
-        failures.Should().BeEmpty();
+        differences.AddRange(served.Keys.Except(catalog.Select(i => i!["auroraId"]!.GetValue<string>())).Select(id => $"{id} is not in {file}, which lists every item of the test's own"));
+        return differences;
     }
 
     // character legality: the server refuses a pick its choice does not offer, and one whose requirements are not met
@@ -562,7 +571,8 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
                 o.Settings["Aurora:ContentPath"] = content;
                 o.Settings["Aurora:HomebrewPath"] = Path.Combine(root, "homebrew");
                 o.Settings["Aurora:PullRequestsPath"] = Path.Combine(root, "no-pull-requests");
-                o.Settings["FiveETools:Path"] = Path.Combine(root, "no-5etools");
+                // not there, unless a test puts 5etools data of its own in it
+                o.Settings["FiveETools:Path"] = Path.Combine(root, "5etools");
             })
             .Build();
         var host = new ReferenceHost(integration, connection, root);
