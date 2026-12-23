@@ -1,0 +1,12 @@
+{
+  "item": [
+    {
+      "name": "Ref Almanac Blade", "source": "RAL", "rarity": "rare", "type": "M", "baseItem": "ref longsword|RAL", "bonusWeapon": "+2",
+      "entries": ["You gain a +2 bonus to attack and damage rolls made with this magic weapon."]
+    },
+    {
+      "name": "Ref Almanac Ring", "source": "RAL", "rarity": "rare", "type": "RG", "reqAttune": true, "bonusAc": "+1",
+      "entries": ["You gain a +1 bonus to AC while wearing this ring."]
+    }
+  ]
+}

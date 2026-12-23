@@ -101,6 +101,9 @@ with the fields the sheet needs; the server suite checks that the server's item 
 the wording rules books use, with one element for each kind of mechanic such a book brings. **Nothing in Starfall may name
 anything in it**: when a part of it stops working, the general code is what needs fixing.
 
+`new-book/json/` is the same book as 5etools would have it (not in a folder of that name: `.gitignore` keeps the real data
+out by it).
+
 | In the book | What has to come of it |
 |---|---|
 | a magic weapon whose +2 is only in its words | attack and damage +2 |

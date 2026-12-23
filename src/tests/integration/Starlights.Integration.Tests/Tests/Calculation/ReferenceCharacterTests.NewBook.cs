@@ -60,7 +60,7 @@ public sealed partial class ReferenceCharacterTests
             File.Copy(ReferenceFile("new-book", file), Path.Combine(host.Root, "content", file));
         }
         var fiveETools = Directory.CreateDirectory(Path.Combine(host.Root, "5etools")).FullName;
-        foreach (var file in Directory.GetFiles(ReferenceFile("new-book", "5etools")))
+        foreach (var file in Directory.GetFiles(ReferenceFile("new-book", "json")))
         {
             File.Copy(file, Path.Combine(fiveETools, Path.GetFileName(file)));
         }
