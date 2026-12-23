@@ -71,6 +71,11 @@ describe("the entry renderer", () => {
     expect(text(items)).toBe("Plain. a No dot b Really? c Colon: d");
   });
 
+  it("gives a column without a heading an empty cell, not an empty heading", () => {
+    const out = html([{ type: "table", colLabels: ["", "Cost"], rows: [["Rope", "1 gp"]] }]);
+    expect(out).toMatch(/<thead><tr[^>]*><td><\/td><th[^>]*>Cost<\/th><\/tr><\/thead>/);
+  });
+
   it("draws the headings, rolls and notes of tables", () => {
     const table = {
       type: "table",

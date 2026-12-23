@@ -526,11 +526,16 @@ function Table({ table }: { table: Obj }) {
           <thead>
             {headings.map((row, r) => (
               <tr key={r} className={cn(r === headings.length - 1 && "border-b")}>
-                {row.map((l, i) => (
-                  <th key={i} scope={spanOf(l) > 1 ? "colgroup" : "col"} colSpan={spanOf(l) > 1 ? spanOf(l) : undefined} className={cn("px-2 py-1.5 font-semibold", spanOf(l) > 1 ? "text-center" : align(i))}>
-                    {cellText(l)}
-                  </th>
-                ))}
+                {row.map((l, i) =>
+                  // a column the book gives no heading gets an empty cell: an empty heading would be read out as one
+                  l === "" ? (
+                    <td key={i} />
+                  ) : (
+                    <th key={i} scope={spanOf(l) > 1 ? "colgroup" : "col"} colSpan={spanOf(l) > 1 ? spanOf(l) : undefined} className={cn("px-2 py-1.5 font-semibold", spanOf(l) > 1 ? "text-center" : align(i))}>
+                      {cellText(l)}
+                    </th>
+                  ),
+                )}
               </tr>
             ))}
           </thead>
