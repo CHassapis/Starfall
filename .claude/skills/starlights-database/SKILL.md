@@ -8,9 +8,13 @@ description: Load before changing Starfall persistence — EF Core contexts, mig
 - Two EF Core contexts on one SQL Server 2022: `CharactersContext` (schema `characters`;
   `src/modules/characters/Modules.Characters.Data.EntityFramework`) and `ElementsContext` (schema `elements`).
   Each has a migration worker (`*.MigrationService`) that runs on `docker compose up` before the API.
-- New migration: in the .NET 10 SDK container, `dotnet tool restore` then `dotnet ef migrations add <Name>` for the
-  context's project (startup project is the same Data project via its `DesignTime*ContextFactory`). Check the
-  generated code; never edit an applied migration.
+- New migration, in the .NET 10 SDK container (the repository has no tool manifest): `cd /tmp && dotnet tool install
+  dotnet-ef --version <EntityFrameworkCoreVersion of Directory.Packages.props> --tool-path /tmp/ef`, then in the context's
+  Data project `/tmp/ef/dotnet-ef migrations add <Name>` (it is its own startup project via its
+  `DesignTime*ContextFactory`). Check the generated code; never edit an applied migration. A builder snapshot reads its
+  columns from the database, so a new column needs nothing there.
+- Deploying one: the previous image must still run on the migrated database (add nullable columns, drop nothing), or
+  going back needs the backup.
 - `character` keeps inventory, extras, magic, combat as JSON (`TypeConfiguration/CharacterTypeConfiguration.cs`,
   default serializer: PascalCase, e.g. `$.Revision`). Shape changes need no migration; missing properties read as
   defaults. Inventory has `Revision`, combat has `Received`: stale client saves get 409.

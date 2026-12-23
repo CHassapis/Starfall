@@ -20,7 +20,8 @@ built-in correction in `ELM/Services/BuiltIn/BuiltInContent.cs` (`FixesDocument`
 
 ## A feature is missing, doubled or not replaced
 
-Causes: a requirement Starfall cannot read (it never treats an unknown requirement as met), a grant whose element is
+Causes: a requirement Starfall cannot read (in a rule it never holds; an option that asks for one is the DM's to allow,
+see [content-compatibility.md](../../../../docs/content-compatibility.md#what-an-entry-asks-for-prerequisites)), a grant whose element is
 missing (import report: `grant-unresolved`), a feature replacement (`… Feature Replacement`) not honoured, stale
 registrations after a content change (reprocess). Look: `RegistrationProcessor`, `RequirementsExpression`; the
 character's registrations (`GET /api/characters/{id}/registrations`). Test: `…Tests/Registrations/`.
@@ -44,6 +45,16 @@ Read the import report (Content page, or the import response's diagnostics: code
 `Modules.Elements.Integration.Abstractions/ImportDiagnostic.cs`). A changed upstream format fails loudly
 (`unreadable-file`, 5etools books without chapters). On the homelab, a nightly update that would change characters is
 **held** (Content page) until promoted. Never import with `--replace` while people play.
+
+The change is in the importer and nothing happens on the server: the XML is the same, so `--update` leaves the elements.
+Raise `ImportVersion` (`AuroraImporter.cs`).
+
+## Slow
+
+A pick takes about a second on a server in use; most of it is the wait for the rules. Longer: how large are the event logs
+(`EventLogPruning` empties them; the API's log says how many it removed), and how often do the rules run for one pick
+(`ProcessingEventHandler`; `GetElementsReferencedByRequirements`: a pick that something else may hang on costs a full pass)?
+Look at the database's disk reads before looking at the code.
 
 ## Sheets differ (printed vs play sheet)
 
