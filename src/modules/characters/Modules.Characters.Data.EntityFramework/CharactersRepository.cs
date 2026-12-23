@@ -11,18 +11,6 @@ internal class CharactersRepository : RepositoryBase<Character>, ICharactersRepo
 
     public Task<ICharacterLock> LockAsync(params Guid[] characterIds) => RowLocks.LockAsync(Context, "characters.character", characterIds);
 
-    public Task<bool> DeleteCharacterAsync(CharacterId identifier)
-    {
-        var toRemove = Entities.SingleOrDefault(c => c.Id == identifier);
-        if (toRemove is null)
-        {
-            return Task.FromResult(false);
-        }
-
-        Entities.Remove(toRemove);
-        return Task.FromResult(true);
-    }
-
     public async Task<Dictionary<Guid, CharacterCombatState>> GetCombatStatesAsync(IReadOnlyCollection<Guid> characterIds)
     {
         if (characterIds.Count == 0)

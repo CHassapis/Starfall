@@ -39,11 +39,6 @@ public interface IRegistrationRepository : IRepository
     Task<List<(CharacterId Character, ElementId Element)>> GetAssociationsAsync(IReadOnlyCollection<ElementId> associatedElementIds);
 
     /// <summary>
-    /// Deletes all registrations for a specific character.
-    /// </summary>
-    Task<bool> DeleteRegistrationsAsync(CharacterId id);
-
-    /// <summary>
     /// Deletes the registration by its identifier.
     /// </summary>
     Task<bool> DeleteRegistrationAsync(RegistrationId id);

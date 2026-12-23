@@ -62,6 +62,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         }
     }
 
+    public Task<IDisposable> HoldAsync(CharacterId characterId) => LockAsync(characterId);
+
     public async Task<ProcessRegistrationResult> ProcessRegistration(RegistrationId registrationId)
     {
         var registration = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationAsync(registrationId)
@@ -140,7 +142,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         var character = await characterRepository.GetCharacterAsync(characterId);
         if (character is null)
         {
-            _logger.LogError("Character with ID {CharacterId} not found.", characterId);
+            // (deleted while the changes to it were still waiting to be worked through)
+            _logger.LogInformation("character {CharacterId} is not there any more; nothing to reprocess", characterId.Value);
             return ProcessRegistrationResult.Failure("Character not found");
         }
 

@@ -22,6 +22,9 @@ description: Load before changing Starfall persistence — EF Core contexts, mig
   transaction, commit after `SaveChangesAsync`, before reprocessing). No retry strategy on the context.
 - Builder Save/Discard: `CharacterSnapshotsRepository` captures and restores a character's rows as JSON;
   trades/gifts also update open snapshots (`BuilderSnapshotInventory`).
+- Changes are worked through in the background, one run per character at a time (`RegistrationProcessor`). What takes a
+  character's rows away or replaces them (delete, Discard) holds that first (`IRegistrationProcessor.HoldAsync`), then
+  takes the row lock, and gives the hold back before it asks for a run itself.
 - Content (elements) is rebuilt by imports; characters reference elements by ids derived from Aurora ids, so a
   `--replace` import keeps characters working.
 - Live database `starlights`, test copy `starlights_copy` (same container). Backups: nightly `.bak` per weekday

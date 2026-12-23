@@ -1,8 +1,8 @@
 ﻿using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain;
+using Starlights.Modules.Characters.Domain.Abilities;
 using Starlights.Modules.Characters.Domain.Abilities.Eventing;
 using Starlights.Modules.Characters.Domain.SavingThrows;
-using Starlights.Modules.Elements.Integration;
 using Starlights.Platform.Data;
 using Starlights.Platform.Eventing;
 
@@ -14,13 +14,8 @@ namespace Starlights.Modules.Characters.Services.EventHandlers;
 public sealed class UpdateSavingThrowsEventHandler : IDomainEventHandler<AbilityScoreUpdatedEvent>
 {
     private readonly IPersistence _persistence;
-    private readonly IElementsModuleQueries _elements;
 
-    public UpdateSavingThrowsEventHandler(IPersistence persistence, IElementsModuleQueries elements)
-    {
-        _persistence = persistence;
-        _elements = elements;
-    }
+    public UpdateSavingThrowsEventHandler(IPersistence persistence) => _persistence = persistence;
 
     public async Task HandleAsync(AbilityScoreUpdatedEvent domainEvent)
     {
@@ -34,8 +29,15 @@ public sealed class UpdateSavingThrowsEventHandler : IDomainEventHandler<Ability
             return;
         }
 
-        character.UpdateComponent<SavingThrowsComponent>((component, _) =>
-            component.UpdateAbilityScoreModifier(domainEvent.AbilityScoreId, domainEvent.NewAbilityModifier));
+        // the score the character has now, not the one it had when this was written down: the change may have been
+        // discarded since (the skills follow the same way, see AbilityScoreSkillSync)
+        var score = character.GetRequiredComponent<AbilitiesComponent>().AbilityScores.SingleOrDefault(a => a.Id == domainEvent.AbilityScoreId);
+        if (score is null)
+        {
+            return;
+        }
+
+        character.UpdateComponent<SavingThrowsComponent>((component, _) => component.UpdateAbilityScoreModifier(score.Id, score.CalculatedModifier));
 
         await _persistence.SaveChangesAsync();
     }
