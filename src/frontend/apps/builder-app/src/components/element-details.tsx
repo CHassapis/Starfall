@@ -1,4 +1,3 @@
-import DOMPurify from "dompurify";
 import { ArrowLeftIcon, LibraryBigIcon, SparklesIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useMemo, useState, type MouseEvent } from "react";
@@ -7,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { useCompendium, useCompendiumEntry } from "@/lib/api/compendium";
 import { useItemCatalog } from "@/lib/api/items";
+import { entryHtml } from "@/lib/entry-html";
 import type { ItemInfo } from "@/lib/rules/items";
 import { cn } from "@/lib/utils";
 
@@ -83,7 +83,7 @@ function Details({ id, compact, onOpen }: { id: string; compact: boolean; onOpen
   // sanitized, with spell names written in italics turned into links to their own card
   const html = useMemo(() => {
     if (!data?.description) return "";
-    const clean = DOMPurify.sanitize(data.description, { FORBID_ATTR: ["style"] });
+    const clean = entryHtml(data.description, 3);
     if (!spells.size) return clean;
     const doc = new DOMParser().parseFromString(`<div>${clean}</div>`, "text/html");
     doc.body.querySelectorAll("i, em").forEach((node) => {
