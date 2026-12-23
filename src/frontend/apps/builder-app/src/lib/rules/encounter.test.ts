@@ -304,6 +304,42 @@ describe("undo keeps durations and partial party undos (P2-A4)", () => {
     expect(f.combatants[1].conditions).toEqual([]);
   });
 
+  it("turns that pass before the undo count: the condition ends when it would have without the change", () => {
+    let f = changeCreatures(base, [{ target: "b", patch: { conditions: [] } }], { id: "e1", at: "", text: "off" });
+    f = withoutTimers(f, lapsedTimers(f));
+    // Wolf's turn, Ogre's turn (round 2)
+    f = nextTurn(nextTurn(f, () => 0.5), () => 0.5);
+    f = undoCreatures(f, "e1");
+    expect(f.timers).toEqual([{ ...base.timers![0], turns: 2 }]);
+    const rounds: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      if (expiredOnNextTurn(f).length) rounds.push(f.round);
+      f = nextTurn(f, () => 0.5);
+    }
+    expect(rounds).toEqual([3]); // as without the change, in the test above
+  });
+
+  it("a condition that would be over by now comes back until its next moment, never for all its time again", () => {
+    let f = changeCreatures({ ...base, timers: [{ ...base.timers![0], turns: 2 }] }, [{ target: "b", patch: { conditions: [] } }], { id: "e1", at: "", text: "off" });
+    f = withoutTimers(f, lapsedTimers(f));
+    for (let i = 0; i < 8; i++) f = nextTurn(f, () => 0.5);
+    f = undoCreatures(f, "e1");
+    expect(f.timers).toEqual([{ ...base.timers![0], turns: 1 }]);
+    f = nextTurn(f, () => 0.5);
+    expect(f.combatants[1].conditions).toEqual([]);
+  });
+
+  it("a party member's durations run on too, and go to the next creature when the one whose turns count leaves", () => {
+    const kept = { id: "t2", target: "p", condition: "Prone", at: "end" as const, of: "b", turns: 4 };
+    const party = [{ characterId: "ash", revision: 2, before: {}, timers: [kept] }, { characterId: "bo", revision: 1, before: {} }];
+    let f = withHistory(base, { id: "e2", at: "", text: "Ash stands up", party });
+    f = nextTurn(nextTurn(f, () => 0.5), () => 0.5); // Wolf's turn began and ended
+    expect(f.history![0].party![0].timers).toEqual([{ ...kept, turns: 3 }]);
+    expect(f.history![0].party![1]).toEqual(party[1]);
+    f = partyUndone(withoutCombatant(f, "b"), "e2", "ash");
+    expect(f.timers).toEqual([{ ...kept, turns: 3, of: "a", at: "start" }]);
+  });
+
   it("an undo before the cleanup does not double the timer", () => {
     let f = changeCreatures(base, [{ target: "b", patch: { conditions: [] } }], { id: "e1", at: "", text: "off" });
     f = undoCreatures(f, "e1");
