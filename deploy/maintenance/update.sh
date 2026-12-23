@@ -89,7 +89,7 @@ printf '{"from":"%s","to":"%s","backup":"%s","started":"%s","new_migrations":%s}
   "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))' <<<"$new_migrations")" > "$DATA_DIR/maintenance/last-update.json"
 
 step "5. Moving the code to $to and building"
-git -C "$REPO_DIR" merge --ff-only -q "$target"
+code_git merge --ff-only -q "$target"
 # if the new version names its images differently (older versions used starlights/backend and starlights/web for
 # every install), keep the rollback copies under the new names too, so rollback.sh from the new code finds them
 for pair in "$backend_image:$(compose_image starlights-api)" "$web_image:$(compose_image starlights-web)"; do

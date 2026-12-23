@@ -48,6 +48,8 @@ def main():
             target = checkout / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(original, target)
+            # as a checkout looks under a strict umask: the images must work all the same
+            target.chmod(target.stat().st_mode & 0o700)
         deploy = checkout / 'deploy'
         config = deploy / 'docker-compose.yml'
         text = config.read_text()
@@ -81,6 +83,13 @@ def main():
         command = [sys.executable, str(deploy / 'installer.py'), '--skip-content']
         run(command, env=env, timeout=2400)
         print('PASS: clean Docker startup and web/API health', flush=True)
+        # the web server and the app run as users of their own
+        for service, folders in (('starlights-web', ['/usr/share/nginx/html']), ('starlights-api', ['/app'])):
+            private = run(compose + ['exec', '-T', service, 'find', *folders, '!', '-perm', '-o=r'],
+                          env=env, capture_output=True, text=True).stdout.split()
+            if private:
+                raise RuntimeError(f'{service} cannot read {len(private)} of its own files, e.g. {private[0]}.')
+        print('PASS: both images can read their files, built from a private checkout', flush=True)
         digest = hashlib.sha256((deploy / '.env').read_bytes()).hexdigest()
         # SQLCMDPASSWORD keeps credentials out of sqlcmd arguments and test output.
         sql = compose + ['exec', '-T', 'starlights-db', 'sh', '-c',

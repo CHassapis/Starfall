@@ -413,6 +413,27 @@ class InstallerTests(unittest.TestCase):
                 script = command[command.index('-c') + 1]
                 subprocess.run(['/bin/sh', '-n', '-c', script], check=True, timeout=5)
 
+    def test_code_moved_by_the_maintenance_scripts_is_readable_in_the_images(self):
+        # the scripts keep backups private with a umask; code written under it was private too, and the web server
+        # answered 403 for every picture an update had changed
+        scripts = Path(__file__).resolve().parents[1] / 'maintenance'
+        for name in ('update.sh', 'rollback.sh'):
+            for command in ('merge', 'reset'):
+                self.assertNotIn(f'git -C "$REPO_DIR" {command} ', (scripts / name).read_text(), f'{name} moves code past code_git')
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+            (repo / 'deploy/maintenance').mkdir(parents=True)
+            shutil.copy(scripts / 'lib.sh', repo / 'deploy/maintenance/lib.sh')
+            git = ['git', '-C', str(repo), '-c', 'user.name=test', '-c', 'user.email=test@localhost', '-c', 'commit.gpgsign=false']
+            for command in (['init', '-q'], ['add', '.'], ['commit', '-qm', 'old']):
+                subprocess.run(git + command, check=True)
+            (repo / 'picture.svg').write_text('<svg/>')
+            for command in (['add', '.'], ['commit', '-qm', 'new'], ['tag', 'new'], ['reset', '-q', '--hard', 'HEAD~1']):
+                subprocess.run(git + command, check=True)
+            subprocess.run(['bash', '-c', 'source deploy/maintenance/lib.sh; code_git merge --ff-only -q new; touch "$REPO_DIR/backup"'], cwd=repo, check=True)
+            self.assertEqual(stat.S_IMODE((repo / 'picture.svg').stat().st_mode), 0o644)
+            self.assertEqual(stat.S_IMODE((repo / 'backup').stat().st_mode), 0o600)
+
     def test_invalid_timeout(self):
         os.environ['STARLIGHTS_SETUP_BUILD_TIMEOUT'] = 'forever'
         with self.assertRaisesRegex(m.SetupError, '1–86400'):

@@ -53,7 +53,7 @@ for img in "${images[@]}"; do docker tag "$img:rollback-$old" "$img:latest"; say
 if ! $web_only; then
   cur=$(git -C "$REPO_DIR" rev-parse --short HEAD)
   if [ "$cur" != "$old" ] && git -C "$REPO_DIR" cat-file -e "$old^{commit}" 2>/dev/null; then
-    git -C "$REPO_DIR" reset --keep "$old" && say "code moved back to $old (from $cur; git reset --keep, your local changes are kept)"
+    code_git reset --keep "$old" && say "code moved back to $old (from $cur; git reset --keep, your local changes are kept)"
   fi
 fi
 if $web_only; then
