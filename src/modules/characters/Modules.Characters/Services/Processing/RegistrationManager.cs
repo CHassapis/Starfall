@@ -57,14 +57,8 @@ public sealed class RegistrationManager : IRegistrationManager
         // Load all registrations for the character to determine subtree
         var allCharacterRegistrations = await registrations.GetRegistrationsAsync(existingRegistration.CharacterId);
 
-        // Build parent -> children lookup
-        var childrenByParent = allCharacterRegistrations
-            .Where(r => r.ParentRegistrationId is not null)
-            .GroupBy(r => r.ParentRegistrationId!.Value)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
         // Collect full set of registrations affected by this unregister (root + descendants)
-        var registrationsToUnregister = BuildRegistrationsSubtree(existingRegistration, childrenByParent);
+        var registrationsToUnregister = Subtree(existingRegistration, allCharacterRegistrations);
         registrationsToUnregister.Reverse(); // leaf-first (children before parents)
 
         foreach (var reg in registrationsToUnregister)
@@ -86,8 +80,14 @@ public sealed class RegistrationManager : IRegistrationManager
         return [.. registrationsToUnregister.Select(r => r.Id)];
     }
 
-    private static List<Registration> BuildRegistrationsSubtree(Registration rootRegistration, Dictionary<RegistrationId, List<Registration>> childrenByParent)
+    /// <summary>A registration and everything it brought with it: what goes when it is taken back.</summary>
+    public static List<Registration> Subtree(Registration rootRegistration, IEnumerable<Registration> characterRegistrations)
     {
+        var childrenByParent = characterRegistrations
+            .Where(r => r.ParentRegistrationId is not null)
+            .GroupBy(r => r.ParentRegistrationId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
         var subtreeRegistrations = new List<Registration> { rootRegistration };
         var nodesPendingTraversal = new Stack<Registration>();
         nodesPendingTraversal.Push(rootRegistration);

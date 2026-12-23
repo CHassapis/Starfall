@@ -62,12 +62,16 @@ public sealed class SelectionOptions
         // like Aurora: an option's own requirements ("[level:artificer:6]" on a magic item plan, a feat's Strength 13)
         // decide whether the character can take it now; the others are listed after it, marked, so the player sees
         // what a later level brings. An option never counts against itself ("not if you have Quickened Spell" is
-        // about taking it twice), and of the repeatable copies the one the character can take now is offered
+        // about taking it twice), and of the repeatable copies the one the character can take now is offered.
+        // Taking another option gives the current pick back first, with all it brought: "no other Dragonmark feat"
+        // does not stand in the way of changing one Dragonmark feat for another
         StatisticValuesGroupCollection? statistics = null;
         var values = CharacterRequirementValues.For(character, () => characterRegistrations, () => statistics ??= _statistics.Calculate(character, [.. characterRegistrations]).Statistics);
+        var pick = characterRegistrations.FirstOrDefault(r => r.Id == selectionRule.SelectionRegistrationId);
+        var kept = pick is null ? owned : characterRegistrations.Except(RegistrationManager.Subtree(pick, characterRegistrations)).Select(r => r.AssociatedElementId.Value).ToHashSet();
         bool Eligible(ElementDataModel e) =>
             string.IsNullOrWhiteSpace(e.PrerequisiteRequirements)
-            || RequirementsExpression.Evaluate(e.PrerequisiteRequirements, id => id != e.Id && owned.Contains(id), values);
+            || RequirementsExpression.Evaluate(e.PrerequisiteRequirements, id => id != e.Id && (e.Id == current ? owned : kept).Contains(id), values);
 
         var seen = new HashSet<(string, string?)>();
         var options = allowed

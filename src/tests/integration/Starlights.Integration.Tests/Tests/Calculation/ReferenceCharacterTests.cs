@@ -129,7 +129,11 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
             <elements>
               <element name="Legality Test Class" type="Class" source="Legality Test" id="ID_TEST_LEGALITY_CLASS">
                 <setters><set name="hd">d8</set></setters>
-                <rules><select type="Feat" name="Legality Feat" supports="Legality Test Feat" /></rules>
+                <rules>
+                  <select type="Feat" name="Legality Feat" supports="Legality Test Feat" />
+                  <select type="Feat" name="Mark Feat" supports="Legality Test Mark" />
+                  <select type="Feat" name="Another Mark Feat" supports="Legality Test Mark" />
+                </rules>
               </element>
               <element name="Open Feat" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_OPEN_FEAT">
                 <supports>Legality Test Feat</supports>
@@ -141,6 +145,16 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
                 <supports>Legality Test Feat</supports>
                 <prerequisite>Strength 13 or higher</prerequisite>
                 <requirements>[str:13]</requirements>
+              </element>
+              <element name="Mark of Doors" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_MARK_DOORS">
+                <supports>Legality Test Mark</supports>
+                <prerequisite>No other mark</prerequisite>
+                <requirements>!ID_TEST_LEGALITY_MARK_STORMS</requirements>
+              </element>
+              <element name="Mark of Storms" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_MARK_STORMS">
+                <supports>Legality Test Mark</supports>
+                <prerequisite>No other mark</prerequisite>
+                <requirements>!ID_TEST_LEGALITY_MARK_DOORS</requirements>
               </element>
             </elements>
             """, TestContext.CancellationToken);
@@ -196,6 +210,27 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
         var marked = (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!["selected"]!;
         marked["name"]!.GetValue<string>().Should().Be("Strong Feat");
         marked["warning"]!.GetValue<string>().Should().Contain("Strength 13 or higher");
+
+        // two feats that rule each other out: the second choice refuses the other one, the first may change to it
+        async Task<JsonNode> Choice(string name) => (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == name)!;
+        async Task<JsonNode> MarkOption(JsonNode slot, string name) =>
+            (await Get($"/builder/selection-rules/{slot["ruleId"]}/options"))["options"]!.AsArray().Single(o => o!["name"]!.GetValue<string>() == name)!;
+        async Task<HttpResponseMessage> Take(JsonNode slot, JsonNode option) =>
+            await api.PostAsJsonAsync($"/api/characters/{builder.CharacterId}/builder/selection-rules/{slot["ruleId"]}/register",
+                new { ParentRegistration = slot["registrationId"]!.GetValue<Guid>(), ElementId = option["elementId"]!.GetValue<Guid>(), AllowIneligible = false }, TestContext.CancellationToken);
+        var (first, second) = (await Choice("Mark Feat"), await Choice("Another Mark Feat"));
+        (await Take(first, await MarkOption(first, "Mark of Doors"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var refused = await MarkOption(second, "Mark of Storms");
+        refused["eligible"]!.GetValue<bool>().Should().BeFalse();
+        (await Take(second, refused)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var other = await MarkOption(first, "Mark of Storms");
+        other["eligible"]!.GetValue<bool>().Should().BeTrue("the current pick is given back first");
+        (await Take(first, other)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var changed = (await Choice("Mark Feat"))["selected"]!;
+        changed["name"]!.GetValue<string>().Should().Be("Mark of Storms");
+        changed["warning"]?.GetValue<string>().Should().BeNull();
     }
 
     [TestMethod]
