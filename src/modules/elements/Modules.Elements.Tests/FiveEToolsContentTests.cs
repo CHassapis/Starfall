@@ -300,6 +300,44 @@ public class FiveEToolsContentTests
     }
 
     [TestMethod]
+    public void ABookTheDatasListsLack_GetsItsNameAndRelease()
+    {
+        var data = Directory.CreateTempSubdirectory("fivetools-unlisted").FullName;
+        File.WriteAllText(Path.Combine(data, "deities.json"), """{"deity": []}""");
+        File.WriteAllText(Path.Combine(data, "books.json"), """{"book": []}""");
+        File.WriteAllText(Path.Combine(data, "adventures.json"), """{"adventure": [{"name": "Tales from the Yawning Portal: A Part", "id": "TftYP-APT", "parentSource": "TftYP", "published": "2017-03-24"}]}""");
+        File.WriteAllText(Path.Combine(data, "items.json"), """{"item": [{"name": "Test Lantern", "source": "TftYP", "rarity": "rare", "wondrous": true, "entries": ["A lantern."]}]}""");
+
+        var made = new FiveEToolsData(new FiveEToolsOptions(data), NullLogger<FiveEToolsData>.Instance).ContentAsAurora([])!.Root!.Elements().ToList();
+
+        made.Single(e => (string)e.Attribute("type")! == "Magic Item").Attribute("source")!.Value.Should().Be("Tales from the Yawning Portal");
+        made.Single(e => (string)e.Attribute("type")! == "Source").ToString().Should().Contain("20170404");
+    }
+
+    [TestMethod]
+    public void AnItemAuroraHasAsEquipmentOfTheSameBook_IsNotMadeAgain()
+    {
+        var data = Directory.CreateTempSubdirectory("fivetools-gear").FullName;
+        File.WriteAllText(Path.Combine(data, "items.json"), """
+            {"item": [
+              {"name": "Test Barking Box", "source": "TST", "rarity": "common", "wondrous": true, "entries": ["A box."]},
+              {"name": "Test Whistle", "source": "TST", "rarity": "common", "wondrous": true, "entries": ["A whistle."]}
+            ]}
+            """);
+        var books = new Dictionary<string, (string Name, DateTime? Published)>(StringComparer.OrdinalIgnoreCase) { ["TST"] = ("The Test Book", new DateTime(2020, 1, 1)) };
+        var aurora = new List<AuroraCatalogElement>
+        {
+            new("ID_TEST_BOX", "Test Barking Box", "Item", "The Test Book", [], XElement.Parse("<element />")),
+            new("ID_TEST_WHISTLE", "Test Whistle", "Item", "Another Book", [], XElement.Parse("<element />")),
+        };
+
+        var items = new FiveEToolsContent(new FiveEToolsJson(data), new FiveEToolsAuroraIndex(aurora), books, NullLogger.Instance)
+            .Generate().Root!.Elements().Where(e => (string)e.Attribute("type")! == "Magic Item").Select(e => (string)e.Attribute("name")!);
+
+        items.Should().Equal(["Test Whistle"], "the box is there already; the other whistle is another book's");
+    }
+
+    [TestMethod]
     public void MagicItemsAuroraLacks_TranslateTheirStructuredFields_AndNothingTwice()
     {
         // synthetic entries in 5etools' format (no book text): what Aurora has, mundane gear and the rest

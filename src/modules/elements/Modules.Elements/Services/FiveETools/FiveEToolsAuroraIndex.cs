@@ -26,6 +26,9 @@ internal sealed partial class FiveEToolsAuroraIndex
         ["item"] = ["Magic Item"],
     };
 
+    // equipment to Aurora, though 5etools lists some of it as magic ("Barking Box", "Whistle-Stick")
+    private static readonly string[] Gear = ["Item", "Weapon", "Armor"];
+
     private readonly Dictionary<string, AuroraCatalogElement> _byId;
     private readonly Dictionary<string, HashSet<string>> _namesByFamily = [];
     private readonly Dictionary<string, List<(string Source, string Words)>> _wordsByFamily = [];
@@ -72,6 +75,13 @@ internal sealed partial class FiveEToolsAuroraIndex
         return words.Trim().Length > 0 && _wordsByFamily.TryGetValue(family, out var known) && known.Any(k =>
             string.Equals(k.Source, book, StringComparison.OrdinalIgnoreCase) && ($" {k.Words} ".Contains(words, StringComparison.Ordinal) || words.Contains($" {k.Words} ", StringComparison.Ordinal)));
     }
+
+    /// <summary>
+    /// Whether Aurora has this item of this book as ordinary equipment. Only of this book: a setting's "Powered Armor"
+    /// says nothing about another's.
+    /// </summary>
+    public bool HasGear(string name, string book) =>
+        Gear.Any(type => _byTypeAndName[Key(type, Words(name))].Any(e => string.Equals(e.Source, book, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>The Aurora elements of a type by name; the ones of the given book (or edition) first.</summary>
     public IEnumerable<AuroraCatalogElement> Find(string type, string name, string? source = null, bool? edition2024 = null) =>

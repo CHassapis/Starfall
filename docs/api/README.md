@@ -242,15 +242,21 @@ removal (`POST`/`DELETE /api/elements/homebrew`), and the content update's job s
 - `importer`: `aurora`, `5etools`, `homebrew` or `aurora-character`.
 - `code`: `unreadable-file`, `index-entry-missing`, `append-target-missing`, `grant-unresolved`,
   `class-feature-missing`, `subclass-class-missing`, `duplicate-id`, `element-incomplete`, `requirement-unsupported`,
-  `text-only`, `entries-skipped`, `invalid-value`, `replaces-existing` or `stale-revision`. The web app's Aurora
-  character import also uses `element-missing` and `choice-unmatched`.
+  `rule-unsupported`, `text-only`, `entries-skipped`, `mechanic-recognised`, `mechanic-conflict`, `invalid-value`,
+  `replaces-existing` or `stale-revision`. The web app's Aurora character import also uses `element-missing` and
+  `choice-unmatched`.
   - `duplicate-id`: two files define the id. `detail` is the file whose copy is used, `file` the one left out; `info`
     when homebrew or a pull request overrides on purpose, `warning` between equals.
   - `requirement-unsupported`: a requirement names an id that is not in the content, or a term Starfall cannot check
     (`detail`). It never holds, so with `!` before it, it always does.
+  - `rule-unsupported`: a rule of a kind Starfall does not know, a statistic without a name or value, a choice without a
+    type, or a level that is not a number (`detail`: the rule as written). That rule is left out; the rest of the element
+    works. A choice without a name is not one of these: it goes by its element's name.
   - `text-only` (`info`): a feature, feat or trait with no rules. Its description is shown; nothing is applied.
   - `entries-skipped` (`info`, 5etools): entries left out for one reason (`detail`: `unearthed-arcana`, `reprinted`,
     `not-for-players` or `aurora-has-it`), how many in `count`.
+  - `mechanic-recognised` (`info`): an always-on effect that a magic item states only in its text was added as a rule.
+  - `mechanic-conflict` (`warning`): an element's text and its rules give different values; nothing was added.
 - New codes can appear; show an unknown one by its `message`.
 - Only what the import itself ran into is listed. They come sorted, at most 50 of a code; the last one listed says in
   `omitted` how many more there were.

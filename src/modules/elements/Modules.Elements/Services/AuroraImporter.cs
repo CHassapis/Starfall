@@ -245,6 +245,15 @@ internal sealed class AuroraImporter : IAuroraImporter
             }
         }
 
+        // a rule that cannot be applied as it is written is left out and said so, never applied some other way
+        void LeftOut(AuroraElement aurora, XElement rule, string why)
+        {
+            var written = rule.ToString(SaveOptions.DisableFormatting);
+            diagnostics.Add(new ImportDiagnostic(ImportDiagnosticSeverity.Warning, ImportDiagnosticCode.RuleUnsupported, ImportDiagnostic.ImporterOf(aurora.File),
+                $"{aurora.Name} has a rule that was left out: {why}.")
+            { File = aurora.File, ElementId = aurora.Id, ElementName = aurora.Name, Detail = written.Length > 200 ? written[..200] + "…" : written });
+        }
+
         foreach (var aurora in toImport.Values)
         {
             var elementId = ToElementId(aurora.Id);
@@ -320,6 +329,11 @@ internal sealed class AuroraImporter : IAuroraImporter
                 var requirements = RequirementsOf(rule, byId);
                 Unsupported(aurora, requirements);
 
+                if (ParseInt(rule.Attribute("level")) is null && !string.IsNullOrWhiteSpace((string?)rule.Attribute("level")))
+                {
+                    LeftOut(aurora, rule, $"its level \"{(string?)rule.Attribute("level")}\" is not a number");
+                    continue;
+                }
                 var level = Math.Max(0, ParseInt(rule.Attribute("level")) ?? 0);
 
                 switch (rule.Name.LocalName)
@@ -346,6 +360,7 @@ internal sealed class AuroraImporter : IAuroraImporter
                         var statValue = (string?)rule.Attribute("value");
                         if (string.IsNullOrWhiteSpace(statName) || string.IsNullOrWhiteSpace(statValue))
                         {
+                            LeftOut(aurora, rule, "a statistic needs a name and a value");
                             break;
                         }
                         var stat = Attach($"stat:{statName}:{statValue}:{level}", id => new StatisticRuleComponent(id, ToStatisticName(statName), ToStatisticName(statValue), level));
@@ -356,9 +371,10 @@ internal sealed class AuroraImporter : IAuroraImporter
 
                     case "select":
                         var selectType = (string?)rule.Attribute("type");
-                        var selectName = (string?)rule.Attribute("name");
-                        if (string.IsNullOrWhiteSpace(selectType) || string.IsNullOrWhiteSpace(selectName))
+                        var selectName = (string?)rule.Attribute("name") ?? aurora.Name;
+                        if (string.IsNullOrWhiteSpace(selectType))
                         {
+                            LeftOut(aurora, rule, "a choice needs a type");
                             break;
                         }
                         var select = Attach($"select:{selectType}:{selectName}:{level}", id => new SelectionRuleComponent(id, MapType(selectType), selectName, level));
@@ -366,6 +382,10 @@ internal sealed class AuroraImporter : IAuroraImporter
                         select.UpdateQuantity(Math.Max(1, ParseInt(rule.Attribute("number")) ?? 1));
                         select.UpdateIsOptional(string.Equals((string?)rule.Attribute("optional"), "true", StringComparison.OrdinalIgnoreCase));
                         select.UpdateRequirements(requirements);
+                        break;
+
+                    default:
+                        LeftOut(aurora, rule, $"<{rule.Name.LocalName}> is not a kind of rule Starfall knows");
                         break;
                 }
             }
@@ -468,6 +488,12 @@ internal sealed class AuroraImporter : IAuroraImporter
                     continue;
                 }
 
+                // a choice without a name of its own goes by its element's, wherever its rule is read
+                foreach (var select in xml.Descendants("select").Where(r => string.IsNullOrWhiteSpace((string?)r.Attribute("name"))))
+                {
+                    select.SetAttributeValue("name", name);
+                }
+
                 xml.SetAttributeValue("starlights-import", ImportVersion);
                 var element = new AuroraElement(id, name, type, (string?)xml.Attribute("source"), file, xml);
                 elements.Add(element);
@@ -536,6 +562,8 @@ internal sealed class AuroraImporter : IAuroraImporter
         var (appended, unmatched) = ApplyAppends(documents);
         // then Starlights' corrections to rules as they are written (a walking speed referred to as "speed")
         BuiltIn.BuiltInContent.CorrectRules(documents.Select(d => d.Document));
+        // and to books written differently from their own name; homebrew names its books as its owner likes
+        BuiltIn.BuiltInContent.CorrectBookNames([.. documents.Where(d => !d.File.StartsWith(HomebrewPrefix, StringComparison.Ordinal)).Select(d => d.Document)]);
         // then what magic item texts state in familiar words and no rule covers ("you gain a +1 bonus to saving throws"):
         // added as rules, below Aurora's rules and Starlights' corrections; never to homebrew, the owner's deliberate content
         var recognised = new List<(string Id, string Name, IReadOnlyList<Mechanics.RecognisedEffect> Effects)>();

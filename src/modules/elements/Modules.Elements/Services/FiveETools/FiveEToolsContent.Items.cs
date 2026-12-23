@@ -54,6 +54,11 @@ internal sealed partial class FiveEToolsContent
             {
                 continue;
             }
+            if (_aurora.HasGear(name, SourceName(source)))
+            {
+                Leave("item", item, AuroraHasIt);
+                continue;
+            }
             var modern = IsModern(item);
             var element = NewElement("magic items", name, "Magic Item", source, IdOf("MAGIC_ITEM", source, name), modern, Description(item["entries"]));
             var (type, category) = FiveEToolsJson.Bool(item, "staff") ? ("Staff", "Staffs")

@@ -117,7 +117,7 @@ internal sealed partial class FiveEToolsContent
         return reason is not null;
     }
 
-    private const string UnearthedArcana = "unearthed-arcana", Reprinted = "reprinted", NotForPlayers = "not-for-players", AuroraHasIt = "aurora-has-it";
+    private const string UnearthedArcana = "unearthed-arcana", Reprinted = "reprinted", NotForPlayers = "not-for-players", AuroraHasIt = "aurora-has-it", Reskin = "reskin";
 
     private static readonly Dictionary<string, string> WhyLeft = new(StringComparer.Ordinal)
     {
@@ -125,7 +125,8 @@ internal sealed partial class FiveEToolsContent
         [Reprinted] = "reprinted in a later book, whose printing is used instead",
         [NotForPlayers] = "not for player characters (sidekicks, NPC species)",
         [AuroraHasIt] = "already in the Aurora content, whose version is used",
-        [CopiedEntry] = "a copy of another entry with edits (not resolved; the original is used where Aurora or 5etools has it)",
+        [Reskin] = "a themed name for another class (World of Warcraft's Mage is the Wizard): that class is used, and features the theme changes are not translated",
+        [CopiedEntry] = "another entry with edits, which are not used; the original is, where Aurora or 5etools has it",
         [NotAMagicItem] = "not a magic item a character carries (mundane gear, treasure, vehicles)",
     };
 
@@ -157,22 +158,18 @@ internal sealed partial class FiveEToolsContent
     /// </summary>
     private bool AuroraHas(string family, JsonObject entry, params string[] otherNames)
     {
-        if (!AuroraHasEntry(family, entry, otherNames))
-        {
-            return false;
-        }
-        Leave(family, entry, AuroraHasIt);
-        return true;
-    }
-
-    private bool AuroraHasEntry(string family, JsonObject entry, string[] otherNames)
-    {
         var name = FiveEToolsJson.Str(entry, "name") ?? "";
         if (_aurora.Has(family, [name, .. otherNames]) || _aurora.HasSimilar(family, name, SourceName(FiveEToolsJson.Str(entry, "source") ?? "")))
         {
+            Leave(family, entry, AuroraHasIt);
             return true;
         }
-        return FiveEToolsJson.Str(entry, "_copiedFrom")?.Split('|')[0] is { Length: > 0 } copied && _aurora.Has(family, copied);
+        if (FiveEToolsJson.Str(entry, "_copiedFrom")?.Split('|')[0] is { Length: > 0 } copied && _aurora.Has(family, copied))
+        {
+            Leave(family, entry, CopiedEntry);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>A 2024-rules entry: marked "one" edition, or from a book published after the 2024 Player's Handbook.</summary>

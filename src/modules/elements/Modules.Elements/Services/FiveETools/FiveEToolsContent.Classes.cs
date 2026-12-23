@@ -15,7 +15,17 @@ internal sealed partial class FiveEToolsContent
         foreach (var cls in Ordered(_json.Load("class/class-*.json", "class")))
         {
             var (name, source) = (Name(cls), SourceOf(cls));
-            if (Skip(cls, "class") || name.Length == 0 || AuroraHas("class", cls))
+            if (Skip(cls, "class") || name.Length == 0)
+            {
+                continue;
+            }
+            // "Mage" is the Wizard under another name (5etools' reskinOf): a class of its own would only repeat it
+            if (cls["reskinOf"] is not null)
+            {
+                Leave("class", cls, Reskin);
+                continue;
+            }
+            if (AuroraHas("class", cls))
             {
                 continue;
             }
@@ -382,8 +392,17 @@ internal sealed partial class FiveEToolsContent
         {
             var (name, source) = (Name(subclass), SourceOf(subclass));
             var shortName = FiveEToolsJson.Str(subclass, "shortName") ?? name;
+            if (Skip(subclass, "subclass") || name.Length == 0)
+            {
+                continue;
+            }
             // 5etools' copies of the 2014 subclasses onto the 2024 classes: Aurora's subclass choices offer those already
-            if (Skip(subclass, "subclass") || name.Length == 0 || subclass["_copiedFrom"] is not null || AuroraHas("subclass", subclass, shortName))
+            if (subclass["_copiedFrom"] is not null)
+            {
+                Leave("subclass", subclass, CopiedEntry);
+                continue;
+            }
+            if (AuroraHas("subclass", subclass, shortName))
             {
                 continue;
             }
@@ -392,7 +411,7 @@ internal sealed partial class FiveEToolsContent
             var support = SubclassSupport(className, classSource);
             if (support is null)
             {
-                Report(ImportDiagnosticCode.SubclassClassMissing, $"{name} is a subclass of {className} ({BookName(classSource)}), a class neither Aurora nor 5etools has here; it was left out.",
+                Report(ImportDiagnosticCode.SubclassClassMissing, $"{name} is a subclass of {className} ({BookName(classSource)}), a class Starfall does not have; it was left out.",
                     null, name, $"{className}|{classSource}");
                 continue;
             }

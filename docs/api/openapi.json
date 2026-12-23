@@ -10652,6 +10652,7 @@
           "duplicate-id",
           "element-incomplete",
           "requirement-unsupported",
+          "rule-unsupported",
           "text-only",
           "entries-skipped",
           "mechanic-recognised",
