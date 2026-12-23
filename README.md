@@ -192,11 +192,11 @@ back: `maintenance/rollback.sh <old version>` (program only) or, when the update
 the backup it made. Details: [docs/maintenance.md](docs/maintenance.md#updating-to-a-new-version). Don't update with a
 bare `git pull` + `docker compose build`: that has no backup and no way back once the database has changed.
 
-Release notes say when content must be imported again. Coming from a version before October 2026, do it once, while
-nobody is using the site: `./admin.sh import AuroraLegacy.index --replace`, then `./admin.sh import homebrew --replace`
-if you have homebrew, then `./admin.sh import 5etools --replace`, `./admin.sh import starlights --replace` and
-`./admin.sh reprocess`. Characters keep their picks. New content (not code): the Content page's **Save and update
-now**, or `./admin.sh update` ([more](docs/using-starfall.md#content-from-the-command-line)).
+Release notes say when content must be imported again. **Coming from a version before v1.0.0**, do it once, while nobody
+is using the site: `./admin.sh update --force`. It downloads the books again, imports them and your homebrew the new way,
+builds the Compendium anew and brings it all to every character. Characters keep their picks, and the Content page lists
+what changed for whom. New content (not code): the Content page's **Save and update now**, or `./admin.sh update`
+([more](docs/using-starfall.md#content-from-the-command-line)).
 
 **From Project Starlights' names.** Starfall is the same project under a new name: existing installs need no database
 migration or folder rename. Keep the `STARLIGHTS_*` settings, Docker project and volume names, storage keys and

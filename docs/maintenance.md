@@ -109,8 +109,8 @@ maintenance/update.sh             # the update itself
 - **server**: the program behind the site changes.
 - **DATABASE CHANGES**: the new version changes the database's structure when it starts. Once that has happened,
   the old version can't run on it any more; going back means restoring the backup the update makes.
-- **content importer**: the release notes may ask you to import the books again (`./admin.sh import … --replace`),
-  while nobody plays.
+- **content importer**: the release notes may ask you to import the books again (`./admin.sh update --force`), while
+  nobody plays.
 
 The update itself:
 

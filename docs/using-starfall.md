@@ -100,7 +100,7 @@ server then:
 
 1. downloads each repository at its newest commit (skipped when nothing changed; for 5etools only its `data` folder);
 2. sets up the base rules the first time;
-3. imports Aurora Legacy, what 5etools has and Aurora Legacy lacks, and the built-in extras;
+3. imports Aurora Legacy, what 5etools has and Aurora Legacy lacks, the built-in extras and your homebrew;
 4. builds the Compendium of Lore;
 5. runs every character through the rules again, so they get new choices.
 
@@ -119,8 +119,8 @@ database change is applied, and how many characters, campaigns, elements and hom
 **Check for updates** asks GitHub, only when you press it, what is newer: Aurora Legacy's new commits and the files
 they change, 5etools' new release and its notes, and what **Update now** would download. Nothing updates by itself.
 
-Only GitHub links are accepted. The downloads live in `deploy/data/content`, the Compendium in `deploy/data/lore`, and
-your homebrew (`deploy/data/homebrew`) is never touched. The character sheet needs nothing extra: its templates and
+Only GitHub links are accepted. The downloads live in `deploy/data/content`, the Compendium in `deploy/data/lore`; the
+files of your homebrew (`deploy/data/homebrew`) are only read. The character sheet needs nothing extra: its templates and
 fonts are part of the app. An optional extra:
 
 - **Background pictures**: the app comes with its own. To use yours, put `lore.webp`, `battle.webp` or `homebrew.webp`

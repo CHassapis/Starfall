@@ -68,7 +68,7 @@ else
   say "database changes: none (going back is a simple image rollback)"
 fi
 [ -z "$deployfiles" ] || { say "deployment files change (read them before going on):"; sed 's/^/  /' <<<"$deployfiles"; }
-[ -z "$importer" ] || say "the content importer changes: read the release notes; a content re-import (./admin.sh import ... --replace) may be needed, while nobody plays."
+[ -z "$importer" ] || say "the content importer changes: read the release notes; the books may have to be imported again (./admin.sh update --force), while nobody plays."
 $check_only && { say ""; say "--check: nothing was changed."; exit 0; }
 
 project=$(project_name)
