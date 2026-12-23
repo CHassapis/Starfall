@@ -105,34 +105,7 @@ public class FiveEToolsContentTests
         var auroraIds = aurora.Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         ids.Where(auroraIds.Contains).Should().BeEmpty();
 
-        // every grant names an element that exists, and every choice has something to choose
-        var all = aurora.Concat(generated.Select(e => new AuroraCatalogElement((string)e.Attribute("id")!, (string)e.Attribute("name")!, (string)e.Attribute("type")!,
-            (string?)e.Attribute("source"), ((string?)e.Element("supports"))?.Split(',', StringSplitOptions.TrimEntries).ToList() ?? [], e))).ToList();
-        var known = all.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-        // Starfall's built-in damage conditions (resistance, immunity, vulnerability for every damage type), which items grant
-        known.UnionWith(Services.BuiltIn.BuiltInContent.ConditionsDocument().Descendants("element").Select(e => (string)e.Attribute("id")!));
-        var byType = all.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.ToList());
-        var problems = new List<string>();
-        foreach (var element in generated)
-        {
-            foreach (var rule in element.Descendants("rules").Elements())
-            {
-                if (rule.Name == "grant" && !known.Contains((string)rule.Attribute("id")!))
-                {
-                    problems.Add($"{element.Attribute("name")}: grants unknown {rule.Attribute("id")}");
-                }
-                if (rule.Name == "select" && (string?)rule.Attribute("supports") is { } supports && !supports.Contains("$(", StringComparison.Ordinal)
-                    && (string?)rule.Attribute("type") is not "Spell")
-                {
-                    var matches = SupportsExpression.Compile(supports);
-                    if (!byType.GetValueOrDefault((string)rule.Attribute("type")!, []).Any(e => matches(e.Supports, e.Id)))
-                    {
-                        problems.Add($"{element.Attribute("name")}: no options for {rule.Attribute("name")} ({supports})");
-                    }
-                }
-            }
-        }
-        problems.Should().BeEmpty();
+        Problems(first, aurora).Should().BeEmpty();
     }
 
     /// <summary>Everything 5etools has, as if Aurora had none of it (only its proficiencies, languages and such): what a new book goes through.</summary>
@@ -156,14 +129,15 @@ public class FiveEToolsContentTests
         problems.Should().BeEmpty();
     }
 
+    /// <summary>Every grant names an element that exists, and every choice has something to choose.</summary>
     private static List<string> Problems(XDocument document, List<AuroraCatalogElement> aurora)
     {
         var generated = document.Root!.Elements().ToList();
-        var all = aurora.Concat(generated.Select(e => new AuroraCatalogElement((string)e.Attribute("id")!, (string)e.Attribute("name")!, (string)e.Attribute("type")!,
+        // Starfall's built-in damage conditions (resistance, immunity, vulnerability for every damage type) count too: items and species give them
+        var all = aurora.Concat(generated.Concat(Services.BuiltIn.BuiltInContent.ConditionsDocument().Descendants("element")).Select(e => new AuroraCatalogElement(
+            (string)e.Attribute("id")!, (string)e.Attribute("name")!, (string)e.Attribute("type")!,
             (string?)e.Attribute("source"), ((string?)e.Element("supports"))?.Split(',', StringSplitOptions.TrimEntries).ToList() ?? [], e))).ToList();
         var known = all.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
-        // Starfall's built-in damage conditions (resistance, immunity, vulnerability for every damage type), which items grant
-        known.UnionWith(Services.BuiltIn.BuiltInContent.ConditionsDocument().Descendants("element").Select(e => (string)e.Attribute("id")!));
         var byType = all.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.ToList());
         var problems = new List<string>();
         foreach (var element in generated)

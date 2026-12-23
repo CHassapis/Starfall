@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 
@@ -20,12 +21,13 @@ internal sealed partial class FiveEToolsContent
         foreach (var spell in Ordered(_json.Load("spells/spells-*.json", "spell")))
         {
             var (name, source) = (Name(spell), SourceOf(spell));
-            if (Skip(spell, "spell") || name.Length == 0 || AuroraHas("spell", spell))
+            var id = IdOf("SPELL", source, name);
+            if (Skip(spell, "spell") || name.Length == 0 || AuroraHas("spell", spell, id))
             {
                 continue;
             }
             var modern = IsModern(spell);
-            var element = NewElement("spells", name, "Spell", source, IdOf("SPELL", source, name), modern, Description(spell["entries"], spell["entriesHigherLevel"]));
+            var element = NewElement("spells", name, "Spell", source, id, modern, Description(spell["entries"], spell["entriesHigherLevel"]));
 
             // the class lists it is on: what Aurora's spell lists ($(spellcasting:list)) match
             var entry = lookup?[source]?[name];
@@ -49,7 +51,8 @@ internal sealed partial class FiveEToolsContent
             var time = FiveEToolsText.CastingTime(spell["time"]);
             Set("level", (FiveEToolsJson.Int(spell, "level") ?? 0).ToString());
             Set("school", FiveEToolsText.School(FiveEToolsJson.Str(spell, "school")));
-            Set("time", ritual ? $"{time} or Ritual" : time);
+            // "Action or Ritual", as the 2024 book writes it; a time with a condition keeps the two apart
+            Set("time", ritual ? $"{time}{(time.Contains(',') ? "," : string.Empty)} or Ritual" : time);
             if (ritual)
             {
                 Set("isRitual", "true");
@@ -67,7 +70,7 @@ internal sealed partial class FiveEToolsContent
             if (components?["m"] is { } material)
             {
                 Set("hasMaterialComponent", "true");
-                Set("materialComponent", material is JsonObject m ? FiveEToolsJson.Str(m, "text") : material.ToString());
+                Set("materialComponent", FiveEToolsRenderer.PlainText((material is JsonObject m ? FiveEToolsJson.Str(m, "text") : material.ToString()) ?? string.Empty));
             }
             var (duration, concentration) = FiveEToolsText.Duration(spell["duration"]);
             if (concentration)
@@ -103,7 +106,7 @@ internal sealed partial class FiveEToolsContent
                 continue;
             }
             var matchModern = IsModern(match);
-            var (text, requirements) = Prerequisite(match["prerequisite"], matchModern, matchModern ? "ID_WOTC_PHB24_GRANTS_FEAT_UNLOCKER" : "ID_WOTC_PHB_GRANTS_FEAT_UNLOCKER");
+            var (text, requirements) = Prerequisite(match["prerequisite"], matchModern, (string?)feat.Attribute("id") ?? string.Empty, Name(match), FeatUnlocker(matchModern));
             if (requirements is null)
             {
                 continue;
@@ -125,39 +128,60 @@ internal sealed partial class FiveEToolsContent
         return filled;
     }
 
-    // 5etools feat categories as the supports Aurora's choices ask for (Origin feats for a background, …)
-    private static readonly Dictionary<string, string> FeatCategories = new()
+    // the optional rule that lets a character take any feat
+    private static string FeatUnlocker(bool modern) => modern ? "ID_WOTC_PHB24_GRANTS_FEAT_UNLOCKER" : "ID_WOTC_PHB_GRANTS_FEAT_UNLOCKER";
+
+    // 5etools feat categories as the supports Aurora's choices ask for (Origin feats for a background, a Paladin's
+    // Blessed Warrior instead of a Fighting Style, …)
+    private static readonly Dictionary<string, string> FeatCategories = new(StringComparer.Ordinal)
     {
         ["O"] = "Origin",
         ["G"] = "General",
         ["FS"] = "Fighting Style",
+        ["FS:P"] = "PHB24 Blessed Warrior Fighting Style",
+        ["FS:R"] = "PHB24 Druidic Warrior Fighting Style",
         ["EB"] = "Epic Boon",
+        ["D"] = "Dragonmark",
+        ["DG"] = "Dark Gift",
     };
+
+    /// <summary>
+    /// Writes a generated feat's or option's prerequisite once everything is generated: it can ask for any other of
+    /// them (Call of the Void for the Pact of the Legion).
+    /// </summary>
+    private void PrerequisiteLater(XElement element, JsonNode? prerequisite, bool modern, string? unlocker = null)
+    {
+        if (prerequisite is not null)
+        {
+            _prerequisites.Add(() =>
+            {
+                var (text, requirements) = Prerequisite(prerequisite, modern, (string)element.Attribute("id")!, (string)element.Attribute("name")!, unlocker);
+                (element.Element("supports") ?? element.Element("description")!).AddAfterSelf(
+                    text is null ? null : new XElement("prerequisite", text),
+                    requirements is null ? null : new XElement("requirements", requirements));
+            });
+        }
+    }
+
+    private readonly List<Action> _prerequisites = [];
 
     private void Feats()
     {
         foreach (var feat in Ordered(_json.Load("feats.json", "feat")))
         {
             var (name, source) = (Name(feat), SourceOf(feat));
-            if (Skip(feat, "feat") || name.Length == 0 || AuroraHas("feat", feat))
+            var id = IdOf("FEAT", source, name);
+            if (Skip(feat, "feat") || name.Length == 0 || AuroraHas("feat", feat, id))
             {
                 continue;
             }
             var modern = IsModern(feat);
-            var element = NewElement("feats", name, "Feat", source, IdOf("FEAT", source, name), modern, Description(feat["entries"]));
+            var element = NewElement("feats", name, "Feat", source, id, modern, Description(feat["entries"]));
             if (FiveEToolsJson.Str(feat, "category") is { } category && FeatCategories.TryGetValue(category, out var support))
             {
                 element.Add(new XElement("supports", support));
             }
-            var (text, requirements) = Prerequisite(feat["prerequisite"], modern, modern ? "ID_WOTC_PHB24_GRANTS_FEAT_UNLOCKER" : "ID_WOTC_PHB_GRANTS_FEAT_UNLOCKER");
-            if (text is not null)
-            {
-                element.Add(new XElement("prerequisite", text));
-            }
-            if (requirements is not null)
-            {
-                element.Add(new XElement("requirements", requirements));
-            }
+            PrerequisiteLater(element, feat["prerequisite"], modern, FeatUnlocker(modern));
             if (FiveEToolsJson.Bool(feat, "repeatable"))
             {
                 element.Add(new XElement("setters", new XElement("set", new XAttribute("name", "allow duplicate"), "true")));
@@ -180,13 +204,12 @@ internal sealed partial class FiveEToolsContent
     private void OptionalFeatures()
     {
         var options = Ordered(_json.Load("optionalfeatures.json", "optionalfeature")).Where(o => !Skip(o, "optionalfeature")).ToList();
-        string[] types = ["Class Feature", "Archetype Feature", "Feat", "Feat Feature"];
 
         var learned = _optionSupports;
         foreach (var option in options)
         {
             var modern = IsModern(option);
-            var match = types.SelectMany(t => _aurora.Find(t, Name(option), SourceName(SourceOf(option)), modern)).FirstOrDefault();
+            var match = OptionTypes.SelectMany(t => _aurora.Find(t, Name(option), SourceName(SourceOf(option)), modern)).FirstOrDefault();
             if (match is null)
             {
                 continue;
@@ -203,7 +226,8 @@ internal sealed partial class FiveEToolsContent
         foreach (var option in options)
         {
             var (name, source) = (Name(option), SourceOf(option));
-            if (name.Length == 0 || AuroraHas("optionalfeature", option))
+            var id = IdOf("OPTION", source, name);
+            if (name.Length == 0 || AuroraHas("optionalfeature", option, id))
             {
                 continue;
             }
@@ -213,17 +237,9 @@ internal sealed partial class FiveEToolsContent
             {
                 continue;
             }
-            var element = NewElement("class options", name, "Class Feature", source, IdOf("OPTION", source, name), modern, Description(option["entries"]));
+            var element = NewElement("class options", name, "Class Feature", source, id, modern, Description(option["entries"]));
             element.Add(new XElement("supports", string.Join(", ", supports)));
-            var (text, requirements) = Prerequisite(option["prerequisite"], modern);
-            if (text is not null)
-            {
-                element.Add(new XElement("prerequisite", text));
-            }
-            if (requirements is not null)
-            {
-                element.Add(new XElement("requirements", requirements));
-            }
+            PrerequisiteLater(element, option["prerequisite"], modern);
             element.Add(Sheet(element.Element("description")!, name));
             var rules = RulesOf(element);
             AdditionalSpells(rules, option["additionalSpells"], name, modern);
@@ -233,6 +249,9 @@ internal sealed partial class FiveEToolsContent
         static IEnumerable<string> Kinds(JsonObject option) =>
             option["featureType"] is JsonArray kinds ? kinds.Select(k => k?.ToString()).OfType<string>() : [];
     }
+
+    // what a 5etools class option can be in Aurora: a Fighting Style is a feature in 2014 and a feat in 2024
+    private static readonly string[] OptionTypes = ["Class Feature", "Archetype Feature", "Feat", "Feat Feature"];
 
     // what Aurora's class options of each 5etools kind ("EI", "MM", …) and edition carry in their supports, counted
     private readonly Dictionary<(string Kind, bool Modern), Dictionary<string, int>> _optionSupports = [];
@@ -247,12 +266,12 @@ internal sealed partial class FiveEToolsContent
         foreach (var background in Ordered(_json.Load("backgrounds.json", "background")))
         {
             var (name, source) = (Name(background), SourceOf(background));
-            if (Skip(background, "background") || name.Length == 0 || AuroraHas("background", background))
+            var id = IdOf("BACKGROUND", source, name);
+            if (Skip(background, "background") || name.Length == 0 || AuroraHas("background", background, id))
             {
                 continue;
             }
             var modern = IsModern(background) || background["ability"] is not null;
-            var id = IdOf("BACKGROUND", source, name);
             var element = NewElement("backgrounds", name, "Background", source, id, modern, Description(background["entries"]));
             var rules = RulesOf(element);
 
@@ -301,35 +320,6 @@ internal sealed partial class FiveEToolsContent
         }
     }
 
-    /// <summary>Feats given outright ("magic initiate; cleric|xphb") or chosen ("any Origin feat").</summary>
-    private void Feats(XElement rules, JsonNode? node, string owner, bool modern)
-    {
-        if (node is not JsonArray alternatives || alternatives.FirstOrDefault() is not JsonObject set)
-        {
-            return;
-        }
-        foreach (var (key, value) in set)
-        {
-            if (key == "any" && value is JsonValue any && any.TryGetValue<int>(out var count))
-            {
-                rules.Add(Select("Feat", $"Feat ({owner})", null, count));
-            }
-            else if (key == "anyFromCategory" && value is JsonObject category)
-            {
-                var categories = category["category"] is JsonArray c ? c.Select(x => FeatCategories.GetValueOrDefault(x?.ToString() ?? "")).OfType<string>().ToList() : [];
-                rules.Add(Select("Feat", $"Feat ({owner})", string.Join("||", categories), FiveEToolsJson.Int(category, "count") ?? 1));
-            }
-            else if (value is JsonValue granted && granted.TryGetValue<bool>(out var yes) && yes)
-            {
-                var reference = key.Split('|');
-                if (Find("Feat", FeatName(reference[0]), reference.ElementAtOrDefault(1)?.ToUpperInvariant(), modern) is { } id)
-                {
-                    rules.Add(Grant("Feat", id));
-                }
-            }
-        }
-    }
-
     // traits that are part of every species' description, not features of their own
     private static readonly HashSet<string> NotTraits = new(StringComparer.OrdinalIgnoreCase) { "Age", "Alignment", "Size", "Speed", "Languages", "Language", "Creature Type" };
 
@@ -339,12 +329,13 @@ internal sealed partial class FiveEToolsContent
         foreach (var race in Ordered(_json.Load("races.json", "race")))
         {
             var (name, source) = (Name(race), SourceOf(race));
-            if (Skip(race, "race") || name.Length == 0 || AuroraHas("race", race))
+            var id = IdOf("RACE", source, name);
+            if (Skip(race, "race") || name.Length == 0 || AuroraHas("race", race, id))
             {
                 continue;
             }
             var modern = IsModern(race);
-            var element = NewElement("species", name, "Race", source, IdOf("RACE", source, name), modern, Description(race["entries"]));
+            var element = NewElement("species", name, "Race", source, id, modern, Description(race["entries"]));
             element.Add(new XElement("sheet", new XAttribute("display", "false")));
             var rules = RulesOf(element);
             SpeciesRules(rules, race, name, source, modern);
@@ -353,13 +344,14 @@ internal sealed partial class FiveEToolsContent
             var own = subraces.Where(s => FiveEToolsJson.Str(s, "raceName") == name && FiveEToolsJson.Str(s, "raceSource") == source && Name(s).Length > 0 && !Skip(s, "subrace")).ToList();
             if (own.Count > 0)
             {
-                var token = $"{name} Subrace";
+                var token = Token($"{name} Subrace");
                 rules.Add(Select("Sub Race", $"Subrace ({name})", token));
                 foreach (var subrace in Ordered(own))
                 {
                     Subrace(subrace, name, token);
                 }
             }
+            Tidy(element);
         }
 
         // new subraces of the species Aurora has, offered by that species' own subrace choice
@@ -370,7 +362,7 @@ internal sealed partial class FiveEToolsContent
             {
                 continue;
             }
-            if (_aurora.Has("race", $"{raceName} ({subName})", $"{subName} {raceName}", subName))
+            if (!_imported(IdOf("SUBRACE", SourceOf(subrace), raceName, subName)) && _aurora.Has("race", $"{raceName} ({subName})", $"{subName} {raceName}", subName))
             {
                 Leave("subrace", subrace, AuroraHasIt);
                 continue;
@@ -408,40 +400,120 @@ internal sealed partial class FiveEToolsContent
             .FirstOrDefault(t => matches([t], ""));
     }
 
+    /// <summary>
+    /// What a species (or subrace) gives. One with lineages ("Draenei; Krokul Lineage", 5etools' versions of it) offers
+    /// them as a choice, as Aurora's Elven Lineage does; what differs between them comes with the lineage only.
+    /// </summary>
     private void SpeciesRules(XElement rules, JsonObject race, string name, string source, bool modern)
     {
+        var lineages = _json.Versions(race);
+        var theirs = SpeciesFields.Where(field => lineages.Any(l => !JsonNode.DeepEquals(l[field], race[field]))).ToList();
+
         // 2024 species: the ability scores come from the background, or the species with 2014 backgrounds (as Aurora does)
         if (modern && _aurora.Elements.Any(e => e.Supports.Contains("Custom Ability Score Improvement Option")))
         {
             rules.Add(Select("Ability Score Improvement", $"Ability Score Improvement Option ({name})", "Custom Ability Score Improvement Option",
                 requirements: _aurora.Exists("ID_INTERNAL_GRANTS_BACKGROUND_ASI") ? "!ID_INTERNAL_GRANTS_BACKGROUND_ASI" : null));
         }
-        else
+        else if (!theirs.Contains("ability"))
         {
             AbilityScores(rules, race["ability"], name);
         }
+        SpeciesTraits(rules, Only(race, SpeciesFields.Except(theirs)), name, modern);
 
+        // the traits, as elements of their own, so the sheet lists them
+        var entries = race["entries"] as JsonArray ?? [];
+        var choice = lineages.Count == 0 ? null : entries.FirstOrDefault(e => FiveEToolsJson.Str(e, "name") is not null && !lineages.Any(l => Has(l, e)));
+        var label = FiveEToolsJson.Str(choice, "name") ?? "Lineage";
+        var token = Token($"{name} {label}");
+        foreach (var trait in entries.OfType<JsonObject>())
+        {
+            var traitName = FiveEToolsJson.Str(trait, "name");
+            if (traitName is null || NotTraits.Contains(traitName))
+            {
+                continue;
+            }
+            var traitElement = NewElement("species traits", traitName, "Racial Trait", source, IdOf("RACIAL_TRAIT", source, name, traitName), modern, Description(trait["entries"]));
+            if (trait == choice)
+            {
+                // the lineage chosen says what it gives; the sheet need not list the others
+                traitElement.Add(new XElement("sheet", new XAttribute("display", "false")));
+                RulesOf(traitElement).Add(Select("Racial Trait", label, token));
+            }
+            else
+            {
+                traitElement.Add(Sheet(traitElement.Element("description")!, traitName));
+            }
+            rules.Add(Grant("Racial Trait", (string)traitElement.Attribute("id")!));
+        }
+        if (lineages.Count > 0 && choice is null)
+        {
+            rules.Add(Select("Racial Trait", $"{label} ({name})", token));
+        }
+
+        foreach (var lineage in lineages)
+        {
+            // "Draenei; Krokul Lineage": its own words are the traits the species has not
+            var lineageName = Name(lineage).Split(';')[^1].Trim();
+            var own = (lineage["entries"] as JsonArray ?? []).Where(e => e is not null && !entries.Any(x => JsonNode.DeepEquals(x, e))).ToList();
+            var element = NewElement("species traits", lineageName, "Racial Trait", source, IdOf("RACIAL_TRAIT", source, name, lineageName), modern,
+                Description(own is [JsonObject only] ? only["entries"] : new JsonArray([.. own.Select(e => e!.DeepClone())])));
+            if (own.Count == 0)
+            {
+                element.Element("description")!.AddFirst(new XElement("p", $"The {lineageName} of the {name}; see the species' description."));
+            }
+            element.Add(new XElement("supports", token));
+            element.Add(Sheet(element.Element("description")!, lineageName));
+            var lineageRules = RulesOf(element);
+            if (!modern && theirs.Contains("ability"))
+            {
+                AbilityScores(lineageRules, lineage["ability"], lineageName);
+            }
+            SpeciesTraits(lineageRules, Only(lineage, theirs), lineageName, modern);
+            Tidy(element);
+        }
+
+        static bool Has(JsonObject version, JsonNode? entry) => (version["entries"] as JsonArray ?? []).Any(e => JsonNode.DeepEquals(e, entry));
+
+        static JsonObject Only(JsonObject entry, IEnumerable<string> fields) =>
+            new(fields.Where(f => entry[f] is not null).Select(f => KeyValuePair.Create(f, entry[f]!.DeepClone()))!);
+    }
+
+    // the fields of a species that become rules
+    private static readonly string[] SpeciesFields =
+    [
+        "ability", "size", "speed", "darkvision", "resist", "immune", "vulnerable", "conditionImmune",
+        "skillProficiencies", "toolProficiencies", "languageProficiencies", "skillToolLanguageProficiencies",
+        "armorProficiencies", "weaponProficiencies", "savingThrowProficiencies", "expertise", "additionalSpells", "feats",
+    ];
+
+    private static readonly Dictionary<string, string> Sizes = new(StringComparer.Ordinal) { ["T"] = "TINY", ["S"] = "SMALL", ["M"] = "MEDIUM", ["L"] = "LARGE", ["H"] = "HUGE" };
+
+    /// <summary>Size, speed, senses, resistances, proficiencies, spells and feats: what the data gives, whichever of them it has.</summary>
+    private void SpeciesTraits(XElement rules, JsonObject race, string name, bool modern)
+    {
         if (race["size"] is JsonArray sizes)
         {
-            var codes = sizes.Select(s => s?.ToString()).ToList();
-            var size = (codes.Contains("M") ? "M" : codes.FirstOrDefault()) switch
+            var known = sizes.Select(s => Sizes.GetValueOrDefault(s?.ToString() ?? string.Empty)).ToList();
+            if (known is [{ } size] && _aurora.Exists($"ID_SIZE_{size}"))
             {
-                "T" => "ID_SIZE_TINY",
-                "S" => "ID_SIZE_SMALL",
-                "M" => "ID_SIZE_MEDIUM",
-                "L" => "ID_SIZE_LARGE",
-                _ => null,
-            };
-            if (size is not null && _aurora.Exists(size))
+                rules.Add(Grant("Size", $"ID_SIZE_{size}"));
+            }
+            // "Medium or Small, chosen when you select this species": Aurora's own choice of the two
+            else if (known.Count > 1 && known.TrueForAll(s => s is not null && _aurora.Exists($"ID_INTERNAL_RACIAL_TRAIT_{s}")))
             {
-                rules.Add(Grant("Size", size));
+                rules.Add(Select("Racial Trait", $"Size ({name})", string.Join("|", known.Select(s => $"ID_INTERNAL_RACIAL_TRAIT_{s}"))));
+            }
+            else
+            {
+                NotMade(rules, name, "its size", sizes);
             }
         }
 
         switch (race["speed"])
         {
             case JsonValue walk when walk.TryGetValue<int>(out var feet):
-                rules.Add(Stat("innate speed", feet.ToString(), bonus: "base"));
+                rules.Add(Stat("innate speed", feet.ToString(CultureInfo.InvariantCulture), bonus: "base"));
                 break;
             case JsonObject speeds:
                 foreach (var (kind, value) in speeds)
@@ -449,11 +521,15 @@ internal sealed partial class FiveEToolsContent
                     var stat = kind == "walk" ? "innate speed" : $"innate speed:{kind}";
                     if (value is JsonValue v && v.TryGetValue<int>(out var amount))
                     {
-                        rules.Add(Stat(stat, amount.ToString(), bonus: "base"));
+                        rules.Add(Stat(stat, amount.ToString(CultureInfo.InvariantCulture), bonus: "base"));
                     }
                     else if (value is JsonValue same && same.TryGetValue<bool>(out var equal) && equal && kind != "walk")
                     {
                         rules.Add(Stat(stat, "innate speed", bonus: "base"));
+                    }
+                    else
+                    {
+                        NotMade(rules, name, $"a {kind} speed that depends on something", value);
                     }
                 }
                 break;
@@ -468,24 +544,9 @@ internal sealed partial class FiveEToolsContent
             }
         }
 
+        DamageConditions(rules, race, name);
         Proficiencies(rules, race, name, modern);
         AdditionalSpells(rules, race["additionalSpells"], name, modern);
         Feats(rules, race["feats"], name, modern);
-
-        // the traits, as elements of their own, so the sheet lists them
-        if (race["entries"] is JsonArray entries)
-        {
-            foreach (var trait in entries.OfType<JsonObject>())
-            {
-                var traitName = FiveEToolsJson.Str(trait, "name");
-                if (traitName is null || NotTraits.Contains(traitName))
-                {
-                    continue;
-                }
-                var traitElement = NewElement("species traits", traitName, "Racial Trait", source, IdOf("RACIAL_TRAIT", source, name, traitName), modern, Description(trait["entries"]));
-                traitElement.Add(Sheet(traitElement.Element("description")!, traitName));
-                rules.Add(Grant("Racial Trait", (string)traitElement.Attribute("id")!));
-            }
-        }
     }
 }

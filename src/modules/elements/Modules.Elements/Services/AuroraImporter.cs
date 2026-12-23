@@ -85,8 +85,10 @@ internal sealed class AuroraImporter : IAuroraImporter
         using var _ = ElementsInstrumentation.StartActivity();
 
         var root = Path.GetFullPath(_options.ContentPath);
-        var (byId, byFile, warnings, catalogDiagnostics) = BuildCatalog(root);
         var repository = _persistence.GetRepository<IElementsRepository>();
+        // a copy made from the 5etools data that Aurora has by now is still kept up to date where it was imported before
+        var before = _fiveETools.Available ? (await repository.GetElementSummariesAsync()).Select(e => e.Id).ToHashSet() : [];
+        var (byId, byFile, warnings, catalogDiagnostics) = BuildCatalog(root, id => before.Contains(ToElementId(id).Value));
         var homebrewImport = string.Equals(indexPath, AuroraImporterOptions.HomebrewIndex, StringComparison.OrdinalIgnoreCase);
         var storedXml = homebrewImport && (update || replace) ? await repository.GetAuroraXmlAsync() : null;
 
@@ -453,7 +455,7 @@ internal sealed class AuroraImporter : IAuroraImporter
     /// Every element of the content repository and of the homebrew folder (under "homebrew/"), so grants and
     /// choices resolve across both.
     /// </summary>
-    private (Dictionary<string, AuroraElement> ById, Dictionary<string, List<AuroraElement>> ByFile, List<string> Warnings, List<ImportDiagnostic> Diagnostics) BuildCatalog(string root)
+    private (Dictionary<string, AuroraElement> ById, Dictionary<string, List<AuroraElement>> ByFile, List<string> Warnings, List<ImportDiagnostic> Diagnostics) BuildCatalog(string root, Func<string, bool> imported)
     {
         var diagnostics = new List<ImportDiagnostic>();
         var byId = new Dictionary<string, AuroraElement>(StringComparer.Ordinal);
@@ -615,7 +617,7 @@ internal sealed class AuroraImporter : IAuroraImporter
         {
             var deityNames = byId.Values.Where(e => e.Type == "Deity").Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var sources = byId.Values.Select(e => e.Source).OfType<string>().Distinct().ToList();
-            if (_fiveETools.DeitiesAsAurora(deityNames, sources) is { } deities)
+            if (_fiveETools.DeitiesAsAurora(deityNames, sources, imported) is { } deities)
             {
                 AddDocument(FiveEToolsData.Prefix + "deities.xml", deities);
             }
@@ -623,7 +625,7 @@ internal sealed class AuroraImporter : IAuroraImporter
 
         // what the 5etools data has and all of the above lacks (a book Aurora Legacy has not added yet), translated
         if (_fiveETools.Available
-            && _fiveETools.ContentAsAurora(byId.Values.Select(e => new FiveETools.AuroraCatalogElement(e.Id, e.Name, e.Type, e.Source, e.Supports, e.Xml)), diagnostics) is { } content)
+            && _fiveETools.ContentAsAurora(byId.Values.Select(e => new FiveETools.AuroraCatalogElement(e.Id, e.Name, e.Type, e.Source, e.Supports, e.Xml)), diagnostics, imported) is { } content)
         {
             AddDocument(FiveEToolsData.Prefix + "content.xml", content);
         }
