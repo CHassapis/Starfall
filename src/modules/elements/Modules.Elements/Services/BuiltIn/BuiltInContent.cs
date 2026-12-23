@@ -322,6 +322,27 @@ public static class BuiltInContent
     };
 
     /// <summary>
+    /// Gives every element of a book the book's name as its <c>Source</c> element writes it. A few files write one
+    /// differently ("Van Richten's Guide to Ravenloft", a straight apostrophe in "Player's Handbook"), which made it a
+    /// second book: listed twice in the filters, and not switched off with the first.
+    /// </summary>
+    public static void CorrectBookNames(IReadOnlyCollection<XDocument> documents)
+    {
+        var elements = documents.SelectMany(d => d.Descendants("element")).ToList();
+        var names = elements.Where(e => (string?)e.Attribute("type") == "Source").Select(e => (string?)e.Attribute("name")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var spelling = names.GroupBy(Loosely).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+        foreach (var element in elements)
+        {
+            if ((string?)element.Attribute("source") is { } written && !names.Contains(written) && spelling.TryGetValue(Loosely(written), out var name))
+            {
+                element.SetAttributeValue("source", name);
+            }
+        }
+
+        static string Loosely(string book) => book.Replace('’', '\'').Trim().ToLowerInvariant();
+    }
+
+    /// <summary>
     /// Gives a class or subclass feature the usage line its text states but its sheet lacks (so the play sheet and
     /// the Battle Action Simulator count its uses and rests bring them back). Applied only while the content has no
     /// usage line of its own: an upstream fix wins. Counts that are "an ability modifier (minimum of once)" get a

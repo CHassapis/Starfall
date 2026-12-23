@@ -29,11 +29,19 @@ content's way, marked `starfall="recognised"`:
 | "+N bonus to saving throws" / "to Wisdom saving throws" | `<ability>:save:misc` |
 | "+N bonus to spell attack rolls" / "spell save DC" | `spellcasting:attack` / `spellcasting:dc` |
 | "+N bonus to Charisma (Deception) checks" | `<skill>:misc` |
-| "+N bonus to initiative" | `initiative` |
-| "your Strength score is 21" | `strength:score:set` |
-| "you have resistance (immunity) to fire damage" | the damage condition |
+| "+N bonus to ability checks", "… to ability checks and saving throws" | every skill, `initiative`, the saves |
+| "+N bonus to Intelligence checks" | that ability's skills (and `initiative` for Dexterity) |
+| "+N bonus to initiative" / "to your passive Perception" | `initiative` / `perception:passive` |
+| "your hit point maximum increases by 10", "… by 1 for each level" | `hp` |
+| "your Strength score is 21" | `strength:score:set` (never lowers a higher score) |
+| "your Strength score increases by 2" (a stated maximum above 20 stays manual) | `strength` |
+| "you have resistance (immunity, vulnerability) to fire damage" | the damage condition |
 | "your walking speed increases by 10 feet", "a flying speed equal to your walking speed" | speeds |
-| "you have darkvision out to 60 feet" | darkvision |
+| "you have darkvision (blindsight, tremorsense, truesight) out to 60 feet" | the sense and its range |
+| "you can speak Draconic", "you know Abyssal and Infernal" | the languages |
+| "you have proficiency in Arcana", "… in Wisdom saving throws", "… with thieves' tools (longswords, heavy armor)" | the proficiencies |
+
+"You gain", "you have", "increases" and "is increased" are read alike, in the 2014 and the 2024 books' wording.
 
 **Precision first.** Nothing is added when the sentence's subject is not the owner, when it is negated or
 hypothetical, when it depends on a condition other than wearing or holding the item (against undead, for 1 minute,
@@ -41,13 +49,35 @@ as long as, checks made to climb…), after the text describes an activation, wh
 several values (an item that grows: "increases to +2"), or for items of chance and consumables. Those stay manual.
 Homebrew is never changed.
 
-**Measured** (2026-12-22, all Aurora and pull-request magic items, on a copy of the live database): 9 items get an
-effect added, all reviewed as correct: Luck Blade (both editions) +1 to saving throws, Staff of the Ivory Claw +1 and
-Staff of the Woodlands +2 to spell attacks, Ring of Fire Elemental Command fire resistance, Ruidium Armor, Shield and
-Weapon and Ring of Red Fury a swimming speed equal to the walking speed. 0 conflicts. Without Starfall's hand-written
-corrections, the recogniser also finds 10 of the 13 always-on text-only bonuses the #45 audit found by hand (the other
-3 are worded unusually); those keep their hand-written correction, which comes first. The real-content test
-`TextMechanicsTests.RealContent_CountsAndConflicts` repeats the measurement where the content is installed.
+**Measured** (2026-12-23, all Aurora and pull-request magic items, without Starfall's hand-written corrections):
+
+- **Precision** against the rules Aurora's authors wrote for the same items: 292 of 293 effects agree (99.7 %). The one that
+  differs is an item whose own text and rule disagree. `TextMechanicsTests.RealContent_AgreesWithAurorasOwnRules` fails
+  when a second one appears.
+- **Recall**: 284 of the 702 rules those items have (40.5 %). The rest is what precision leaves out on purpose (conditions,
+  choices, items that grow, bonuses for one class's spells) and unusual wording. Those keep Aurora's rule; only an item
+  that has *no* rule for something it states can gain one.
+- **What it adds**: a rule to 24 entries, each read and right: languages for the five dragon masks, Demon Armor and Efreeti
+  Chain; fire or cold resistance for Staff of Fire, Staff of Frost, Frost Brand, Mistral Mantle and Ring of Fire Elemental
+  Command; +N to spell attacks for Radiance, Staff of the Ivory Claw and Staff of the Woodlands; saving throws for Luck Blade
+  and an Ioun Stone; checks for Ring of Candor, Eyes of Deceit and an Ioun Stone; Shield of the Cavalier's +2 AC; Stone of
+  Creation's tool proficiency. No conflicts. `TextMechanicsTests.RealContent_CountsAndConflicts` lists them again wherever the
+  content is installed.
+
+### Where each kind of mechanic is handled
+
+The recogniser is one of four places. What is not in its table is not missing: most of it is structured data already.
+
+| Mechanic | Where |
+|---|---|
+| AC, saves, checks, skills, initiative, passive Perception, hit points, speeds, senses, spell attack and DC, weapon and armor +N | Aurora's rules; 5etools' fields for what Aurora lacks; else the text of a magic item |
+| Unarmed strikes, expertise, bonuses for one class's spells, burrowing, scores that may pass 20, amounts taken from an ability modifier | Aurora's rules only |
+| Proficiencies, languages, damage resistance, immunity and vulnerability | as the first row |
+| Immunity to a condition (poisoned, charmed…) | text: Aurora's format has no rule for it, in any of its files |
+| Extra damage dice, another damage type, attacking with another ability, weapon mastery | the weapon and attack facts (`ItemClassifier`, `lib/rules/items.ts`) and the attacks a player adds |
+| Granted, always prepared and free spells, and the rest that brings them back | Aurora's grants (`SpellcastingFacts.cs`); the feature's own text (`lib/rules/free-casts.ts`) |
+| Charges and the spells an item casts | the item's own text and tables, in both books' layouts (`lib/rules/item-spells.ts`) |
+| Uses per rest, by proficiency bonus, ability modifier or level; pools and dice | the feature's usage line and Aurora's statistics (`parseUsage` and what follows it in `lib/rules/battle.ts`) |
 
 ## 5etools magic items
 
@@ -72,6 +102,22 @@ feats, class and subclass features and species traits:
 - **Conflict**: the text and the rules give different values; nothing is added. The section opens when there is one.
 
 The import report lists each recognised effect (`mechanic-recognised`) and each conflict (`mechanic-conflict`).
+A rule Starfall cannot apply as it is written (a kind it does not know, a level that is not a number) is left out and
+reported too (`rule-unsupported`), never applied some other way; the rest of the element works.
+
+## A book Starfall has never seen
+
+`reference-characters/new-book` is an invented book in Aurora's format, with its own 5etools copy. One test
+(`ReferenceCharacterTests.NewBook.cs`, on a real SQL Server) imports it as an update, next to a character that already
+exists, with no code written for it:
+
+- a weapon whose +2 is only in its words, bracers with a rule and its condition, a belt that sets a score, a cloak whose
+  words depend on something, an item whose words and rule disagree, one with a mechanic nobody can read, an item only
+  5etools has, a species, a feat, a class with a growing resource, and a subclass with always-prepared spells;
+- every figure of the character that uses them was worked out by hand first; what cannot be automated has to show up as
+  manual or conflict, never as a made-up number;
+- the update keeps the existing character exactly as it was, doubles nothing, takes a corrected printing in the place of the
+  old one, changes nothing when repeated, and loses nothing when a file arrives broken.
 
 ## Content updates on the homelab: try first, hold when characters would change
 
@@ -117,9 +163,14 @@ A grant or a requirement names another element by its id. Some of these ids are 
 
 - Only the wording above is recognised, and only on magic items. Feats, features and species traits keep Aurora's
   rules and are reported, never changed.
+- A book is one book however a file spells it: every element gets the name its book's own `Source` element has
+  ("Van Richten's Guide to/To Ravenloft"). A name that belongs to no such element stays as it is.
 - A held update's content files are already on disk; only the live database is held. A manual import of that index
   applies them.
-- 5etools copies of other entries (`_copy` that the loader cannot resolve) are left out, not guessed.
+- 5etools copies of other entries (`copied-entry`) are left out, not guessed: the entry they copy is used.
+- A class under another name (`reskin`: World of Warcraft's Mage is the Wizard) is left out too; its class is used. Two of
+  that book's thirteen, the Death Knight and the Demon Hunter, change a few features and have a subclass of their own:
+  those are not translated.
 - An optional background feature (the Origin Feat option of a 2014 background) is given next to the background's own
   feature, which it should replace. Applying that would take a feature, and what was chosen for it, from characters that
   have both; for now players leave the replaced one unused. The import reports these options (`grant-unresolved`).
@@ -138,6 +189,9 @@ They are **not removed automatically**, on purpose:
   them. (Fixed: entries from Unearthed Arcana no longer stand in for published ones.)
 
 The cost of keeping them is a second entry of the same name in a picker, labelled with its book.
+
+Ten magic items were generated although Aurora has them in the same book as ordinary equipment (a "Barking Box"). They are
+no longer made; copies in a database that already has them stay, for the same reasons.
 
 ## Class and subclass features, feats and species traits
 

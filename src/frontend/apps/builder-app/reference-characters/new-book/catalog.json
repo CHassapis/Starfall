@@ -1,0 +1,13 @@
+{
+  "$comment": "The new book's items as the item catalog must describe them, written by hand from almanac.xml and 5etools/items.json (as ../catalog.json is for the reference items). The blade's enhancement and the belt's rule come from their words.",
+  "items": [
+    {"id": "ID_NEW_MAGIC_BLADE", "auroraId": "ID_NEW_MAGIC_BLADE", "name": "Ref Almanac Blade", "elementType": "Magic Item", "magic": {"rarity": "Rare", "enhancement": 2}, "base": {"kind": "Weapon", "rule": "Ref Longsword"}},
+    {"id": "ID_NEW_MAGIC_BRACERS", "auroraId": "ID_NEW_MAGIC_BRACERS", "name": "Ref Almanac Bracers", "elementType": "Magic Item", "magic": {"rarity": "Rare", "attunement": true}, "hasRules": true},
+    {"id": "ID_NEW_MAGIC_CLOAK", "auroraId": "ID_NEW_MAGIC_CLOAK", "name": "Ref Almanac Cloak", "elementType": "Magic Item", "magic": {"rarity": "Uncommon"}},
+    {"id": "ID_NEW_MAGIC_BELT", "auroraId": "ID_NEW_MAGIC_BELT", "name": "Ref Almanac Belt", "elementType": "Magic Item", "magic": {"rarity": "Rare", "attunement": true}, "hasRules": true},
+    {"id": "ID_NEW_MAGIC_MANTLE", "auroraId": "ID_NEW_MAGIC_MANTLE", "name": "Ref Almanac Mantle", "elementType": "Magic Item", "magic": {"rarity": "Uncommon"}, "hasRules": true},
+    {"id": "ID_NEW_MAGIC_BROOCH", "auroraId": "ID_NEW_MAGIC_BROOCH", "name": "Ref Almanac Brooch", "elementType": "Magic Item", "magic": {"rarity": "Uncommon"}, "hasRules": true},
+    {"id": "ID_NEW_MAGIC_HOURGLASS", "auroraId": "ID_NEW_MAGIC_HOURGLASS", "name": "Ref Almanac Hourglass", "elementType": "Magic Item", "magic": {"rarity": "Legendary"}},
+    {"id": "ID_5ETOOLS_MAGIC_ITEM_RAL_REF_ALMANAC_RING", "auroraId": "ID_5ETOOLS_MAGIC_ITEM_RAL_REF_ALMANAC_RING", "name": "Ref Almanac Ring", "elementType": "Magic Item", "magic": {"rarity": "Rare", "attunement": true}, "hasRules": true}
+  ]
+}

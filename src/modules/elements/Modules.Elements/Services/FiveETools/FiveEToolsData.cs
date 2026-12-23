@@ -221,8 +221,24 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
                 }
             }
         }
+        foreach (var (id, book) in UnlistedBooks)
+        {
+            names.TryAdd(id, book);
+        }
         return names;
     });
+
+    // what 5etools' entries use as a source and its lists of books lack: its own program knows these (js/parser.js)
+    private static readonly Dictionary<string, (string Name, DateTime? Published)> UnlistedBooks = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["EEPC"] = ("Elemental Evil Player's Companion", new DateTime(2015, 3, 10)),
+        ["EET"] = ("Elemental Evil: Trinkets", new DateTime(2015, 3, 10)),
+        ["HAT-LMI"] = ("Honor Among Thieves: Legendary Magic Items", new DateTime(2023, 3, 31)),
+        ["MCV2DC"] = ("Monstrous Compendium Volume 2: Dragonlance Creatures", new DateTime(2022, 12, 5)),
+        ["MisMV2"] = ("Misplaced Monsters: Volume 2", new DateTime(2026, 12, 2)),
+        ["RoTOS"] = ("The Rise of Tiamat Online Supplement", new DateTime(2014, 11, 4)),
+        ["TftYP"] = ("Tales from the Yawning Portal", new DateTime(2017, 4, 4)),
+    };
 
     private T Cached<T>(string file, Func<T> load) where T : class
     {
