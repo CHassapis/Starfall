@@ -140,6 +140,7 @@ export interface SheetData {
   skills: (Bonus & { proficiency: Proficiency })[];
   passivePerception: number;
   initiative: number;
+  initiativeAdvantage: boolean;
   speeds: { walk: number; fly: number; climb: number; swim: number };
   vision: string[];
   armorClass: number;
@@ -678,6 +679,7 @@ export function useSheetData(characterId: string): {
     skills: skillList,
     passivePerception: figures.passivePerception,
     initiative: figures.initiative,
+    initiativeAdvantage: figures.initiativeAdvantage,
     speeds: figures.speeds,
     vision: unique(all.filter((r) => r.type === "Vision").map((r) => r.name)),
     armorClass: figures.armorClass,

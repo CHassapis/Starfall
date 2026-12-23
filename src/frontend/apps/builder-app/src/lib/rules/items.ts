@@ -306,8 +306,25 @@ export interface WeightSummary {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** Carried weight (items that count, plus coins at 50 to the pound) against a carrying capacity of STR × 15. */
-export function weight(inventory: Inventory, catalog: Catalog, strength: number, sizeMultiplier = 1): WeightSummary {
+const SIZES = ["TINY", "SMALL", "MEDIUM", "LARGE", "HUGE", "GARGANTUAN", "COLOSSAL"].map((s) => `ID_SIZE_${s}`);
+const MEDIUM = SIZES.indexOf("ID_SIZE_MEDIUM");
+
+/**
+ * What a creature's size makes of its carrying capacity: Tiny halves it, Small and Medium leave it, each size above
+ * doubles it. Powerful Build and its like count one size larger (nothing for a Small creature); the Totem Warrior's bear
+ * doubles it.
+ */
+export function carryingMultiplier(has: ReadonlySet<string>): number {
+  const size = SIZES.findIndex((s) => has.has(s));
+  const counted = (size < 0 ? MEDIUM : size) + (has.has("ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_COUNTS_AS_LARGER") ? 1 : 0);
+  return (counted === 0 ? 0.5 : 2 ** Math.max(0, counted - MEDIUM)) * (has.has("ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_DOUBLED") ? 2 : 1);
+}
+
+/**
+ * Carried weight (items that count, plus coins at 50 to the pound) against a carrying capacity of STR × 15, times what
+ * the creature's size makes of it (carryingMultiplier).
+ */
+export function weight(inventory: Inventory, catalog: Catalog, strength: number, multiplier = 1): WeightSummary {
   const entries = new Map(inventory.items.map((e) => [e.id, resolve(e, catalog)]));
   let carried = 0;
   const contents = new Map<string, number>();
@@ -317,7 +334,7 @@ export function weight(inventory: Inventory, catalog: Catalog, strength: number,
     if (r.entry.containerId) contents.set(r.entry.containerId, (contents.get(r.entry.containerId) ?? 0) + total);
   }
   const coins = COINS.reduce((n, k) => n + (inventory.coins[k] ?? 0), 0) / 50;
-  const capacity = strength * 15 * sizeMultiplier;
+  const capacity = strength * 15 * multiplier;
   const overfull = [...contents.entries()]
     .filter(([id, lb]) => {
       const capacity = entries.get(id)?.container?.capacity;
@@ -515,7 +532,8 @@ export function armorClass(inventory: Inventory, catalog: Catalog, c: CharacterF
     parts,
     armor,
     shield,
-    stealthDisadvantage: !!armor?.armor?.stealthDisadvantage,
+    // mithral armor, an Infiltrator's armor: none, whatever armor it is
+    stealthDisadvantage: !!armor?.armor?.stealthDisadvantage && !c.has.has("ID_INTERNAL_GRANTS_IGNORE_STEALTH_DISADVANTAGE"),
     calculation,
     calculationSource,
   };

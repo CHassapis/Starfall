@@ -670,6 +670,32 @@ public sealed class RegistrationProcessorTests
         _registrations.Verify(r => r.Add(It.Is<Registration>(x => x.AssociatedElementId.Value == featureId)), Times.Once);
     }
 
+    // a feature replaced by either of two others, one of them from a book that is not installed: it goes when the one
+    // that is there replaces it, and stays while none does
+    [TestMethod]
+    [DataRow(true, false, DisplayName = "replaced by the one that is there")]
+    [DataRow(false, true, DisplayName = "not replaced")]
+    public async Task ProcessRegistration_DecidesAGrant_WhateverAMissingElementWouldSay(bool replaced, bool included)
+    {
+        var processor = CreateProcessor();
+        var characterId = CharacterId.New();
+        var classId = Guid.NewGuid();
+        var featureId = Guid.NewGuid();
+        var replacementId = Guid.NewGuid();
+        var registration = Registration.Create(characterId, new(classId), "Class", "Class");
+        _registrations.Setup(r => r.GetRegistrationAsync(registration.Id)).ReturnsAsync(registration);
+        _characters.Setup(c => c.GetCharacterAsync(characterId.Value)).ReturnsAsync(Character.Create("Test"));
+        _registrations.Setup(r => r.GetRegistrationsAsync(It.IsAny<CharacterId>())).ReturnsAsync(
+            replaced ? [registration, Registration.Create(characterId, new(replacementId), "Improved Feature", "Archetype Feature")] : [registration]);
+        _elements.Setup(m => m.GetElementWithRules(classId)).ReturnsAsync(CreateBaseElementWithIncludeRule(classId, Guid.NewGuid(), featureId));
+        _elements.Setup(m => m.GetElementWithRules(featureId)).ReturnsAsync(CreateIncludedElement(featureId, "Feature", "Archetype Feature"));
+        _elements.Setup(m => m.GetElementRequirements()).ReturnsAsync(new Dictionary<Guid, string> { [featureId] = $"!({replacementId}||ID_WOTC_NOT_IMPORTED)" });
+
+        _ = await processor.ProcessRegistration(registration.Id);
+
+        _registrations.Verify(r => r.Add(It.Is<Registration>(x => x.AssociatedElementId.Value == featureId)), included ? Times.Once : Times.Never);
+    }
+
     private static ElementDataModel CreateBaseElementWithIncludeRule(Guid baseElementId, Guid includeRuleId, Guid includedElementId, string name = "Base", string type = "Type", int levelRequirement = 0)
     {
         return new()

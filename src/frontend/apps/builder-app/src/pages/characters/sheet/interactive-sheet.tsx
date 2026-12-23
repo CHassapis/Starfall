@@ -213,6 +213,7 @@ export function InteractiveSheetPage() {
             <p className="mb-3 text-sm">
               Proficiency bonus <strong>{signed(data.proficiencyBonus)}</strong>
               {why("proficiency-bonus", "Proficiency bonus", data.proficiencyBonus)} · Initiative <strong>{signed(data.initiative)}</strong>
+              {data.initiativeAdvantage && " with advantage"}
               {why("initiative", "Initiative", data.initiative)}
             </p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

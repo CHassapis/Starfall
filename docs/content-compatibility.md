@@ -94,6 +94,25 @@ administrator starts it. It notes every character first, and afterwards the page
 The update makes **no backup of its own**: run `deploy/maintenance/backup.sh` first (the page says so); that backup is the
 way back (`deploy/maintenance/restore.sh`).
 
+## What content refers to
+
+A grant or a requirement names another element by its id. Some of these ids are defined nowhere in the content:
+
+- **The Aurora app's own marks**: a creature's size, "counts as one size larger" and "doubled" for the carrying capacity,
+  armor without a Stealth disadvantage (mithral), advantage on initiative. Starfall has them as elements too
+  (`BuiltInContent.MarksDocument`). A grant of one attaches, a requirement that asks for one can hold (Squat Nimbleness
+  is for Small species), and the sheet uses them: the carrying capacity, the armor's Stealth line, "with advantage" beside
+  Initiative.
+- **"Allow feats"** is a setting of the Aurora app. Starfall always allows feats, so the 2014 Human Variant and an
+  Artificer's feats are open to everyone.
+- **Ids written wrong** in the content are read as the element they mean: a short list (`BuiltInContent.MisspelledIds`) and
+  ids that differ from an element's only in their capitals. This stops by itself once upstream has mended them.
+- **Marks Starfall reads elsewhere**: how a class counts for multiclass spell slots, an armor's Stealth disadvantage, ritual
+  casting, spellcasting focus groups. Nothing is lost, so nothing is reported.
+- **Everything else** is reported (`grant-unresolved`, `requirement-unsupported`). Most of it names a book that is not
+  installed. When the missing element arrives later, the next update imports the elements that name it once more, and the
+  grant or requirement works from then on.
+
 ## Limits
 
 - Only the wording above is recognised, and only on magic items. Feats, features and species traits keep Aurora's
@@ -101,6 +120,9 @@ way back (`deploy/maintenance/restore.sh`).
 - A held update's content files are already on disk; only the live database is held. A manual import of that index
   applies them.
 - 5etools copies of other entries (`_copy` that the loader cannot resolve) are left out, not guessed.
+- An optional background feature (the Origin Feat option of a 2014 background) is given next to the background's own
+  feature, which it should replace. Applying that would take a feature, and what was chosen for it, from characters that
+  have both; for now players leave the replaced one unused. The import reports these options (`grant-unresolved`).
 
 ## Generated copies Aurora has since caught up with
 

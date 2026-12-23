@@ -13,7 +13,7 @@ import { useCompendium, useCompendiumEntry, type CompendiumListItem, type Compen
 import { cn } from "@/lib/utils";
 
 // Aurora bookkeeping and the builder's own rule elements: only listed when their type is picked explicitly
-const INTERNAL_TYPES = new Set(["Grants", "Rule", "Character Creation", "Source", "Information"]);
+const INTERNAL_TYPES = new Set(["Grants", "Rule", "Character Creation", "Source", "Information", "Size"]);
 const ALL = "all";
 const PAGE_SIZE = 200;
 
