@@ -99,9 +99,10 @@ public static partial class TextMechanics
         ("saves", new(@"\+(\d) bonus to (?:all |your )?ability checks and (?:all |your )?saving throws", RegexOptions.IgnoreCase)),
         ("ability-checks", new(@"\+(\d) bonus to (Strength|Dexterity|Intelligence|Wisdom|Charisma) checks", RegexOptions.IgnoreCase)),
         ("passive-perception", new(@"\+(\d) bonus to (?:your )?passive (?:Wisdom \()?Perception", RegexOptions.IgnoreCase)),
-        // a number of hit points, or one for each level ("level"); "by 1 for each…" alone is not a number of its own
-        ("hp", new(@"your hit point maximum (?:increases|is increased) by (\d+)(?=[.,;]|$| and\b| while\b)", RegexOptions.IgnoreCase)),
-        ("hp-level", new(@"your hit point maximum (?:increases|is increased) by (?:1 for (?:each|every) level|(?:an amount equal to |a number equal to )?your (?:character )?level\b)", RegexOptions.IgnoreCase)),
+        // a number of hit points, or one for each level ("level"): "by 1 for each level", "by 1, and it increases by 1 every
+        // time you gain a level". A number that grows any other way, or with the levels of one class, is neither
+        ("hp", new(@"your hit point maximum (?:increases|is increased) by (\d+)(?=[.,;]|$| and\b| while\b)(?!,? and (?:it )?increases)", RegexOptions.IgnoreCase)),
+        ("hp-level", new(@"your hit point maximum (?:increases|is increased) by (?:1 for (?:each|every) level\b|1,? and (?:it )?increases by 1 (?:again )?(?:every time|each time|whenever) you gain a level\b|(?:an amount equal to |a number equal to )?your (?:character )?level\b)(?! in\b)", RegexOptions.IgnoreCase)),
         // an increase to more than 20 needs the item's own maximum: left to a rule
         ("ability-up", new($@"your ({Abilities}) score increases by (\d)(?!\d)(?!.*maximum of (?!20\b)\d)", RegexOptions.IgnoreCase)),
         ("initiative", new(@"\+(\d) bonus to (?:your )?initiative", RegexOptions.IgnoreCase)),
