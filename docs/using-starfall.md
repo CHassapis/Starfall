@@ -15,7 +15,9 @@ updates see [maintenance.md](maintenance.md).
 3. Changes are kept only when you press **Save** in the bar at the bottom (or **Discard changes** to go back). In the
    lists, what several books have (the 2014 and the 2024 Fighter) is **one row**: it shows the version of the rules and
    books you use, and **"2 versions"** on it opens the others. What your character can't take yet is behind **Show all…**
-   (options, classes, spells), with the reason. What you have chosen never changes by itself.
+   (options, classes, spells), with the reason. **Ask your DM** marks what Starfall can't tell: a campaign, an optional
+   rule. Taking that, or something your character doesn't qualify for, asks whether your DM agreed and leaves a note of it
+   under the choice. What you have chosen never changes by itself: if a prerequisite is no longer met, it says so.
 4. **Character sheet** shows the sheet and downloads it as a PDF. **Battle** opens the Battle Action Simulator for
    playing: hit points, attacks, spells and slots, conditions, rests.
 5. Join your group's campaign with the **Campaigns** button on your character (the DM may give you a password).

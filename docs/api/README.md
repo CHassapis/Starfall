@@ -222,7 +222,16 @@ Writes replace the whole document: read it, change it, send it all back.
 
 Changing the build (classes, choices, ability scores) goes through the builder session
 (`/api/characters/{id}/builder/session` with save and discard), as the web app's builder does. Plan on reading
-there.
+there. The server judges every pick itself:
+
+- `GET …/builder/selection-rules/{ruleId}/options` lists what a choice offers. `eligible: false` is refused, with what it
+  needs in `prerequisite`; `askDm` beside it says that Starfall cannot tell ("Planescape Campaign").
+- `POST …/builder/selection-rules/{ruleId}/register` takes one. `dmAgreed: true` says that the player's DM agreed to an
+  option that is not eligible; the character keeps a note of it. (`allowIneligible` is for replaying a character made
+  elsewhere: the pick is taken and marked, with no such note.) What the choice does not offer is `400` either way.
+- `GET …/builder/choices` gives each pick with `warning` (not met now), `askDm` (Starfall cannot tell) or `allowed` with
+  `allowedAt` (the DM agreed), each a sentence to show; at most one of the three.
+- `GET` and `POST …/multiclass` do the same for a further class.
 
 ## Imports and homebrew (admin)
 
@@ -247,14 +256,17 @@ removal (`POST`/`DELETE /api/elements/homebrew`), and the content update's job s
   `choice-unmatched`.
   - `duplicate-id`: two files define the id. `detail` is the file whose copy is used, `file` the one left out; `info`
     when homebrew or a pull request overrides on purpose, `warning` between equals.
-  - `requirement-unsupported`: a requirement names an id that is not in the content, or a term Starfall cannot check
-    (`detail`). It never holds, so with `!` before it, it always does.
+  - `requirement-unsupported`: a requirement names an id that is not in the content (`warning`: nobody has it), or asks for
+    something Starfall cannot check (`detail`). In what an entry itself asks for, that is left to the DM (`info` when it is
+    written as a question for the DM, `[dm:Planescape Campaign]`); in the condition of a rule it never holds, so with `!`
+    before it, it always does.
   - `rule-unsupported`: a rule of a kind Starfall does not know, a statistic without a name or value, a choice without a
     type, or a level that is not a number (`detail`: the rule as written). That rule is left out; the rest of the element
     works. A choice without a name is not one of these: it goes by its element's name.
   - `text-only` (`info`): a feature, feat or trait with no rules. Its description is shown; nothing is applied.
-  - `entries-skipped` (`info`, 5etools): entries left out for one reason (`detail`: `unearthed-arcana`, `reprinted`,
-    `not-for-players` or `aurora-has-it`), how many in `count`.
+  - `entries-skipped` (`info`, 5etools): entries left out for one reason (`detail`: `aurora-has-it`, `reprinted`,
+    `not-a-magic-item`, `unearthed-arcana`, `copied-entry`, `generic-variant`, `not-for-players` or `reskin`), how many in
+    `count`.
   - `mechanic-recognised` (`info`): an always-on effect that a magic item states only in its text was added as a rule.
   - `mechanic-conflict` (`warning`): an element's text and its rules give different values; nothing was added.
 - New codes can appear; show an unknown one by its `message`.

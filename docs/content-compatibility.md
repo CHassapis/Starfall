@@ -79,15 +79,39 @@ The recogniser is one of four places. What is not in its table is not missing: m
 | Charges and the spells an item casts | the item's own text and tables, in both books' layouts (`lib/rules/item-spells.ts`) |
 | Uses per rest, by proficiency bonus, ability modifier or level; pools and dice | the feature's usage line and Aurora's statistics (`parseUsage` and what follows it in `lib/rules/battle.ts`) |
 
-## 5etools magic items
+## What Aurora lacks, from 5etools
 
-Magic items 5etools has and Aurora lacks are translated with what 5etools records as data: type, category, rarity,
-attunement (with "by a wizard" kept), charges, cursed, weight, the weapon, armor or shield they are made from, a
-weapon's or armor's +N, AC / saving throw / spell attack / spell DC bonuses, ability scores set or raised, damage
-resistances, immunities and vulnerabilities, speeds. Their text then goes through the recogniser like Aurora's.
-Left out (and counted on the import report): mundane gear, treasure, vehicles, Unearthed Arcana, entries a later book
-reprints, and anything Aurora has by name. When Aurora later adds an item 5etools gave, Aurora's version is used for
-new choices; a character keeps the item it has.
+Species, backgrounds, feats, spells, class options, classes and subclasses, gods and magic items that 5etools has and
+Aurora lacks are written in Aurora's own format (`Services/FiveETools/`) and imported like any other content.
+
+- **Choices** offer every alternative the data gives: a feat or any of its kind, a size, a resistance, a skill list. A
+  species' lineages are a choice, each with rules of its own. What gives a spell without saying which ability it is cast
+  with stays without one, as in Aurora's own 2024 lineages: the text says "Intelligence, Wisdom, or Charisma".
+- **References in the text** show the words 5etools' own pages show for them. `tag-cases.json` lists the cases; the
+  importer and the Compendium are both tested against it.
+- **Copies.** What 5etools writes as another entry with edits gets those edits the way 5etools applies them.
+- **Magic items** get what 5etools records as data: type, category, rarity, attunement (with "by a wizard" kept; not when
+  one may leave it out), charges, cursed, weight, price, the weapon, armor or shield they are made from, a weapon's or
+  armor's +N, bonuses to AC, saving throws, spell attacks and DCs, ability scores set or raised, damage resistances,
+  immunities and vulnerabilities (not those that last a while or belong to one of several forms), speeds. A weapon's own
+  damage, range and weight count over those of the plain one it is made from, and one made from none has figures of its
+  own. Their text then goes through the recogniser like Aurora's.
+- **What the data records and no rule here can say** is reported (`rule-unsupported`), and stays in the text.
+
+**Left out**, counted by reason on the import report (`entries-skipped`; the figures are those of 2026-12-23):
+
+| Reason | What | Entries |
+|---|---|---|
+| `aurora-has-it` | Aurora has it, also under another word order or spelling ("+1 Moon Sickle" is its "Moon Sickle, +1") | 2,671 |
+| `reprinted` | a later book has it again; that printing is used | 1,410 |
+| `not-a-magic-item` | mundane gear, treasure, vehicles | 473 |
+| `unearthed-arcana` | Unearthed Arcana and Plane Shift | 114 |
+| `copied-entry` | another entry with edits; the original is used (a 2014 subclass that 5etools puts under the 2024 class, a species' variant). Not magic items: those are made | 42 |
+| `generic-variant` | "Gambler's Blade": a magic version of any weapon. The Compendium has it; make the one you want as homebrew | 23 |
+| `not-for-players` | sidekicks, species for the DM's people | 18 |
+| `reskin` | a class under another name (World of Warcraft's Mage is the Wizard); its class is used | 13 |
+
+When Aurora later adds something 5etools gave, Aurora's version is used for new choices; a character keeps what it has.
 
 ## Content health (Content page)
 
@@ -159,6 +183,42 @@ A grant or a requirement names another element by its id. Some of these ids are 
   installed. When the missing element arrives later, the next update imports the elements that name it once more, and the
   grant or requirement works from then on.
 
+## What an entry asks for (prerequisites)
+
+Aurora's files give a prerequisite twice: as an expression and as words ("Prerequisite: Strength 13, Planescape Campaign").
+Starfall reads both, and the server gives each option of a choice one of four answers. The builder shows them, and the
+server refuses a pick by the same judgement, whoever asks:
+
+| Answer | In the builder |
+|---|---|
+| The character meets it | offered |
+| The character does not | left out; **Show all options** lists it, with what it needs |
+| Starfall cannot tell | listed and marked **Ask your DM**, with what is asked; the player takes it only after saying the DM agreed |
+| The DM agreed to one of the last two | taken, with a note of it and its date on the character |
+
+- **What Starfall cannot check is never taken as met.** A campaign, renown, a deed in the story, "a warlock feature that
+  curses", a kind of condition 5etools starts to use tomorrow: the DM decides. Where the content can answer, it does: "a
+  Warlock cantrip that deals damage" is worked out from the spells that are installed, "any non-good alignment" from the
+  alignments.
+- **Words alone.** Home-made content often gives no expression. Ability scores and levels written the way the books write
+  them ("Strength 13", "Level 4+, Strength or Dexterity 13+", "4th level") are then checked, and the DM is asked the rest; the
+  whole of it where a comma may mean "or" ("Strength 13, Dexterity 13 or a shield").
+- **Aurora's optional rules** (the Dungeon Master's Guide's firearms, Bladesinging for someone who is neither elf nor half-elf) are switches in
+  the Aurora app. Which of them a table uses is the DM's to say, so here they are such a question.
+- **Levels.** In an option of a class ("3rd level" of an invocation) it is the level in that class; in a feat it is the
+  character's level.
+- **A choice's current pick counts for nothing** when its alternatives are judged: it is given back first, with everything
+  it brought (one Dragonmark feat can be changed for another; a score it raised does not qualify for its successor).
+- **Another class** asks for the ability scores of the new class and of the classes the character has, as both Player's
+  Handbooks say.
+- **What a character already has is never taken away.** A pick whose prerequisites are not met any more, or that came with an
+  Aurora file, is marked under the choice; the player can note that the DM agreed. A rule inside an entry with a condition
+  Starfall cannot check does not apply; something granted that asks for one stays.
+
+The import lists what is left to the DM as a note and an id that is not installed as a warning (`requirement-unsupported`).
+`RequirementTerms` says which terms Starfall can check and reads plain words; `Services/BuiltIn/RequirementWords.cs`
+completes the expressions from words that need the installed content.
+
 ## Limits
 
 - Only the wording above is recognised, and only on magic items. Feats, features and species traits keep Aurora's
@@ -167,10 +227,9 @@ A grant or a requirement names another element by its id. Some of these ids are 
   ("Van Richten's Guide to/To Ravenloft"). A name that belongs to no such element stays as it is.
 - A held update's content files are already on disk; only the live database is held. A manual import of that index
   applies them.
-- 5etools copies of other entries (`copied-entry`) are left out, not guessed: the entry they copy is used.
-- A class under another name (`reskin`: World of Warcraft's Mage is the Wizard) is left out too; its class is used. Two of
-  that book's thirteen, the Death Knight and the Demon Hunter, change a few features and have a subclass of their own:
-  those are not translated.
+- A class under another name (`reskin`) is left out and its class is used. Two of World of Warcraft's thirteen, the Death
+  Knight and the Demon Hunter, change a few features and have a subclass of their own: those are not translated.
+- A species from another book with the name of one Aurora has is left out: Aurora's is used.
 - An optional background feature (the Origin Feat option of a 2014 background) is given next to the background's own
   feature, which it should replace. Applying that would take a feature, and what was chosen for it, from characters that
   have both; for now players leave the replaced one unused. The import reports these options (`grant-unresolved`).
@@ -190,8 +249,9 @@ They are **not removed automatically**, on purpose:
 
 The cost of keeping them is a second entry of the same name in a picker, labelled with its book.
 
-Ten magic items were generated although Aurora has them in the same book as ordinary equipment (a "Barking Box"). They are
-no longer made; copies in a database that already has them stay, for the same reasons.
+Ten magic items were generated although Aurora has them in the same book as ordinary equipment (a "Barking Box"), and 39
+because Aurora writes their name in another order or spelling ("+1 Moon Sickle"). They are no longer made;
+copies in a database that already has them stay, for the same reasons, and are kept up to date.
 
 **Entries upstream renames or drops** stay too: an import adds and updates, it never deletes. When upstream gives an entry
 another id, the database has the old one beside its successor. Measured on a real install on 2026-12-23: about 40 features,

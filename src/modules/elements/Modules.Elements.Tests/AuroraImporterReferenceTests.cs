@@ -178,6 +178,48 @@ public class AuroraImporterReferenceTests
         ((string?)grant.Attribute("requirements")).Should().Be("!ID_test_AGENT,ID_TEST_NOWHERE");
     }
 
+    // what nothing can check used to count as met without a word (words only) or as failed (a term of no known kind)
+    [TestMethod]
+    public async Task WhatAnElementAsksForAndNothingCanCheck_IsLeftToTheDm_AndSaid()
+    {
+        Homebrew("asks.xml", """
+            <element name="Gate Friend" type="Feat" source="Test" id="ID_TEST_GATE"><prerequisite>Testland Campaign</prerequisite><rules><stat name="test" value="1" /></rules></element>
+            <element name="Oddity" type="Feat" source="Test" id="ID_TEST_ODDITY"><prerequisite>Full Moon</prerequisite><requirements>[moon phase]</requirements><rules><stat name="test" value="1" requirements="[dm:Full Moon]" /></rules></element>
+            <element name="Knower" type="Feat" source="Test" id="ID_TEST_KNOWER"><prerequisite>Origin Feat</prerequisite><rules><stat name="test" value="1" /></rules></element>
+            <element name="Elves" type="Race" source="Test" id="ID_TEST_RACE_ELF" />
+            <element name="Bladedance" type="Option" source="Test" id="ID_TEST_OPTION_BLADEDANCE"><description><p>Your DM can lift the restriction.</p></description></element>
+            <element name="Path of Blades" type="Archetype" source="Test" id="ID_TEST_BLADES"><requirements>ID_TEST_RACE_ELF||ID_TEST_OPTION_BLADEDANCE</requirements>
+              <rules><stat name="test" value="1" requirements="!ID_TEST_OPTION_BLADEDANCE" /></rules></element>
+            <element name="Tinker" type="Class" source="Test" id="ID_TEST_CLASS_TINKER">
+              <multiclass id="ID_TEST_MULTICLASS_TINKER"><prerequisite>The guild's blessing</prerequisite></multiclass>
+            </element>
+            <element name="Scholar" type="Class" source="Test" id="ID_TEST_CLASS_SCHOLAR">
+              <multiclass id="ID_TEST_MULTICLASS_SCHOLAR"><prerequisite>Intelligence 13</prerequisite><requirements /></multiclass>
+            </element>
+            """);
+
+        var result = await ImportAsync();
+
+        string Asks(string id) => Get(id).GetRequiredComponent<PrerequisitesComponent>().Requirements;
+        Asks("ID_TEST_GATE").Should().Be("[dm:Testland Campaign]");
+        Asks("ID_TEST_ODDITY").Should().Be("[moon phase]", "an expression is left as it is written");
+        Asks("ID_TEST_KNOWER").Should().BeEmpty("the kind of feat it is asks for nothing");
+        Asks("ID_TEST_MULTICLASS_TINKER").Should().Be("[dm:The guild's blessing]");
+        Asks("ID_TEST_MULTICLASS_SCHOLAR").Should().Be("[int:13]", "a score is checked, also where only the words name it");
+        // an optional rule is the DM's to use; a rule that asks whether it is used still finds that it is not
+        Asks("ID_TEST_BLADES").Should().Be($"{IdOf("ID_TEST_RACE_ELF").Value}||[dm:the optional rule “Bladedance”]");
+        Get("ID_TEST_BLADES").GetComponents<StatisticRuleComponent>().Single().Requirements.Should().Be($"!{IdOf("ID_TEST_OPTION_BLADEDANCE").Value}");
+        result.Diagnostics.Where(d => d.Code == ImportDiagnosticCode.RequirementUnsupported).Select(d => (d.Severity, d.Message)).Should().BeEquivalentTo([
+            (ImportDiagnosticSeverity.Info, "Gate Friend asks for something Starfall cannot check (Testland Campaign): the builder offers it when the DM agrees."),
+            (ImportDiagnosticSeverity.Info, "Path of Blades asks for something Starfall cannot check (the optional rule “Bladedance”): the builder offers it when the DM agrees."),
+            (ImportDiagnosticSeverity.Info, "Tinker (multiclass) asks for something Starfall cannot check (The guild's blessing): the builder offers it when the DM agrees."),
+            (ImportDiagnosticSeverity.Warning, "Oddity asks for something Starfall cannot check (moon phase): the builder offers it when the DM agrees."),
+            (ImportDiagnosticSeverity.Warning, "Oddity's requirements use [dm:Full Moon], which Starfall cannot check: it counts as never true."),
+        ]);
+        // a condition for the DM is how the book means it, no part of the element that is missing
+        result.Entries.Partial.Should().Be(1, "only Oddity has something that does not work as written");
+    }
+
     [TestMethod]
     public async Task AnElementThatNamesSomethingMissing_IsImportedAgainWhenItArrives()
     {

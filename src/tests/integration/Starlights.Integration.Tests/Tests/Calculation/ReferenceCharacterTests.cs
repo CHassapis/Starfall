@@ -118,7 +118,7 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
 
     // character legality: the server refuses a pick its choice does not offer, and one whose requirements are not met
     // (a feat needing Strength 13 on a Strength 10 character); a replayed pick may be taken anyway (allowIneligible),
-    // and the choices list then marks it as not legal, with what it needs
+    // and the choices list then marks it as not legal, with what it needs (a DM's exceptions: ReferenceCharacterTests.Legality)
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task APick_IsRefusedWhenNotOfferedOrNotEligible_AndAnAllowedExceptionIsMarked()
@@ -204,7 +204,7 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
         picked["name"]!.GetValue<string>().Should().Be("Open Feat");
         picked["warning"]?.GetValue<string>().Should().BeNull();
 
-        // a replayed pick: allowed explicitly, and marked
+        // a replayed pick (an Aurora file's): taken as it is, and marked
         (await Register(Option("Strong Feat"), allowIneligible: true)).StatusCode.Should().Be(HttpStatusCode.OK);
         await builder.SettleAsync();
         var marked = (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!["selected"]!;

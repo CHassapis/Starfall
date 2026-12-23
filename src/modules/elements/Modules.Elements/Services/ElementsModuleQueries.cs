@@ -113,11 +113,14 @@ internal class ElementsModuleQueries : IElementsModuleQueries
         }
 
         var version = ElementsContentVersion.Current;
-        var requirements = await _persistence.GetRepository<IElementsRepository>().GetRuleRequirementsAsync();
+        var repository = _persistence.GetRepository<IElementsRepository>();
+        var requirements = await repository.GetRuleRequirementsAsync();
         // an element's own requirements too: gaining a subclass's "… Feature Replacement" switches off the class
-        // feature that requires its absence
-        var own = await GetElementRequirements();
-        var ids = requirements.Concat(own.Values)
+        // feature that requires its absence. Only those of what a rule grants: what a player picks is judged when it is
+        // picked, and stays (a damaging cantrip opens Agonizing Blast, and changes nothing the character has)
+        var granted = await repository.GetIncludedElementsAsync();
+        var own = (await GetElementRequirements()).Where(r => granted.Contains(r.Key)).Select(r => r.Value);
+        var ids = requirements.Concat(own)
             .SelectMany(r => r.Split([',', '|', '!', '(', ')', ' '], StringSplitOptions.RemoveEmptyEntries))
             .Select(term => Guid.TryParse(term, out var id) ? id : Guid.Empty)
             .Where(id => id != Guid.Empty)

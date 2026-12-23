@@ -53,12 +53,11 @@ internal sealed class AuroraImporter : IAuroraImporter
         ["Archetype"] = ElementTypeConstants.SubClass,
     };
 
-    // namespace for the deterministic (UUIDv5) element ids derived from Aurora ids, so grants
-    // across files resolve to the same element and re-running an import does not duplicate anything
     // written on every element's stored XML: an update re-creates an element whose XML changed, so raising this when
     // the importer makes something new of the same XML (2: appends and every element's prerequisites; 3: Aurora's
-    // built-in marks as elements) re-creates them all once, with no --replace needed
-    private const string ImportVersion = "3";
+    // built-in marks as elements; 4: optional rules and prerequisites in words) re-creates them all once, with no
+    // --replace needed
+    private const string ImportVersion = "4";
 
     // the ids an element names and the content does not have, kept on its stored XML: when one arrives later (its book is
     // added, upstream mends it) that XML differs, so an update re-creates the element and the grant or requirement works
@@ -234,15 +233,19 @@ internal sealed class AuroraImporter : IAuroraImporter
         var importedByType = new SortedDictionary<string, int>();
         var made = new List<(string Id, bool TextOnly)>();
 
-        // a requirement term no character can meet (an id that is not in the content, a term of no known kind)
-        void Unsupported(AuroraElement aurora, string? requirements)
+        // what a requirement asks for that Starfall cannot check: an id that is not in the content (nobody has it), a term of
+        // no known kind, a condition for the DM. A rule's never holds then; of what an element itself asks for, the builder
+        // leaves the last two to the DM
+        void Unchecked(AuroraElement aurora, string? requirements, bool ofRule = false)
         {
-            foreach (var term in RequirementTerms.Unknown(requirements).Where(t => !BuiltIn.BuiltInContent.IsReadDirectly(t)))
+            foreach (var term in RequirementTerms.Unchecked(requirements).Where(t => !BuiltIn.BuiltInContent.IsReadDirectly(t)))
             {
-                diagnostics.Add(new ImportDiagnostic(ImportDiagnosticSeverity.Warning, ImportDiagnosticCode.RequirementUnsupported, ImportDiagnostic.ImporterOf(aurora.File),
-                    AuroraId.IsMatch(term)
-                        ? $"{aurora.Name}'s requirements name {term}, which is not in the content: it counts as something no character has."
-                        : $"{aurora.Name}'s requirements use {term}, which Starfall cannot check: it counts as never true.")
+                var kind = RequirementTerms.Classify(term);
+                diagnostics.Add(new ImportDiagnostic(kind == RequirementTermKind.Dm && !ofRule ? ImportDiagnosticSeverity.Info : ImportDiagnosticSeverity.Warning,
+                    ImportDiagnosticCode.RequirementUnsupported, ImportDiagnostic.ImporterOf(aurora.File),
+                    kind == RequirementTermKind.Missing ? $"{aurora.Name}'s requirements name {term}, which is not in the content: it counts as something no character has."
+                    : ofRule ? $"{aurora.Name}'s requirements use {term}, which Starfall cannot check: it counts as never true."
+                    : $"{aurora.Name} asks for something Starfall cannot check ({RequirementTerms.Words(term)}): the builder offers it when the DM agrees.")
                 { File = aurora.File, ElementId = aurora.Id, ElementName = aurora.Name, Detail = term });
             }
         }
@@ -314,8 +317,8 @@ internal sealed class AuroraImporter : IAuroraImporter
             {
                 ownRequirements = AnyEdition(ownRequirements, byId, sameName ??= SameName(byId));
             }
-            var check = Convert(ownRequirements, byId);
-            Unsupported(aurora, check);
+            var check = Convert(OptionalRules(ownRequirements, byId), byId);
+            Unchecked(aurora, check);
             if (!string.IsNullOrEmpty(prerequisite) || check is not null)
             {
                 Attach("prerequisites", id =>
@@ -329,7 +332,7 @@ internal sealed class AuroraImporter : IAuroraImporter
             foreach (var rule in aurora.Rules)
             {
                 var requirements = RequirementsOf(rule, byId);
-                Unsupported(aurora, requirements);
+                Unchecked(aurora, requirements, ofRule: true);
 
                 if (ParseInt(rule.Attribute("level")) is null && !string.IsNullOrWhiteSpace((string?)rule.Attribute("level")))
                 {
@@ -602,6 +605,9 @@ internal sealed class AuroraImporter : IAuroraImporter
                 elements.Select(e => new FiveETools.AuroraCatalogElement((string)e.Attribute("id")!, (string)e.Attribute("name")!, (string)e.Attribute("type")!,
                     (string?)e.Attribute("source"), ((string?)e.Element("supports"))?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [], e)));
         }
+        // and what a prerequisite says beyond its requirements, or without any: checked where the content can tell, else the DM's
+        var written = documents.SelectMany(d => d.Document.Descendants("element")).ToList();
+        new BuiltIn.RequirementWords(written).Complete(written);
         foreach (var (file, document) in documents)
         {
             AddDocument(file, document);
@@ -888,6 +894,15 @@ internal sealed class AuroraImporter : IAuroraImporter
                 ? $"({string.Join("||", all.Order(StringComparer.Ordinal))})"
                 : m.Value);
 
+    /// <summary>
+    /// Aurora's Options in what an element asks for, as questions for the DM: rules a campaign uses or not (the DMG's
+    /// Firearms; "your DM can lift this restriction" of Bladesinging). A player switches them on in Aurora; Starfall has no
+    /// such switch, and which optional rules a table uses is not the player's to say.
+    /// </summary>
+    private static string? OptionalRules(string? expression, Dictionary<string, AuroraElement> catalog) =>
+        string.IsNullOrEmpty(expression) ? expression : AuroraId.Replace(expression, m =>
+            catalog.TryGetValue(m.Value, out var element) && element.Type == "Option" ? RequirementTerms.AskDm($"the optional rule “{element.Name}”") : m.Value);
+
     // Aurora ids of imported elements as their element ids, the others left as they are
     private static string? Convert(string? expression, Dictionary<string, AuroraElement> catalog) =>
         string.IsNullOrEmpty(expression) ? null : AuroraId.Replace(expression, m => catalog.ContainsKey(m.Value) ? ToGuid(m.Value).ToString() : m.Value);
@@ -907,7 +922,8 @@ internal sealed class AuroraImporter : IAuroraImporter
             new XAttribute("id", multiclassId),
             new XElement("description", new XElement("p", text)),
             new XElement("prerequisite", prerequisite ?? string.Empty),
-            multiclass.Element("requirements") is { } requirements ? new XElement("requirements", requirements.Value) : null,
+            ((string?)multiclass.Element("requirements") is { } requirements && !string.IsNullOrWhiteSpace(requirements) ? requirements : RequirementTerms.FromWords(prerequisite)) is { } asked
+                ? new XElement("requirements", asked) : null,
             new XElement("rules",
                 (multiclass.Element("rules")?.Elements() ?? []).Select(rule => new XElement(rule)),
                 new XElement("grant", new XAttribute("type", "Class"), new XAttribute("id", classId))));

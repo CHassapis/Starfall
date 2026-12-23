@@ -143,6 +143,9 @@ internal class ElementsRepository : RepositoryBase<Element>, IElementsRepository
         return rows.GroupBy(r => r.OwningElement.Value).ToDictionary(g => g.Key, g => g.First().Requirements);
     }
 
+    public async Task<HashSet<Guid>> GetIncludedElementsAsync() =>
+        (await Context.Set<IncludeRuleComponent>().AsNoTracking().Select(r => r.IncludeElement).Distinct().ToListAsync()).Select(id => id.Value).ToHashSet();
+
     public async Task<Dictionary<string, Guid>> GetElementIdsByAuroraIdsAsync(IReadOnlyCollection<string> auroraIds)
     {
         var ids = auroraIds.Distinct().ToList();

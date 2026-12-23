@@ -23,6 +23,8 @@ export type SearchSelectOption = {
   details?: { label: string; value: string }[];
   /** What it needs, for the details strip ("Wizard Level 5"). */
   needs?: string | null;
+  /** What it asks for that Starfall cannot check: listed like the others, taken on the DM's word (onTakeAnyway). */
+  askDm?: string | null;
 };
 
 // long lists (all spells, all feats) render the first matches only; typing narrows them down
@@ -61,8 +63,8 @@ export function SearchSelect({
   onOpenChange?: (open: boolean) => void;
   onSelect: (id: string) => void;
   /**
-   * Taking an option the character can't take yet, as an exception the DM agreed to (the caller confirms it and the
-   * server records it as not legal): offered under a highlighted unavailable option when given.
+   * Taking an option on the DM's word (the caller confirms it and the server keeps a note of it): one the character does
+   * not meet the requirements of, offered under it when it is highlighted, or one only the DM can tell about.
    */
   onTakeAnyway?: (id: string) => void;
   onClear?: () => void;
@@ -76,8 +78,9 @@ export function SearchSelect({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [selection, setSelection] = useState<FacetSelection>({});
-  // only the options the character can take now, unless the player asks to see all of them (what a later level
-  // brings, why one is out of reach); the unavailable ones stay disabled either way, the server refuses them too
+  // only the options the character can take now (or the DM can allow), unless the player asks to see all of them (what
+  // a later level brings, why one is out of reach); the unavailable ones stay disabled either way, the server refuses
+  // them too
   const [showAll, setShowAll] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
   const listRef = useRef<HTMLDivElement>(null);
@@ -90,8 +93,6 @@ export function SearchSelect({
     () => (facets ?? []).map((facet) => ({ facet, values: facetValues(options ?? [], facet) })).filter((g) => g.values.length > 0),
     [facets, options],
   );
-  // "only what I can take" when some options can't be taken yet (a feat or plan for a higher level)
-
   const ticked = Object.values(selection).reduce((n, v) => n + v.length, 0);
   const unavailable = useMemo(() => unavailableCount(options ?? [], value), [options, value]);
   const hasFilters = groups.length > 0;
@@ -108,14 +109,18 @@ export function SearchSelect({
   const shownLines = useMemo(() => lines.slice(0, MAX_SHOWN), [lines]);
   const shown = useMemo(() => shownLines.map((l) => l.option), [shownLines]);
 
-  // start on the current pick when the list opens or its options arrive
+  // start on the current pick when the list opens or its options arrive; when they arrive again (the character was worked
+  // out anew meanwhile) the highlight stays on the option the player was at
+  const highlighted = useRef<string | null>(null);
   useEffect(() => {
-    if (open) setActive(Math.max(0, shown.findIndex((o) => o.id === value)));
+    const at = (id?: string | null) => (id ? shown.findIndex((o) => o.id === id) : -1);
+    if (open) setActive(Math.max(0, at(highlighted.current) >= 0 ? at(highlighted.current) : at(value)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, options]);
 
   const activeId = open ? (shown[active]?.id ?? null) : null;
   useEffect(() => {
+    highlighted.current = activeId;
     onHighlight?.(activeId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId]);
@@ -148,10 +153,16 @@ export function SearchSelect({
 
   function pick(option: SearchSelectOption) {
     if (option.disabled && option.id !== value) return;
+    if (option.askDm && option.id !== value) return takeAnyway(option);
     // a version chosen over others: its book comes first in the next lists
     if (hasVersions(option, options ?? [])) rememberBook(option.source);
     changeOpen(false);
     if (option.id !== value) onSelect(option.id);
+  }
+
+  function takeAnyway(option: SearchSelectOption) {
+    changeOpen(false);
+    onTakeAnyway?.(option.id);
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -386,21 +397,18 @@ export function SearchSelect({
               </dl>
             )}
             {current.needs && (
-              <p className={cn("mt-1", current.disabled ? "text-destructive" : "text-muted-foreground")}>
+              <p className={cn("mt-1", current.disabled ? "text-destructive" : current.askDm ? "text-[var(--warning)]" : "text-muted-foreground")}>
                 Needs {current.needs}
-                {current.disabled ? ": not met yet" : ": met"}
+                {current.disabled ? ": not met yet" : current.askDm ? ": ask your DM, Starfall cannot check it" : ": met"}
               </p>
             )}
-            {current.disabled && current.id !== value && onTakeAnyway && (
+            {(current.disabled || current.askDm) && current.id !== value && onTakeAnyway && (
               <button
                 type="button"
-                onClick={() => {
-                  changeOpen(false);
-                  onTakeAnyway(current.id);
-                }}
+                onClick={() => takeAnyway(current)}
                 className="mt-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground max-sm:min-h-9"
               >
-                Take it anyway (your DM agreed)…
+                {current.disabled ? "Take it anyway (your DM agreed)…" : "Take it (your DM agreed)…"}
               </button>
             )}
           </div>

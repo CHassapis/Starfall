@@ -4663,6 +4663,10 @@
           "elementId": {
             "type": "string",
             "format": "uuid"
+          },
+          "dmAgreed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -4993,6 +4997,25 @@
               "null",
               "string"
             ]
+          },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -11384,6 +11407,12 @@
           },
           "eligible": {
             "type": "boolean"
+          },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11425,6 +11454,31 @@
           },
           "name": {
             "type": "string"
+          },
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -12094,6 +12148,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "dmAgreed": {
+            "type": "boolean"
+          },
           "allowIneligible": {
             "type": "boolean"
           }
@@ -12658,6 +12715,12 @@
           },
           "eligible": {
             "type": "boolean"
+          },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "spell": {
             "oneOf": [

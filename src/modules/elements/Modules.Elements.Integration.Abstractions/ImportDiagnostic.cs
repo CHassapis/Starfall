@@ -140,8 +140,9 @@ public enum ImportDiagnosticCode
     [JsonStringEnumMemberName("element-incomplete")] ElementIncomplete,
 
     /// <summary>
-    /// A requirement names an id that is not in the content, or a term Starfall cannot check: it never holds (so with a
-    /// "!" before it, it always does). The element is imported with it as written.
+    /// A requirement names an id that is not in the content, or something Starfall cannot check. A missing id never holds
+    /// (so with a "!" before it, it always does), nor does anything a rule asks for that cannot be checked; what an element
+    /// itself asks for ("Planescape Campaign") is left to the DM. The element is imported with it as written.
     /// </summary>
     [JsonStringEnumMemberName("requirement-unsupported")] RequirementUnsupported,
 

@@ -61,6 +61,24 @@ public class ElementsModuleQueriesTests
         result.Should().BeEquivalentTo(new Dictionary<Guid, string> { [wildShape] = $"!{replacement}" });
     }
 
+    // each element in it costs a pass over the whole character when picked
+    [TestMethod]
+    public async Task GetElementsReferencedByRequirements_CountsOwnRequirements_OfWhatARuleGrants()
+    {
+        var (background, replacement, cantrip, wildShape, invocation) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        _elementsRepositoryMock.Setup(x => x.GetElementsByTypeAsync("Option")).ReturnsAsync([]);
+        _elementsRepositoryMock.Setup(x => x.GetRuleRequirementsAsync()).ReturnsAsync([$"!{background},[str:13]"]);
+        _elementsRepositoryMock.Setup(x => x.GetIncludedElementsAsync()).ReturnsAsync([wildShape]);
+        _elementsRepositoryMock.Setup(x => x.GetElementRequirementsAsync()).ReturnsAsync(new Dictionary<Guid, string>
+        {
+            [wildShape] = $"!{replacement}",
+            // picked, never granted: gaining the cantrip changes nothing the character has
+            [invocation] = $"([level:warlock:2],{cantrip})||[dm:The patron's favor]",
+        });
+
+        (await _queries.GetElementsReferencedByRequirements()).Should().BeEquivalentTo([background, replacement]);
+    }
+
     [TestMethod]
     public async Task GetCharacterCreationElements_ReturnsEmpty_WhenNoElements()
     {

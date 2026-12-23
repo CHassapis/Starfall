@@ -70,6 +70,10 @@ describe("spell printing identity", () => {
     expect(groupSpellOptions(options, "mixed", undefined, context(facts("a"), facts("b")))[0].option.elementId).toBe("b");
     expect(options).toEqual(before);
   });
+  it("prefers a reprint the DM can allow over one that is not met", () => {
+    const options = [spell("a", old, { eligible: false }), spell("b", supplement, { eligible: false, askDm: "Ravenloft Campaign" })];
+    expect(groupSpellOptions(options, "mixed", undefined, context(facts("a"), facts("b")))[0].option.elementId).toBe("b");
+  });
   it("normalizes name punctuation/spacing while preserving distinct spell names", () => {
     const ctx = context(facts("a"), facts("b"), facts("c"));
     const result = groupSpellOptions([spell("a", old, { name: "  Melf’s  Acid Arrow " }), spell("b", supplement, { name: "Melf's Acid Arrow" }), spell("c", old, { name: "Acid Splash" })], "mixed", undefined, ctx);

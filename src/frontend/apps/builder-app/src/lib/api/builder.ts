@@ -28,8 +28,22 @@ export interface BuilderChoice {
   slots: number;
   /** may stay empty (a deity, Aurora's optional choices) */
   optional: boolean;
-  /** the pick; `warning`: its requirements are not met now (an older pick, a character built elsewhere): shown, never removed */
-  selected: { elementId: string; name: string; source: string | null; warning?: string | null } | null;
+  selected: ({ elementId: string; name: string; source: string | null } & PickMarks) | null;
+}
+
+/**
+ * What is said about something the character took when it is not known to meet what that asks for: one of the three, as
+ * a sentence. Shown with it; the server never removes or changes a pick for it.
+ */
+export interface PickMarks {
+  /** its requirements are not met now (an older pick, a character built elsewhere) */
+  warning?: string | null;
+  /** Starfall cannot tell whether they are met (a campaign, an optional rule) */
+  askDm?: string | null;
+  /** either of the two, and the DM agreed */
+  allowed?: string | null;
+  /** when that was noted */
+  allowedAt?: string | null;
 }
 
 export interface PlayerSummary {
@@ -91,11 +105,10 @@ export function useChoiceOptions(characterId: string, ruleId: string, enabled: b
 export function usePickChoice(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    // allowIneligible: an exception the DM agreed to (the builder asks first); the choices list marks it as not legal
-    mutationFn: ({ choice, elementId, allowIneligible }: { choice: BuilderChoice; elementId: string; allowIneligible?: boolean }) =>
-      allowIneligible
-        ? apiClient.post(`/api/characters/${characterId}/builder/selection-rules/${choice.ruleId}/register`, { parentRegistration: choice.registrationId, elementId, allowIneligible: true })
-        : registerSelection(apiClient, characterId, choice.ruleId, { parentRegistration: choice.registrationId, elementId }),
+    // dmAgreed: an exception the DM agreed to (the builder asks first), kept on record with the pick. With the pick the
+    // choice already has, only that is noted
+    mutationFn: ({ choice, elementId, dmAgreed }: { choice: BuilderChoice; elementId: string; dmAgreed?: boolean }) =>
+      registerSelection(apiClient, characterId, choice.ruleId, { parentRegistration: choice.registrationId, elementId, ...(dmAgreed && { dmAgreed }) }),
     onSettled: () => refreshCharacter(qc, characterId),
   });
 }
@@ -140,11 +153,13 @@ export interface MulticlassOption {
   name: string;
   source: string;
   prerequisite: string | null;
-  /** the character meets the prerequisite (ability scores) */
+  /** the character meets the prerequisites (ability scores), the class's own and those of the classes it has */
   eligible: boolean;
+  /** what it asks for that only the DM can tell */
+  askDm?: string | null;
 }
 
-export interface MulticlassTaken {
+export interface MulticlassTaken extends PickMarks {
   extraId: string;
   elementId: string;
   name: string;
@@ -161,7 +176,9 @@ export function useMulticlass(characterId: string) {
 export function useAddMulticlass(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (elementId: string) => apiClient.post<{ elementId: string }, MulticlassTaken>(`/api/characters/${characterId}/multiclass`, { elementId }),
+    // dmAgreed: as for a pick (see usePickChoice); with a class the character already took, only that is noted
+    mutationFn: ({ elementId, dmAgreed }: { elementId: string; dmAgreed?: boolean }) =>
+      apiClient.post<{ elementId: string; dmAgreed?: boolean }, MulticlassTaken>(`/api/characters/${characterId}/multiclass`, { elementId, ...(dmAgreed && { dmAgreed }) }),
     onSettled: () => {
       refreshCharacter(qc, characterId);
       qc.invalidateQueries({ queryKey: ["builder", characterId, "multiclass"] }).catch(() => {});

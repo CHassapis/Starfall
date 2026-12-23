@@ -11,7 +11,8 @@ namespace Starlights.Modules.Characters.Services.Processing;
 /// when the character has an element of that type (a feat's "the ability to cast at least one spell"); an equipment term
 /// <c>[equipped:armor:none]</c> (Aurora's equipped conditions) when the character's equipment matches it.
 /// Anything unknown (a value the character does not have, ids of elements that were not imported) does not hold,
-/// so "!ID_SOMETHING_UNKNOWN" is met.
+/// so "!ID_SOMETHING_UNKNOWN" is met. Whether a character may take something is asked with <see cref="Judge"/>, which
+/// tells "not met" from "Starfall cannot tell".
 /// </summary>
 public static class RequirementsExpression
 {
@@ -19,8 +20,8 @@ public static class RequirementsExpression
         Evaluate(expression, hasElement, name => name is "level" or "character" ? characterLevel : null);
 
     /// <param name="value">A bracket term's value by its lowercase Aurora name ("str", "level:warlock"); null when unknown.</param>
-    /// <param name="unknown">What a term nothing can check counts as (<see cref="RequirementTermKind.Unknown"/>).</param>
-    public static bool Evaluate(string expression, Func<Guid, bool> hasElement, Func<string, int?> value, Func<string, bool>? equipped = null, bool unknown = false)
+    /// <param name="uncheckable">What a term nothing can check counts as (<see cref="RequirementTerms.Unchecked"/>): not held unless given.</param>
+    public static bool Evaluate(string expression, Func<Guid, bool> hasElement, Func<string, int?> value, Func<string, bool>? equipped = null, Func<string, bool>? uncheckable = null)
     {
         var tokens = RequirementTerms.Tokenize(expression);
         var position = 0;
@@ -43,7 +44,7 @@ public static class RequirementsExpression
                 case RequirementTermKind.Type:
                     return value(inner.Trim().ToLowerInvariant()) is > 0;
                 default:
-                    return unknown;
+                    return uncheckable?.Invoke(term) ?? false;
             }
         }
 
@@ -94,4 +95,43 @@ public static class RequirementsExpression
 
         return Or();
     }
+
+    /// <summary>
+    /// Whether a character meets what something asks for, told apart from what Starfall cannot tell: an expression whose
+    /// outcome hangs on a term only the table can answer (<c>[dm:Planescape Campaign]</c>) or one of no known kind is
+    /// neither met nor failed. An element that is not in the content is no such term: nobody has it.
+    /// </summary>
+    public static RequirementJudgement Judge(string? expression, Func<Guid, bool> hasElement, Func<string, int?> value, Func<string, bool>? equipped = null)
+    {
+        if (string.IsNullOrWhiteSpace(expression))
+        {
+            return RequirementJudgement.IsMet;
+        }
+
+        var open = RequirementTerms.Unchecked(expression).Where(t => RequirementTerms.Classify(t) != RequirementTermKind.Missing).ToList();
+        bool With(Func<string, bool> held) => Evaluate(expression, hasElement, value, equipped, term => open.Contains(term) && held(term));
+
+        var (least, most) = (With(_ => false), With(_ => true));
+        if (least == most)
+        {
+            return least ? RequirementJudgement.IsMet : RequirementJudgement.NotMet;
+        }
+        // the terms it hangs on: those that change the outcome by themselves (in "a Planescape campaign, or a Dragonlance
+        // campaign and level 4" the second does not below level 4); where none does so alone, all of them
+        var hinges = open.Where(t => With(other => other == t) != least || With(other => other != t) != most).ToList();
+        return new(false, (hinges.Count > 0 ? hinges : open).ConvertAll(RequirementTerms.Words));
+    }
+}
+
+/// <summary>
+/// Whether a character meets a requirement. <see cref="AskDm"/>: what it hangs on that Starfall cannot check (a campaign,
+/// an optional rule), in words: then it is not known to be met, and the DM decides. Empty when Starfall can tell.
+/// </summary>
+public sealed record RequirementJudgement(bool Met, IReadOnlyList<string> AskDm)
+{
+    public static readonly RequirementJudgement IsMet = new(true, []);
+    public static readonly RequirementJudgement NotMet = new(false, []);
+
+    /// <summary>Neither met nor failed: the DM decides.</summary>
+    public bool Unknown => AskDm.Count > 0;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpellOptionDataModel } from "@starlights/api-client";
-import { castingKind, facetValues, filterOptions, pickerOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount, rulesOf, sourceFacets, SOURCE_FACETS } from "./option-filters";
+import { castingKind, facetValues, filterOptions, notMet, pickerOptions, requirementHint, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount, rulesOf, sourceFacets, SOURCE_FACETS } from "./option-filters";
 
 const fireball: SpellOptionDataModel = { level: 3, school: "Evocation", castingTime: "1 action", range: "150 feet", duration: "Instantaneous", components: "V, S, M", lists: ["Wizard", "Sorcerer", "Damaging Spell", "Spell Saving Throw", "UA Wizard"] };
 const shield: SpellOptionDataModel = { level: 1, school: "Abjuration", castingTime: "1 reaction", range: "Self", duration: "1 round" };
@@ -71,6 +71,21 @@ describe("filtering a list", () => {
       // the search still applies to it
       expect(pickerOptions(invocations, "mask", {}, false, "lifedrinker").map((o) => o.id)).toEqual(["mask"]);
     });
+  });
+
+  // the server tells three apart: met, not met, and what only the DM can tell
+  it("hides what is not met, and lists what only the DM can tell with the question", () => {
+    const met = { eligible: true, prerequisite: "Strength 13" };
+    const unmet = { eligible: false, prerequisite: "Level 8+, Planescape Campaign", askDm: null };
+    const unknown = { eligible: false, prerequisite: "Level 4+, Planescape Campaign", askDm: "Planescape Campaign" };
+    expect([met, unmet, unknown, {}].map(notMet)).toEqual([false, true, false, false]);
+    expect([met, unmet, unknown, {}, { eligible: false }].map(requirementHint)).toEqual([
+      "Strength 13",
+      "Needs Level 8+, Planescape Campaign",
+      "Ask your DM: Planescape Campaign",
+      null,
+      "Needs something you don't have yet",
+    ]);
   });
 
   it("offers chips only for groups that tell the options apart, in their own order", () => {

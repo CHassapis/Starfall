@@ -28,6 +28,7 @@ public class FiveEToolsRulesTests
         Aurora("ID_SPELL_SHINE", "Spell", "Shine"),
         Aurora("ID_SPELL_FLARE", "Spell", "Flare"),
         Aurora("ID_OPTION_KNOWN", "Class Feature", "Known Trick", "The Test Book", "Test Trick"),
+        Aurora("ID_INTERNAL_GRANTS_FIGHTING_STYLE_FEATURE", "Grants", "Fighting Style Feature"),
     ];
 
     // ---- prerequisites ----
@@ -39,10 +40,18 @@ public class FiveEToolsRulesTests
     [DataRow("different conditions are all needed", """{"level": 4, "proficiency": [{"skill": "arcana"}]}""", "Level 4+, Proficiency in Arcana", "([character:4],ID_PROFICIENCY_SKILL_ARCANA)")]
     [DataRow("a class level", """{"level": {"level": 5, "class": {"name": "Test Knight"}}}""", "Level 5+ Test Knight", "[level:test-knight:5]")]
     [DataRow("any feat of a kind", """{"featCategory": ["D"]}""", "Any Dragonmark Feat", "(ID_5ETOOLS_FEAT_TST_MARK_OF_DOORS||ID_5ETOOLS_FEAT_TST_MARK_OF_STORMS)")]
+    [DataRow("no other feat of a kind that has none", """{"exclusiveFeatCategory": ["EB"]}""", "No Other Epic Boon Feat", null)]
     [DataRow("any spell at all", """{"spellcasting": true}""", "The Ability to Cast at Least One Spell", "[type:spell]")]
-    [DataRow("a campaign is for the table to say: it counts as met", """{"campaign": ["Testland"]}""", "Testland Campaign", null)]
-    [DataRow("a sentence of its own", """{"other": "The {@b blessing} of a tester"}""", "The blessing of a tester", null)]
-    [DataRow("a choice only a part of which can be checked is not checked", """{"feat": ["mark of doors|tst", "unheard of|tst"]}""", "Mark of Doors Feat or Unheard of Feat", null)]
+    [DataRow("a campaign is for the DM to say", """{"campaign": ["Testland"]}""", "Testland Campaign", "[dm:Testland Campaign]")]
+    [DataRow("a sentence of its own", """{"other": "The {@b blessing} of a tester"}""", "The blessing of a tester", "[dm:The blessing of a tester]")]
+    [DataRow("what can be checked still is", """{"level": 4, "campaign": ["Testland"]}""", "Level 4+, Testland Campaign", "([character:4],[dm:Testland Campaign])")]
+    [DataRow("one of a choice that is not in the content", """{"feat": ["mark of doors|tst", "unheard of|tst"]}""", "Mark of Doors Feat or Unheard of Feat", "(ID_5ETOOLS_FEAT_TST_MARK_OF_DOORS||[dm:Unheard of Feat])")]
+    [DataRow("one of several proficiencies needed that is not", """{"proficiency": [{"skill": ["arcana", "tinkering"]}]}""", "Proficiency in Arcana and Tinkering", "(ID_PROFICIENCY_SKILL_ARCANA,[dm:Proficiency in Tinkering])")]
+    [DataRow("a feature no class of the content is marked with", """{"feature": ["Rage"]}""", "Rage Feature", "[dm:Rage Feature]")]
+    [DataRow("one of two features, one with a mark", """{"feature": ["Fighting Style", "Rage"]}""", "Fighting Style or Rage Feature", "(ID_INTERNAL_GRANTS_FIGHTING_STYLE_FEATURE||[dm:Rage Feature])")]
+    [DataRow("a subclass that is not in the content", """{"level": {"level": 3, "class": {"name": "Tinker"}, "subclass": {"name": "Clocks"}}}""", "Level 3+ Tinker (Clocks)", "([level:tinker:3],[dm:Clocks])")]
+    [DataRow("what an infusion is put on asks nothing of the character", """{"item": ["A suit of armor (requires attunement)"]}""", "A suit of armor (requires attunement)", null)]
+    [DataRow("nor does it take away what is asked besides", """{"level": 4, "item": ["A shield"]}""", "Level 4+, A shield", "[character:4]")]
     public void APrerequisite_SaysAndAsksWhatTheDataMeans(string what, string prerequisite, string words, string? requirements)
     {
         var feat = Feats($$"""{"name": "Tested", "source": "TST", "category": "G", "entries": ["It works."], "prerequisite": [{{prerequisite}}]}""")["Tested"];
@@ -56,8 +65,10 @@ public class FiveEToolsRulesTests
     public void OneOfSeveralPrerequisites_IsEnough()
     {
         XElementTexts("""[{"level": 4, "ability": [{"str": 13}]}, {"level": 8}]""").Should().Be(("Level 4+, Strength 13+; or Level 8+", "([character:4],[str:13])||[character:8]"));
-        // one that only the table can tell would make the others pointless to check
-        XElementTexts("""[{"campaign": ["Testland"]}, {"level": 8}]""").Should().Be(("Testland Campaign; or Level 8+", null));
+        // one that only the table can tell leaves the others to be checked: at level 8 nobody has to be asked
+        XElementTexts("""[{"campaign": ["Testland"]}, {"level": 8}]""").Should().Be(("Testland Campaign; or Level 8+", "[dm:Testland Campaign]||[character:8]"));
+        // one that asks nothing of the character is always met
+        XElementTexts("""[{"item": ["A shield"]}, {"level": 8}]""").Should().Be(("A shield; or Level 8+", null));
 
         static (string?, string?) XElementTexts(string prerequisite)
         {
@@ -82,7 +93,7 @@ public class FiveEToolsRulesTests
         var made = Feats("""{"name": "Tested", "source": "TST", "entries": ["It works."], "prerequisite": [{"moonPhase": ["full", "new"]}]}""");
 
         made["Tested"].Element("prerequisite")!.Value.Should().Be("Moon Phase: full or new");
-        made["Tested"].Element("requirements").Should().BeNull();
+        made["Tested"].Element("requirements")!.Value.Should().Be("[dm:Moon Phase: full or new]");
         made.Reports("Tested", ImportDiagnosticCode.RequirementUnsupported).Should().ContainSingle().Which.Should().Contain("Moon Phase: full or new");
     }
 

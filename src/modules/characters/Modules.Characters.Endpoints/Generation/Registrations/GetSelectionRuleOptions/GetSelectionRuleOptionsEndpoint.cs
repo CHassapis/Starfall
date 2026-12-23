@@ -77,6 +77,7 @@ public sealed class GetSelectionRuleOptionsEndpoint : EndpointWithoutRequest<Get
                 Source = o.Element.Source == "Internal" ? null : o.Element.Source,
                 Prerequisite = string.IsNullOrWhiteSpace(o.Element.Prerequisite) ? null : o.Element.Prerequisite,
                 Eligible = o.Eligible,
+                AskDm = o.Requirements.Unknown ? PickNote.InWords(o.Requirements) : null,
                 Spell = spells?.Find(o.Element.Id) is { } spell
                     ? new SpellOptionModel
                     {

@@ -98,16 +98,88 @@ public class RequirementsExpressionTests
     [DataRow("[innate speed:fly:1]", RequirementTermKind.Value)]
     [DataRow("[type:spell]", RequirementTermKind.Type)]
     [DataRow("[equipped:armor:none]", RequirementTermKind.Equipped)]
-    [DataRow("ID_NOT_IMPORTED", RequirementTermKind.Unknown)]
+    [DataRow("ID_NOT_IMPORTED", RequirementTermKind.Missing)]
+    [DataRow("[dm:Renown 25+, or the DM's word]", RequirementTermKind.Dm)]
     [DataRow("[odd thing]", RequirementTermKind.Unknown)]
     [DataRow("[type]", RequirementTermKind.Unknown)]
-    public void TheImporterAndTheEvaluator_AgreeOnWhatNoCharacterCanMeet(string term, RequirementTermKind kind)
+    public void TheImporterAndTheEvaluator_AgreeOnWhatCannotBeChecked(string term, RequirementTermKind kind)
     {
-        // a character that has every element, every value and every piece of equipment meets every term but the unknown
+        // a character that has every element, every value and every piece of equipment meets every term that can be checked
         var met = RequirementsExpression.Evaluate(term, _ => true, _ => 99, _ => true);
+        var uncheckable = kind is RequirementTermKind.Missing or RequirementTermKind.Dm or RequirementTermKind.Unknown;
 
         RequirementTerms.Classify(term).Should().Be(kind);
-        met.Should().Be(kind != RequirementTermKind.Unknown);
-        RequirementTerms.Unknown($"!{term},[level:1]").Should().Equal(kind == RequirementTermKind.Unknown ? new[] { term } : Array.Empty<string>());
+        met.Should().Be(!uncheckable);
+        RequirementTerms.Unchecked($"!{term},[level:1],{term}").Should().Equal(uncheckable ? [term] : Array.Empty<string>());
+    }
+
+    // ---- what a character may take: met, not met, or for the DM ----
+
+    private static RequirementJudgement Judge(string? expression, int level = 1, params Guid[] registered) =>
+        RequirementsExpression.Judge(expression, registered.Contains, name => name is "level" or "character" ? level : null);
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("[level:4]")]
+    [DataRow("![level:9]")]
+    [DataRow("!ID_NOT_IMPORTED")]
+    [DataRow("[dm:Planescape Campaign]||[level:4]")] // the other way to qualify is met: nobody has to be asked
+    public void WhatACharacterHas_IsMet(string? expression)
+    {
+        Judge(expression, level: 5).Should().Be(RequirementJudgement.IsMet);
+    }
+
+    [TestMethod]
+    [DataRow("[level:8]")]
+    [DataRow("ID_NOT_IMPORTED")] // an element that is not in the content: nobody has it, and no DM can say otherwise
+    [DataRow("[dm:Planescape Campaign],[level:8]")] // the DM could not make up for the level
+    [DataRow("[dm:Planescape Campaign],ID_NOT_IMPORTED")]
+    public void WhatACharacterLacks_IsNotMet_WhateverTheDmSays(string expression)
+    {
+        var judgement = Judge(expression, level: 5);
+
+        judgement.Should().Be(RequirementJudgement.NotMet);
+        judgement.Unknown.Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow("[dm:Planescape Campaign]", "Planescape Campaign")]
+    [DataRow("[level:4],[dm:Renown 25+]", "Renown 25+")]
+    [DataRow("![dm:Firearms are banned]", "Firearms are banned")]
+    [DataRow("[odd thing]", "odd thing")]
+    // only what the answer hangs on: the second way in needs level 8 as well
+    [DataRow("[dm:Planescape Campaign]||([dm:Dragonlance Campaign],[level:8])", "Planescape Campaign")]
+    // either would do, so both are named
+    [DataRow("[dm:Planescape Campaign]||[dm:Dragonlance Campaign]", "Planescape Campaign|Dragonlance Campaign")]
+    // both are needed
+    [DataRow("[dm:Planescape Campaign],[dm:Renown 3+]", "Planescape Campaign|Renown 3+")]
+    // one of two pairs: none decides it alone, so all are named
+    [DataRow("([dm:Planescape Campaign],[dm:Renown 3+])||([dm:Dragonlance Campaign],[dm:Renown 10+])", "Planescape Campaign|Renown 3+|Dragonlance Campaign|Renown 10+")]
+    public void WhatOnlyTheTableCanTell_IsNeitherMetNorFailed(string expression, string asks)
+    {
+        var judgement = Judge(expression, level: 5);
+
+        judgement.Met.Should().BeFalse("nothing unknown counts as met");
+        judgement.Unknown.Should().BeTrue();
+        judgement.AskDm.Should().Equal(asks.Split('|'));
+    }
+
+    [TestMethod]
+    public void WordsInBrackets_StayOneTerm()
+    {
+        var term = RequirementTerms.AskDm(" A suit [or two] of armor, or (either|both) ");
+
+        term.Should().Be("[dm:A suit (or two) of armor, or (either|both)]");
+        RequirementTerms.Tokenize($"({term},[level:1])").Should().Equal("(", term, ",", "[level:1]", ")");
+        RequirementTerms.Words(term).Should().Be("A suit (or two) of armor, or (either|both)");
+    }
+
+    [TestMethod]
+    public void AGrantThatHangsOnTheDm_IsKeptWhenAsked()
+    {
+        // what a character already has is not taken away for want of an answer (RegistrationProcessor)
+        RequirementsExpression.Evaluate("[dm:Renown 3+],[level:1]", _ => false, _ => 5, uncheckable: _ => true).Should().BeTrue();
+        RequirementsExpression.Evaluate("[dm:Renown 3+],[level:1]", _ => false, _ => 5).Should().BeFalse("a rule's condition never holds unanswered");
     }
 }

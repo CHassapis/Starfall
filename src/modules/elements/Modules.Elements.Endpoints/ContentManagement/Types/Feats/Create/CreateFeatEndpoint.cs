@@ -46,7 +46,12 @@ public sealed class CreateFeatEndpoint : Endpoint<CreateFeatRequest, CreateFeatR
 
         var element = Element.Create(req.Name, ElementTypeConstants.Feat);
         element.AddComponent(id => new FeatAspects(id, new(categoryElement.Id, categoryElement.Name)));
-        element.AddComponent(id => new PrerequisitesComponent(id, req.Prerequisite ?? string.Empty));
+        element.AddComponent(id =>
+        {
+            var component = new PrerequisitesComponent(id, string.Empty);
+            component.Write(req.Prerequisite ?? string.Empty);
+            return component;
+        });
         element.AddComponent(id => new RepeatableComponent(id, req.IsRepeatable));
         element.AddComponent(id => new ShortDescriptionComponent(id, req.ShortDescription ?? string.Empty));
         element.AddComponent(id => new DescriptionComponent(id, req.Description ?? string.Empty));

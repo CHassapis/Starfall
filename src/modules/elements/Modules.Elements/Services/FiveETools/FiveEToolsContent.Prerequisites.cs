@@ -10,9 +10,8 @@ internal sealed partial class FiveEToolsContent
     /// <summary>
     /// A 5etools prerequisite as words and as an Aurora requirements expression. The data is a list of alternatives, and
     /// every condition of one is needed; within a condition a list means "or", and the keys of one object "and".
-    /// Conditions the builder cannot check (a campaign, "the ability to cast a spell that deals damage") stay words only:
-    /// they count as met, so the player and the DM decide. So does a choice of which it can check only a part: asking
-    /// for that part would turn away a character who meets the rest.
+    /// A condition the builder cannot check (a campaign, a renown, something that is not in the content) becomes a term
+    /// that asks the DM (<see cref="RequirementTerms.AskDm"/>): it counts neither as met nor as failed.
     /// </summary>
     /// <param name="id">The feat or option itself, which "no other Dragonmark feat" does not mean.</param>
     private (string? Text, string? Requirements) Prerequisite(JsonNode? prerequisites, bool modern, string id, string name, string? unlocker = null)
@@ -29,12 +28,11 @@ internal sealed partial class FiveEToolsContent
             var conditions = alternative.Where(c => c.Key != "note").Select(c => Condition(c.Key, c.Value, modern, id, name)).Where(c => c.Words.Length > 0).ToList();
             var words = string.Join(", ", conditions.Select(c => c.Words));
             texts.Add(FiveEToolsJson.Str(alternative, "note") is { Length: > 0 } note ? $"{words}. {FiveEToolsRenderer.PlainText(note)}" : words);
-            var terms = conditions.Select(c => c.Term).OfType<string>().ToList();
-            expressions.Add(terms.Count == 0 ? string.Empty : Group(terms, ","));
+            expressions.Add(AllOf(conditions).Term ?? AsksNothing);
         }
 
         var text = string.Join("; or ", texts.Where(t => t.Length > 0));
-        // an alternative with nothing to check would make the whole prerequisite always met
+        // an alternative that asks nothing of the character is always met, and so is the whole prerequisite
         string? requirements = expressions.Count > 0 && expressions.All(e => e.Length > 0) ? string.Join("||", expressions) : null;
         if (requirements is not null && unlocker is not null && _aurora.Exists(unlocker))
         {
@@ -43,7 +41,10 @@ internal sealed partial class FiveEToolsContent
         return (text.Length > 0 ? text : null, requirements);
     }
 
-    /// <summary>One condition in words, and the term that checks it (null for one only the player and the DM can tell).</summary>
+    /// <summary>
+    /// One condition in words, and the term that checks it: null for one nothing here can (<see cref="TermOf"/> asks the
+    /// DM then), <see cref="AsksNothing"/> for one that is no condition on the character.
+    /// </summary>
     private (string Words, string? Term) Condition(string kind, JsonNode? value, bool modern, string id, string name)
     {
         switch (kind)
@@ -60,11 +61,12 @@ internal sealed partial class FiveEToolsContent
                 return ("Spellcasting or Pact Magic Feature", AnyFeature(["Spellcasting", "Pact Magic"]));
             case "feature":
                 var features = Each(value).Select(f => f?.ToString()).OfType<string>().ToList();
-                return ($"{JoinWords(features, "or")} Feature", features.All(FeatureMarks.ContainsKey) ? AnyFeature(features) : null);
+                return ($"{JoinWords(features, "or")} Feature", AnyFeature(features));
             case "race":
                 return AnyOf(Each(value).OfType<JsonObject>().Select(r => SpeciesCondition(r, modern)));
             case "background":
-                return Suffixed(AnyOf(Each(value).OfType<JsonObject>().Select(b => FiveEToolsJson.Str(b, "name") ?? "").Select(b => (Title(b), IdsOf("Background", b)))), "Background");
+                var backgrounds = Each(value).OfType<JsonObject>().Select(b => FiveEToolsJson.Str(b, "name") ?? "").Where(b => b.Length > 0).ToList();
+                return ($"{JoinWords(backgrounds.Select(Title), "or")} Background", AnyOf(backgrounds.Select(b => ($"{Title(b)} Background", IdsOf("Background", b)))).Term);
             case "feat":
                 // "initiate of high sorcery|dsotdq|initiate of high sorcery (nuitari)": the feat, and the words for it
                 return AnyOf(Each(value).Select(f => f?.ToString().Split('|') ?? []).Where(f => f.Length > 0).Select(f =>
@@ -74,7 +76,7 @@ internal sealed partial class FiveEToolsContent
                 return ($"Any {JoinWords(needed.Select(CategoryName), "or")} Feat", needed.SelectMany(FeatsOf).Where(f => f != id).Distinct().ToList() is { Count: > 0 } ofCategory ? Group(ofCategory, "||") : null);
             case "exclusiveFeatCategory":
                 var excluded = Each(value).Select(c => c?.ToString()).OfType<string>().ToList();
-                return ($"No Other {JoinWords(excluded.Select(CategoryName), "or")} Feat", excluded.SelectMany(FeatsOf).Where(f => f != id).Distinct().Select(f => $"!{f}").ToList() is { Count: > 0 } others ? Group(others, ",") : null);
+                return ($"No Other {JoinWords(excluded.Select(CategoryName), "or")} Feat", excluded.SelectMany(FeatsOf).Where(f => f != id).Distinct().Select(f => $"!{f}").ToList() is { Count: > 0 } others ? Group(others, ",") : AsksNothing);
             case "optionalfeature":
                 return AnyOf(Each(value).Select(o => o?.ToString().Split('|') ?? []).Where(o => o.Length > 0).Select(o =>
                     (Title(o.ElementAtOrDefault(2) is { Length: > 0 } shown ? shown : o[0]), OptionTypes.Select(t => Find(t, o[0], o.ElementAtOrDefault(1)?.ToUpperInvariant(), modern)).OfType<string>().FirstOrDefault())));
@@ -88,9 +90,9 @@ internal sealed partial class FiveEToolsContent
                 return AnyOf(Each(value).Select(SpellCondition));
             case "campaign":
                 return ($"{JoinWords(Each(value).Select(c => c?.ToString() ?? ""), "or")} Campaign", null);
-            // written out in the data, not names of items: "A suit of armor (requires attunement)"
+            // what an infusion is put on, not something the character has: "A suit of armor (requires attunement)"
             case "item":
-                return (JoinWords(Each(value).Select(i => FiveEToolsRenderer.PlainText(i?.ToString() ?? "")), "or"), null);
+                return (JoinWords(Each(value).Select(i => FiveEToolsRenderer.PlainText(i?.ToString() ?? "")), "or"), AsksNothing);
             case "otherSummary":
                 return (Summary(value), null);
             case "other":
@@ -98,7 +100,7 @@ internal sealed partial class FiveEToolsContent
             default:
                 // a kind added to the data since: nobody sees a requirement that is left out, so it is written as it stands
                 var unknown = $"{Title(CamelCase().Replace(kind, " $1").ToLowerInvariant())}: {JoinWords(Each(value).Select(PlainWords), "or")}".TrimEnd(' ', ':');
-                Report(ImportDiagnosticCode.RequirementUnsupported, $"{name} asks for something Starfall cannot check (\"{unknown}\"): its prerequisite says so, and it counts as met.", id, name, kind);
+                Report(ImportDiagnosticCode.RequirementUnsupported, $"{name} has a kind of prerequisite Starfall does not know (\"{unknown}\"): the builder offers it when the DM agrees.", id, name, kind);
                 return (unknown, null);
         }
     }
@@ -111,8 +113,9 @@ internal sealed partial class FiveEToolsContent
         ["Fighting Style"] = "ID_INTERNAL_GRANTS_FIGHTING_STYLE_FEATURE",
     };
 
-    private string? AnyFeature(IEnumerable<string> features) =>
-        features.Select(f => FeatureMarks[f]).Where(_aurora.Exists).ToList() is { Count: > 0 } marks ? Group(marks, "||") : null;
+    private string? AnyFeature(IReadOnlyCollection<string> features) =>
+        features.Where(FeatureMarks.ContainsKey).Select(f => FeatureMarks[f]).Where(_aurora.Exists)
+            .Concat(features.Where(f => !FeatureMarks.ContainsKey(f)).Select(f => RequirementTerms.AskDm($"{f} Feature"))).ToList() is { Count: > 0 } marks ? Group(marks, "||") : null;
 
     private (string Words, string? Term) Level(JsonNode? value, bool modern)
     {
@@ -129,7 +132,7 @@ internal sealed partial class FiveEToolsContent
         var levels = $"[level:{className.ToLowerInvariant().Replace(' ', '-')}:{number}]";
         // "Level 1+ Warlock" says no more than "Warlock"
         return ($"{(number > 1 ? $"Level {number}+ " : string.Empty)}{className}{(subclass is null ? string.Empty : $" ({subclass})")}",
-            subclass is not null && Find("Archetype", subclass, modern: modern) is { } archetype ? Group([levels, archetype], ",") : levels);
+            subclass is null ? levels : Group([levels, Find("Archetype", subclass, modern: modern) ?? RequirementTerms.AskDm(subclass)], ","));
     }
 
     /// <summary>A species, or one kind of it ("elf (drow)"): that kind where Aurora has it, else the species.</summary>
@@ -152,7 +155,7 @@ internal sealed partial class FiveEToolsContent
         var name = parts[0].Split('|')[0];
         return parts.ElementAtOrDefault(1) switch
         {
-            "x" => ("Hex Spell or a Warlock Feature That Curses", null),
+            "x" => AnyOf([("Hex Spell", IdsOf("Spell", "Hex")), ("a Warlock Feature That Curses", null)]),
             "c" => ($"{Title(name)} Cantrip", IdsOf("Spell", name)),
             _ => ($"{Title(name)} Spell", IdsOf("Spell", name)),
         };
@@ -177,9 +180,9 @@ internal sealed partial class FiveEToolsContent
             case "weapon" or "weaponGroup":
                 return AllOf(names.Select(n => ($"{Title(n)} Weapon Training", _aurora.AnyWeaponOf(n) is { Count: > 0 } ids ? Group(ids, "||") : null)));
             case "skill":
-                return any ? ("Proficiency in a Skill", null) : Prefixed("Proficiency in", AllOf(names.Select(n => (Title(n), _aurora.Skill(n)))));
+                return any ? ("Proficiency in a Skill", null) : Prefixed("Proficiency in", names.Select(n => (Title(n), _aurora.Skill(n))));
             case "tool":
-                return any ? ("Proficiency with a Tool", null) : Prefixed("Proficiency with", AllOf(names.Select(n => (Title(n), _aurora.Tool(n) ?? _aurora.Tool(Title(n))))));
+                return any ? ("Proficiency with a Tool", null) : Prefixed("Proficiency with", names.Select(n => (Title(n), _aurora.Tool(n) ?? _aurora.Tool(Title(n)))));
             default:
                 return ($"Proficiency with {JoinWords(names.Select(Title), "and")} ({CamelCase().Replace(kind, " $1").ToLowerInvariant()})", null);
         }
@@ -226,23 +229,34 @@ internal sealed partial class FiveEToolsContent
         return value is null ? [] : new[] { value };
     }
 
-    /// <summary>One of several: checked only when every one of them can be.</summary>
+    // the term of a condition that asks nothing of the character
+    private const string AsksNothing = "";
+
+    /// <summary>The term of a condition: its own, or one that asks the DM where nothing here can check it.</summary>
+    private static string TermOf((string Words, string? Term) condition) => condition.Term ?? RequirementTerms.AskDm(condition.Words);
+
+    /// <summary>One of several.</summary>
     private static (string Words, string? Term) AnyOf(IEnumerable<(string Words, string? Term)> options)
     {
         var list = options.Where(o => o.Words.Length > 0).ToList();
-        return (JoinWords(list.Select(o => o.Words), "or"), list.Count > 0 && list.All(o => o.Term is not null) ? Group(list.Select(o => o.Term!).Distinct().ToList(), "||") : null);
+        var terms = list.Select(TermOf).Distinct().ToList();
+        return (JoinWords(list.Select(o => o.Words), "or"), terms.Count == 0 ? null : Group(terms, "||"));
     }
 
-    /// <summary>All of several: what can be checked is.</summary>
+    /// <summary>All of several.</summary>
     private static (string Words, string? Term) AllOf(IEnumerable<(string Words, string? Term)> parts)
     {
         var list = parts.Where(p => p.Words.Length > 0).ToList();
-        return (JoinWords(list.Select(p => p.Words), "and"), list.Select(p => p.Term).OfType<string>().Distinct().ToList() is { Count: > 0 } terms ? Group(terms, ",") : null);
+        var terms = list.Select(TermOf).Where(t => t != AsksNothing).Distinct().ToList();
+        return (JoinWords(list.Select(p => p.Words), "and"), list.Count == 0 ? null : terms.Count == 0 ? AsksNothing : Group(terms, ","));
     }
 
-    private static (string Words, string? Term) Prefixed(string before, (string Words, string? Term) condition) => ($"{before} {condition.Words}", condition.Term);
-
-    private static (string Words, string? Term) Suffixed((string Words, string? Term) condition, string after) => ($"{condition.Words} {after}", condition.Term);
+    /// <summary>All of several things the same words come before: "Proficiency in Arcana and History".</summary>
+    private static (string Words, string? Term) Prefixed(string before, IEnumerable<(string Words, string? Term)> parts)
+    {
+        var list = parts.ToList();
+        return ($"{before} {JoinWords(list.Select(p => p.Words), "and")}", AllOf(list.Select(p => ($"{before} {p.Words}", p.Term))).Term);
+    }
 
     private static string Group(IReadOnlyList<string> terms, string by) => terms.Count == 1 ? terms[0] : $"({string.Join(by, terms)})";
 
