@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import {
   getCharacterClasses,
   getCharacterDetails,
@@ -28,8 +29,22 @@ export interface BuilderChoice {
   slots: number;
   /** may stay empty (a deity, Aurora's optional choices) */
   optional: boolean;
-  /** the pick; `warning`: its requirements are not met now (an older pick, a character built elsewhere): shown, never removed */
-  selected: { elementId: string; name: string; source: string | null; warning?: string | null } | null;
+  selected: ({ elementId: string; name: string; source: string | null } & PickMarks) | null;
+}
+
+/**
+ * What is said about something the character took when it is not known to meet what that asks for: one of the three, as
+ * a sentence. Shown with it; the server never removes or changes a pick for it.
+ */
+export interface PickMarks {
+  /** its requirements are not met now (an older pick, a character built elsewhere) */
+  warning?: string | null;
+  /** Starfall cannot tell whether they are met (a campaign, an optional rule) */
+  askDm?: string | null;
+  /** either of the two, and the DM agreed */
+  allowed?: string | null;
+  /** when that was noted */
+  allowedAt?: string | null;
 }
 
 export interface PlayerSummary {
@@ -57,11 +72,7 @@ const keys = {
   characters: (player: string | null) => ["characters", "by-player", player ?? "*"] as const,
 };
 
-/**
- * The character's choices. Picks are processed in the background, so while the server reports pending work the
- * query keeps polling, and after every change it is refreshed a few more times (level changes and removals
- * re-process existing registrations without flagging them as pending).
- */
+/** The character's choices. Changes are worked through in the background: while the server says so, the query keeps asking. */
 export function useBuilderChoices(characterId: string) {
   return useQuery({
     queryKey: keys.choices(characterId),
@@ -69,6 +80,22 @@ export function useBuilderChoices(characterId: string) {
     refetchInterval: (query) => (query.state.data?.pending ? 400 : false),
     staleTime: 0,
   });
+}
+
+/**
+ * Everything shown of the character is asked for again once the server is done with a change: what was read meanwhile
+ * shows the character half-way. For the page itself, so that it happens once.
+ */
+export function useRefreshWhenDone(characterId: string, pending: boolean) {
+  const qc = useQueryClient();
+  const before = useRef(pending);
+  useEffect(() => {
+    if (before.current && !pending) {
+      qc.invalidateQueries({ queryKey: keys.character(characterId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: ["characters"] }).catch(() => {});
+    }
+    before.current = pending;
+  }, [qc, characterId, pending]);
 }
 
 export function refreshCharacter(qc: QueryClient, characterId: string) {
@@ -91,11 +118,10 @@ export function useChoiceOptions(characterId: string, ruleId: string, enabled: b
 export function usePickChoice(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    // allowIneligible: an exception the DM agreed to (the builder asks first); the choices list marks it as not legal
-    mutationFn: ({ choice, elementId, allowIneligible }: { choice: BuilderChoice; elementId: string; allowIneligible?: boolean }) =>
-      allowIneligible
-        ? apiClient.post(`/api/characters/${characterId}/builder/selection-rules/${choice.ruleId}/register`, { parentRegistration: choice.registrationId, elementId, allowIneligible: true })
-        : registerSelection(apiClient, characterId, choice.ruleId, { parentRegistration: choice.registrationId, elementId }),
+    // dmAgreed: an exception the DM agreed to (the builder asks first), kept on record with the pick. With the pick the
+    // choice already has, only that is noted
+    mutationFn: ({ choice, elementId, dmAgreed }: { choice: BuilderChoice; elementId: string; dmAgreed?: boolean }) =>
+      registerSelection(apiClient, characterId, choice.ruleId, { parentRegistration: choice.registrationId, elementId, ...(dmAgreed && { dmAgreed }) }),
     onSettled: () => refreshCharacter(qc, characterId),
   });
 }
@@ -140,11 +166,13 @@ export interface MulticlassOption {
   name: string;
   source: string;
   prerequisite: string | null;
-  /** the character meets the prerequisite (ability scores) */
+  /** the character meets the prerequisites (ability scores), the class's own and those of the classes it has */
   eligible: boolean;
+  /** what it asks for that only the DM can tell */
+  askDm?: string | null;
 }
 
-export interface MulticlassTaken {
+export interface MulticlassTaken extends PickMarks {
   extraId: string;
   elementId: string;
   name: string;
@@ -161,7 +189,9 @@ export function useMulticlass(characterId: string) {
 export function useAddMulticlass(characterId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (elementId: string) => apiClient.post<{ elementId: string }, MulticlassTaken>(`/api/characters/${characterId}/multiclass`, { elementId }),
+    // dmAgreed: as for a pick (see usePickChoice); with a class the character already took, only that is noted
+    mutationFn: ({ elementId, dmAgreed }: { elementId: string; dmAgreed?: boolean }) =>
+      apiClient.post<{ elementId: string; dmAgreed?: boolean }, MulticlassTaken>(`/api/characters/${characterId}/multiclass`, { elementId, ...(dmAgreed && { dmAgreed }) }),
     onSettled: () => {
       refreshCharacter(qc, characterId);
       qc.invalidateQueries({ queryKey: ["builder", characterId, "multiclass"] }).catch(() => {});

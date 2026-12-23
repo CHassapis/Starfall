@@ -30,11 +30,13 @@ public sealed class ReprocessIfChangedTests
     private readonly Mock<ICharacterSnapshotsRepository> _snapshots = new();
     private readonly Character _character = new CharacterCreationService().Create("Test Fighter");
 
+    public TestContext TestContext { get; set; } = default!;
+
     private string? _rows = "as created";
     private int _written;
     private int _runs;
 
-    private RegistrationProcessor CreateProcessor()
+    private RegistrationProcessor CreateProcessor(ILogger<RegistrationProcessor>? log = null)
     {
         _persistence.Setup(p => p.GetRepository<IRegistrationRepository>()).Returns(_registrations.Object);
         _persistence.Setup(p => p.GetRepository<ICharactersRepository>()).Returns(_characters.Object);
@@ -44,7 +46,7 @@ public sealed class ReprocessIfChangedTests
         _registrations.Setup(r => r.GetRegistrationsAsync(It.IsAny<CharacterId>())).ReturnsAsync(() => []);
         _snapshots.Setup(s => s.FingerprintAsync(It.IsAny<Guid>())).ReturnsAsync(() => _rows);
         var statistics = new StatisticsCalculator(NullLogger<StatisticsCalculator>.Instance, [], [new ProficiencyGroupProcessor(NullLogger<ProficiencyGroupProcessor>.Instance)], []);
-        return new RegistrationProcessor(NullLogger<RegistrationProcessor>.Instance, _persistence.Object,
+        return new RegistrationProcessor(log ?? NullLogger<RegistrationProcessor>.Instance, _persistence.Object,
             new RegistrationManager(NullLogger<RegistrationManager>.Instance, _persistence.Object, []), _elements.Object, statistics);
     }
 
@@ -102,6 +104,40 @@ public sealed class ReprocessIfChangedTests
         await processor.ReprocessIfChanged(_character.Id);
 
         _runs.Should().Be(2);
+    }
+
+    [TestMethod]
+    [Timeout(20_000, CooperativeCancellation = true)]
+    public async Task NothingWorksOnACharacter_WhileItIsHeld()
+    {
+        var hold = await CreateProcessor().HoldAsync(_character.Id);
+
+        // the background processing and another request, each with a processor of its own
+        Task<ProcessRegistrationResult>[] runs = [CreateProcessor().ReprocessIfChanged(_character.Id), CreateProcessor().ReproccessRegistrations(_character.Id)];
+        await Task.Delay(300, TestContext.CancellationToken);
+        runs.Should().OnlyContain(r => !r.IsCompleted, "the character's rows are being taken away or replaced");
+        _runs.Should().Be(0);
+
+        // another character is not held up
+        (await CreateProcessor().ReproccessRegistrations(CharacterId.New())).HasError.Should().BeFalse();
+
+        hold.Dispose();
+        hold.Dispose();
+        (await Task.WhenAll(runs)).Should().OnlyContain(r => !r.HasError);
+    }
+
+    [TestMethod]
+    public async Task ACharacterDeletedMeanwhile_IsNoError()
+    {
+        var log = new Mock<ILogger<RegistrationProcessor>>();
+        var processor = CreateProcessor(log.Object);
+        _characters.Setup(c => c.GetCharacterAsync(It.IsAny<Guid>())).ReturnsAsync((Character?)null);
+
+        (await processor.ReprocessIfChanged(_character.Id)).HasError.Should().BeTrue();
+
+        log.Verify(l => l.Log(It.Is<LogLevel>(level => level >= LogLevel.Warning), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(),
+            It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Never);
+        _persistence.Verify(p => p.SaveChangesAsync(), Times.Never);
     }
 
     [TestMethod]

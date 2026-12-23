@@ -107,7 +107,7 @@ function SizeIndicatorBadge({ className, ...props }: React.HTMLAttributes<HTMLDi
 export function MainNavigation() {
   return (
     <>
-      <nav className="flex items-center justify-between h-16 ">
+      <nav aria-label="Starfall" className="flex items-center justify-between h-16 ">
         <div className="flex min-w-0 items-center justify-start gap-2 ">
           {/* the home button never gives up its room: the links shrink to icons first */}
           <Link to="/" aria-label="Starfall home" className="flex shrink-0 items-center gap-2.5 font-heading relative">

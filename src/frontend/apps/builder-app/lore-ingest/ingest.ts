@@ -14,21 +14,23 @@ import { join, resolve } from "node:path";
 import type { CategoryMeta, LoreMeta } from "../src/lib/lore/types.ts";
 import { TAG_CATEGORY } from "../src/lib/lore/categories.ts";
 import { entryKey } from "../src/lib/lore/keys.ts";
-import { readJson, Report, Writer, type Context } from "./common.ts";
+import { readJson, Report, Writer, type Context, type Json } from "./common.ts";
 import { readSources } from "./sources.ts";
 import { ingestBestiary } from "./bestiary.ts";
 import { ingestItems } from "./items.ts";
 import { ingestClasses } from "./classes.ts";
 import { ingestSimple, ingestSpecies } from "./simple.ts";
 import { bookSections, ingestBooks, ingestMaps } from "./books.ts";
+import { embedResolver } from "./embeds.ts";
 import { ingestSpells } from "./spells.ts";
 
 /**
  * Goes up whenever the generated files change shape, so the app never reads old files with new code, and whenever a
- * build of the same data comes out different (8: wrapped books and adventures, copied subraces), because browsers
- * keep a build's files for good and an existing install builds again only for a new version.
+ * build of the same data comes out different (9: texts that items share, their types' and properties' rules, prices
+ * of variants, names for codes), because browsers keep a build's files for good and an existing install builds again
+ * only for a new version.
  */
-const FORMAT = 8;
+const FORMAT = 9;
 const DEFAULT_IMAGE_BASE = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-img/main/";
 
 /** 5etools page names of the redirect table → our categories. */
@@ -114,13 +116,25 @@ function main() {
   };
   write("spells", ingestSpells(ctx));
   write("bestiary", ingestBestiary(ctx));
-  write("items", ingestItems(ctx));
+  const { rules: itemRules, ...items } = ingestItems(ctx);
+  write("items", items);
   write("classes", ingestClasses(ctx));
   write("species", ingestSpecies(ctx));
   for (const [id, built] of Object.entries(ingestSimple(ctx, src))) write(id, built);
   ingestMaps(ctx, writer);
+
+  const redirectTable = readJson(join(data, "generated", "gendata-tag-redirects.json")) as Record<string, Record<string, string>>;
+  const redirects: Record<string, Record<string, string>> = {};
+  for (const [page, category] of Object.entries(REDIRECT_PAGES)) if (redirectTable[page]) redirects[category] = redirectTable[page];
   const bookRows: Record<string, unknown[]> = {};
-  for (const [id, rows] of Object.entries(ingestBooks(ctx, writer))) {
+  const chapters: unknown[] = [];
+  const embeds = embedResolver(ctx, src, builtAll, tagDefaults, redirects);
+  const prepare = (chapter: Json, book: string) => {
+    const ready = embeds(chapter, book);
+    chapters.push(ready);
+    return ready;
+  };
+  for (const [id, rows] of Object.entries(ingestBooks(ctx, writer, prepare))) {
     bookRows[id] = rows;
     writer.write(`index/${id}.json`, { rows });
     categories[id] = { id, count: rows.length, sources: report.counts[id] ?? {} };
@@ -135,47 +149,42 @@ function main() {
   }
   writer.write("search.json", everything);
 
-  const redirectTable = readJson(join(data, "generated", "gendata-tag-redirects.json")) as Record<string, Record<string, string>>;
-  const redirects: Record<string, Record<string, string>> = {};
-  for (const [page, category] of Object.entries(REDIRECT_PAGES)) if (redirectTable[page]) redirects[category] = redirectTable[page];
-
   // links into the built categories that lead nowhere: the regression gate for updates
   const keys = new Map<string, Set<string>>();
   for (const id of Object.keys(categories)) keys.set(id, new Set());
   for (const [id, built] of Object.entries(builtAll)) for (const r of built.rows as { k: string }[]) keys.get(id)!.add(r.k);
-  const unresolved: Record<string, number> = {};
-  const examples: Record<string, string[]> = {};
-  const walk = (v: unknown) => {
-    if (typeof v === "string") {
-      for (const m of v.matchAll(/\{@(\w+) ([^{}]*?)\}/g)) {
-        const category = TAG_CATEGORY[m[1]];
-        if (!category || !keys.has(category)) continue;
-        const parts = m[2].split("|");
-        const key =
-          m[1] === "deity"
-            ? entryKey(`${parts[0].trim()} (${parts[1]?.trim() || "Forgotten Realms"})`, parts[2]?.trim() || tagDefaults.deity || "")
-            : entryKey(parts[0].trim(), parts[1]?.trim() || tagDefaults[m[1]] || "");
-        // a rule the data has no entry for, but a book of that source has a section of that name (the 2024
-        // Player's Handbook's "Mastery Properties"): the link opens the book there
-        if (category === "rules" && !keys.get(category)!.has(key) && !redirects[category]?.[key]) {
-          const name = (parts[2] ?? parts[0]).trim().toLowerCase();
-          const book = (parts[1]?.trim() || tagDefaults[m[1]] || "").toLowerCase();
-          const section = bookSections.find((x) => x[2] === book && x[0].toLowerCase() === name) ?? bookSections.find((x) => x[2] === book && x[0].toLowerCase() === parts[0].trim().toLowerCase());
-          if (section) (redirects[category] ??= {})[key] = `/lore/${section[1]}/${section[2]}?ch=${section[3]}#e-${section[4]}`;
+  const checkLinks = (from: unknown[], where: string) => {
+    const unresolved = new Map<string, string[]>();
+    const walk = (v: unknown) => {
+      if (typeof v === "string") {
+        for (const m of v.matchAll(/\{@(\w+) ([^{}]*?)\}/g)) {
+          const category = TAG_CATEGORY[m[1]];
+          if (!category || !keys.has(category)) continue;
+          const parts = m[2].split("|");
+          const key =
+            m[1] === "deity"
+              ? entryKey(`${parts[0].trim()} (${parts[1]?.trim() || "Forgotten Realms"})`, parts[2]?.trim() || tagDefaults.deity || "")
+              : entryKey(parts[0].trim(), parts[1]?.trim() || tagDefaults[m[1]] || "");
+          // a rule the data has no entry for, but a book of that source has a section of that name (the 2024
+          // Player's Handbook's "Mastery Properties"): the link opens the book there
+          if (category === "rules" && !keys.get(category)!.has(key) && !redirects[category]?.[key]) {
+            const name = (parts[2] ?? parts[0]).trim().toLowerCase();
+            const book = (parts[1]?.trim() || tagDefaults[m[1]] || "").toLowerCase();
+            const section = bookSections.find((x) => x[2] === book && x[0].toLowerCase() === name) ?? bookSections.find((x) => x[2] === book && x[0].toLowerCase() === parts[0].trim().toLowerCase());
+            if (section) (redirects[category] ??= {})[key] = `/lore/${section[1]}/${section[2]}?ch=${section[3]}#e-${section[4]}`;
+          }
+          if (!keys.get(category)!.has(key) && !redirects[category]?.[key]) unresolved.set(category, [...(unresolved.get(category) ?? []), `${m[1]} ${m[2]}`]);
         }
-        if (!keys.get(category)!.has(key) && !redirects[category]?.[key]) {
-          unresolved[category] = (unresolved[category] ?? 0) + 1;
-          const list = (examples[category] ??= []);
-          if (list.length < 3) list.push(`${m[1]} ${m[2]}`);
-        }
-      }
-    } else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+      } else if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+    };
+    from.forEach(walk);
+    for (const [category, links] of unresolved) report.problem(`${links.length} links ${where} into ${category} lead nowhere (e.g. ${[...new Set(links)].slice(0, 5).join("; ")})`);
   };
-  for (const built of Object.values(builtAll)) walk(built.chunks);
-  for (const [category, n] of Object.entries(unresolved)) report.problem(`${n} links into ${category} lead nowhere (e.g. ${(examples[category] ?? []).join("; ")})`);
+  checkLinks(Object.values(builtAll).map((built) => built.chunks), "of entries");
+  checkLinks(chapters, "in books");
 
-  const meta: LoreMeta = { version, built: new Date().toISOString(), imageBase, sources, tagDefaults, categories, redirects };
+  const meta: LoreMeta = { version, built: new Date().toISOString(), imageBase, sources, tagDefaults, categories, redirects, itemRules };
   writer.write("meta.json", meta);
   writer.write("report.json", { counts: report.counts, problems: report.problems });
 

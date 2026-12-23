@@ -1,6 +1,7 @@
 /** Links from campaign entries into the Compendium of Lore. */
 import { chunkUrl, imageUrl } from "./data.ts";
 import { monsterSubtitle } from "./monster-text.ts";
+import { stripTags } from "./tags.ts";
 import { monsterStats } from "@/lib/rules/encounter";
 import type { LoreMeta } from "./types.ts";
 
@@ -25,7 +26,7 @@ export async function creatureDetails(meta: LoreMeta, link: CompendiumLink): Pro
   if (!m) return { role: "", imageUrl: null };
   const fluff = m._fluff as { images?: { href?: unknown }[] } | undefined;
   const href = fluff?.images?.[0]?.href;
-  return { role: monsterSubtitle(m), imageUrl: href ? imageUrl(meta, href) : null };
+  return { role: stripTags(monsterSubtitle(m)), imageUrl: href ? imageUrl(meta, href) : null };
 }
 
 /** A creature's numbers for encounter mode (hit points, armor class, initiative, saves), read from its book's file. */

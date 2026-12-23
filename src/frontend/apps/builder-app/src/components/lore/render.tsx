@@ -3,17 +3,18 @@
  * quotes, pictures and stat blocks, with {@tag} markup in the text) as the app's own themed components.
  * Written for this app; it follows the data's structure, not 5etools' renderer.
  */
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { TAG_CATEGORY } from "@/lib/lore/categories";
 import { imageUrl, tagKey } from "@/lib/lore/data";
 import { parseDice, roll } from "@/lib/lore/dice";
-import { parseTags, plainTagText, displayText, type TagNode } from "@/lib/lore/tags";
+import { spellGroups } from "@/lib/lore/monster-text";
+import { parseTags, plainTagText, stripTags, type TagNode } from "@/lib/lore/tags";
 import { cn } from "@/lib/utils";
 import { showRoll } from "./dice-toast";
 import { LoreLink } from "./lore-link";
 import { EmbeddedEntry } from "./embedded-entry";
-import { RenderContext, useLoreRender, type LoreRenderContext } from "./render-context";
+import { HeadingLevel, RenderContext, useLoreRender, type LoreRenderContext } from "./render-context";
 
 import { useUnits } from "@/components/units-provider";
 type Obj = Record<string, unknown>;
@@ -112,14 +113,14 @@ function Tag({ node }: { node: TagNode }) {
       return <em>{plainTagText(node)}</em>;
     case "hit":
     case "d20":
-      return <DiceTag expression={`1d20${Number(a) >= 0 ? "+" : ""}${a}`} label={plainTagText(node)} title="d20" />;
+      return <DiceTag expression={`1d20${/^\s*[-+]/.test(a) ? a : `+${a}`}`} label={<RichText text={plainTagText(node)} />} title="d20" />;
     case "dice":
     case "damage":
     case "autodice":
-      return <DiceTag expression={a} label={b || a} title={node.tag === "damage" ? "Damage" : "Roll"} />;
+      return <DiceTag expression={a} label={<RichText text={plainTagText(node)} />} title={node.tag === "damage" ? "Damage" : "Roll"} />;
     case "scaledice":
     case "scaledamage":
-      return <DiceTag expression={node.args[2] || a} label={node.args[2] || a} title="Roll" />;
+      return <DiceTag expression={node.args[2] || a} label={plainTagText(node)} title="Roll" />;
     case "chance":
       return <DiceTag expression="1d100" label={plainTagText(node)} title={`Chance (${a} or under)`} />;
     case "recharge":
@@ -141,16 +142,17 @@ function Tag({ node }: { node: TagNode }) {
     case "area": {
       const id = b;
       const chapter = book && id ? book.chapterOf?.(id) : undefined;
-      if (!book || chapter === undefined) return <span className="font-medium"><RichText text={a} /></span>;
+      const label = <RichText text={plainTagText(node)} />;
+      if (!book || chapter === undefined) return <span className="font-medium">{label}</span>;
       return (
         <Link to={`/lore/${book.kind}/${encodeURIComponent(book.id)}?ch=${chapter}#e-${encodeURIComponent(id)}`} className="text-primary-text underline-offset-2 hover:underline">
-          <RichText text={a} />
+          {label}
         </Link>
       );
     }
     default: {
       const category = TAG_CATEGORY[node.tag];
-      const shown = <RichText text={displayText(node)} />;
+      const shown = <RichText text={plainTagText(node)} />;
       if (!category) return shown;
       const key = tagKey(meta, node.tag, a, b, node.args[2]);
       if (!meta.categories[category]) return <span className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-4">{shown}</span>;
@@ -165,11 +167,15 @@ function Tag({ node }: { node: TagNode }) {
 
 // ---------------------------------------------------------------- blocks
 
-function Heading({ depth, id, children }: { depth: number; id?: string; children: ReactNode }) {
-  const anchor = id ? `e-${id}` : undefined;
-  if (depth <= 0) return <h2 id={anchor} className="mt-6 scroll-mt-20 font-heading text-2xl tracking-wide first:mt-0">{children}</h2>;
-  if (depth === 1) return <h3 id={anchor} className="mt-5 scroll-mt-20 font-heading text-xl tracking-wide first:mt-0">{children}</h3>;
-  return <h4 id={anchor} className="mt-4 scroll-mt-20 font-heading text-lg first:mt-0">{children}</h4>;
+/** `depth` is how the heading looks (0 to 2), `level` which heading it is for the page's outline. */
+function Heading({ depth, level, id, children }: { depth: number; level: number; id?: string; children: ReactNode }) {
+  const Tag = `h${Math.min(level, 6)}` as "h2" | "h3" | "h4" | "h5" | "h6";
+  const look = depth <= 0 ? "mt-6 text-2xl tracking-wide" : depth === 1 ? "mt-5 text-xl tracking-wide" : "mt-4 text-lg";
+  return (
+    <Tag id={id ? `e-${id}` : undefined} className={cn("scroll-mt-20 font-heading first:mt-0", look)}>
+      {children}
+    </Tag>
+  );
 }
 
 /** A list of entries. depth 0 is a book's chapter level; named entries deeper than 2 run into their first paragraph. */
@@ -187,13 +193,16 @@ function Paragraph({ children, className }: { children: ReactNode; className?: s
   return <p className={cn("my-2 leading-relaxed first:mt-0 last:mb-0", className)}>{children}</p>;
 }
 
+/** A name that runs into its text: it ends in a full stop, unless it ends in a mark of its own or asks for none. */
+const runInName = (name: string, dot: unknown = true) => (dot === false || /[.,!?;:"]$/.test(name) ? name : `${name}.`);
+
 /** A named entry from depth 3 on: its name in bold italics, running into the first paragraph. */
-function RunIn({ name, entries, id }: { name: string; entries: unknown; id?: string }) {
+function RunIn({ name, entries, id, dot }: { name: string; entries: unknown; id?: string; dot?: unknown }) {
   const list = asArray(entries);
   const [first, ...rest] = list;
   const lead = (
     <strong className="font-semibold italic">
-      <RichText text={name.endsWith(".") || name.endsWith(":") ? name : `${name}.`} />
+      <RichText text={runInName(name, dot)} />
     </strong>
   );
   return (
@@ -214,6 +223,7 @@ function RunIn({ name, entries, id }: { name: string; entries: unknown; id?: str
 }
 
 export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }): ReactNode {
+  const under = useContext(HeadingLevel);
   if (typeof entry === "string") return <Paragraph><RichText text={entry} /></Paragraph>;
   if (typeof entry === "number") return <Paragraph>{entry}</Paragraph>;
   if (!isObj(entry)) return null;
@@ -227,12 +237,16 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
     case "chapter": {
       if (!name) return <Entries entries={entry.entries} depth={depth} />;
       if (depth >= 3) return <RunIn name={name} entries={entry.entries} id={id} />;
+      const look = type === "section" ? Math.min(depth, 0) : depth;
+      const level = under === null ? Math.max(0, look) + 2 : under + 1;
       return (
         <section>
-          <Heading depth={type === "section" ? Math.min(depth, 0) : depth} id={id}>
+          <Heading depth={look} level={level} id={id}>
             <RichText text={name} />
           </Heading>
-          <Entries entries={entry.entries} depth={depth + 1} />
+          <HeadingLevel.Provider value={level}>
+            <Entries entries={entry.entries} depth={depth + 1} />
+          </HeadingLevel.Provider>
         </section>
       );
     }
@@ -252,6 +266,7 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
           <Entries entries={entry.entries} depth={3} />
         </aside>
       );
+    case "actions":
     case "variantSub":
       return name ? <RunIn name={name} entries={entry.entries} id={id} /> : <Entries entries={entry.entries} depth={3} />;
     case "quote":
@@ -260,10 +275,10 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
           <blockquote>
             <Entries entries={entry.entries} depth={3} />
           </blockquote>
-          {(str(entry.by) || str(entry.from)) && (
+          {(asArray(entry.by).length > 0 || str(entry.from)) && (
             <figcaption className="mt-1 text-right text-sm not-italic">
-              — <RichText text={str(entry.by) ?? ""} />
-              {str(entry.from) && <>, <em><RichText text={str(entry.from)!} /></em></>}
+              — <RichText text={asArray(entry.by).map(String).join(", ")} />
+              {str(entry.from) && <>{asArray(entry.by).length > 0 && ", "}<em><RichText text={str(entry.from)!} /></em></>}
             </figcaption>
           )}
         </figure>
@@ -273,9 +288,15 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
     case "item":
     case "itemSub":
     case "itemSpell":
-      return name ? <RunIn name={name} entries={entry.entries ?? entry.entry} /> : <Entries entries={entry.entries ?? entry.entry} depth={depth} />;
+      return name ? <RunIn name={name} entries={entry.entries ?? entry.entry} dot={entry.nameDot} /> : <Entries entries={entry.entries ?? entry.entry} depth={depth} />;
     case "table":
-      return <Table table={entry} />;
+      return (
+        <>
+          <Entries entries={entry.intro} depth={3} />
+          <Table table={entry} />
+          <Entries entries={entry.outro} depth={3} />
+        </>
+      );
     case "tableGroup":
       return (
         <>
@@ -288,21 +309,20 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
       return <Picture image={entry} />;
     case "gallery":
       return (
-        <div className="my-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {asArray(entry.images).map((im, i) => (
-            <Picture key={i} image={im as Obj} small />
-          ))}
+        <div className="my-4">
+          {name && <p className="mb-2 font-heading text-base"><RichText text={name} /></p>}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {asArray(entry.images).map((im, i) => (
+              <Picture key={i} image={im as Obj} small />
+            ))}
+          </div>
         </div>
       );
     case "hr":
       return <hr className="my-4" />;
     case "inline":
     case "inlineBlock":
-      return (
-        <Paragraph>
-          {asArray(entry.entries).map((e, i) => (typeof e === "string" ? <RichText key={i} text={e} /> : <InlineEntry key={i} entry={e} />))}
-        </Paragraph>
-      );
+      return <Sentence parts={asArray(entry.entries)} />;
     case "link":
       return <Paragraph><InlineEntry entry={entry} /></Paragraph>;
     case "dice":
@@ -343,7 +363,7 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
     case "spellcasting":
       return <Spellcasting entry={entry} />;
     case "wrapper":
-      return <Entry entry={entry.wrapped} depth={depth} />;
+      return <Entries entries={entry.wrappeds ?? entry.wrapped} depth={depth} />;
     case "homebrew":
       return null;
     default:
@@ -351,6 +371,34 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
       if (entry.entry) return <Entry entry={entry.entry} depth={depth} />;
       return null;
   }
+}
+
+const INLINE_TYPES = new Set(["link", "dice", "bonus", "bonusSpeed", "inline"]);
+const isInline = (e: unknown): boolean => typeof e === "string" || (isObj(e) && INLINE_TYPES.has(String(e.type)));
+
+/** A paragraph put together from parts, broken where a block (a list) stands between them. */
+function Sentence({ parts }: { parts: unknown[] }) {
+  const runs: unknown[][] = [];
+  for (const part of parts) {
+    const last = runs.at(-1);
+    if (last && isInline(part) && isInline(last[0])) last.push(part);
+    else runs.push([part]);
+  }
+  return (
+    <>
+      {runs.map((run, i) =>
+        isInline(run[0]) ? (
+          <Paragraph key={i}>
+            {run.map((e, j) => (
+              <InlineEntry key={j} entry={e} />
+            ))}
+          </Paragraph>
+        ) : (
+          <Entry key={i} entry={run[0]} depth={3} />
+        ),
+      )}
+    </>
+  );
 }
 
 /** Entries that sit inside a sentence (an "inline" entry's parts). */
@@ -364,10 +412,10 @@ function InlineEntry({ entry }: { entry: unknown }) {
       const url = href?.type === "external" ? str(href.url) : undefined;
       return url ? (
         <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary-text underline underline-offset-2">
-          {str(entry.text)}
+          {str(entry.entry) ?? str(entry.text)}
         </a>
       ) : (
-        <span>{str(entry.text)}</span>
+        <span>{str(entry.entry) ?? str(entry.text)}</span>
       );
     }
     case "dice": {
@@ -389,8 +437,10 @@ function List({ entry }: { entry: Obj }) {
   const columns = typeof entry.columns === "number" ? entry.columns : 1;
   const bare = style.includes("list-no-bullets") || style.includes("list-hang");
   const Tag = style.includes("decimal") ? "ol" : "ul";
-  return (
+  const name = str(entry.name);
+  const list = (
     <Tag
+      start={Tag === "ol" && typeof entry.start === "number" ? entry.start : undefined}
       className={cn(
         "my-2 space-y-1 pl-5",
         bare ? "list-none pl-0" : Tag === "ol" ? "list-decimal" : "list-disc",
@@ -410,6 +460,15 @@ function List({ entry }: { entry: Obj }) {
       ))}
     </Tag>
   );
+  if (!name) return list;
+  return (
+    <div className="my-2">
+      <p className="font-semibold">
+        <RichText text={name} />
+      </p>
+      {list}
+    </div>
+  );
 }
 
 function ListItem({ item }: { item: Obj }) {
@@ -420,7 +479,7 @@ function ListItem({ item }: { item: Obj }) {
     <>
       {name && (
         <strong className="font-semibold">
-          <RichText text={name.endsWith(".") || name.endsWith(":") ? name : `${name}.`} />{" "}
+          <RichText text={runInName(name, item.nameDot)} />{" "}
         </strong>
       )}
       {typeof first === "string" ? <RichText text={first} /> : first !== undefined ? <Entry entry={first} depth={3} /> : null}
@@ -429,25 +488,29 @@ function ListItem({ item }: { item: Obj }) {
   );
 }
 
+/** The numbers of a roll that give a table row: "7", "01–04". */
+function rollText(roll: Obj): string {
+  const n = (v: unknown) => String(v).padStart(roll.pad ? 2 : 0, "0");
+  if (roll.exact !== undefined) return n(roll.exact);
+  return `${n(roll.min)}${roll.max !== undefined && roll.max !== roll.min ? `–${n(roll.max)}` : ""}`;
+}
+
 function cellText(cell: unknown): ReactNode {
   if (typeof cell === "string") return <RichText text={cell} />;
   if (typeof cell === "number") return String(cell);
   if (!isObj(cell)) return null;
-  if (cell.type === "cell") {
-    const r = cell.roll as Obj | undefined;
-    if (r) {
-      const pad = r.pad ? 2 : 0;
-      const n = (v: unknown) => String(v).padStart(pad, "0");
-      if (r.exact !== undefined) return n(r.exact);
-      return `${n(r.min)}${r.max !== undefined && r.max !== r.min ? `–${n(r.max)}` : ""}`;
-    }
-    return cell.entry !== undefined ? cellText(cell.entry) : null;
-  }
+  // the book's own words for a roll ("4 or lower") stand in place of its numbers
+  if (cell.type === "cell" || cell.type === "cellHeader") return cell.entry !== undefined ? cellText(cell.entry) : isObj(cell.roll) ? rollText(cell.roll) : null;
   return <Entry entry={cell} depth={3} />;
 }
 
+/** How many columns a cell covers. */
+const spanOf = (cell: unknown): number => (isObj(cell) && typeof cell.width === "number" ? cell.width : 1);
+
 function Table({ table }: { table: Obj }) {
-  const labels = asArray(table.colLabels);
+  // most tables have one row of headings; some group columns under a heading above it
+  const headings = Array.isArray(table.colLabelRows) ? (table.colLabelRows as unknown[]).map(asArray) : [asArray(table.colLabels)];
+  const columns = Math.max(0, ...headings.map((row) => row.reduce((n: number, c) => n + spanOf(c), 0)));
   const styles = asArray(table.colStyles).map((s) => String(s));
   const align = (i: number) => (styles[i]?.includes("text-center") ? "text-center" : styles[i]?.includes("text-right") ? "text-right" : "text-left");
   const rows = asArray(table.rows);
@@ -459,15 +522,22 @@ function Table({ table }: { table: Obj }) {
             <RichText text={str(table.caption)!} />
           </caption>
         )}
-        {labels.length > 0 && (
+        {columns > 0 && (
           <thead>
-            <tr className="border-b">
-              {labels.map((l, i) => (
-                <th key={i} scope="col" className={cn("px-2 py-1.5 font-semibold", align(i))}>
-                  {cellText(l)}
-                </th>
-              ))}
-            </tr>
+            {headings.map((row, r) => (
+              <tr key={r} className={cn(r === headings.length - 1 && "border-b")}>
+                {row.map((l, i) =>
+                  // a column the book gives no heading gets an empty cell: an empty heading would be read out as one
+                  l === "" ? (
+                    <td key={i} />
+                  ) : (
+                    <th key={i} scope={spanOf(l) > 1 ? "colgroup" : "col"} colSpan={spanOf(l) > 1 ? spanOf(l) : undefined} className={cn("px-2 py-1.5 font-semibold", spanOf(l) > 1 ? "text-center" : align(i))}>
+                      {cellText(l)}
+                    </th>
+                  ),
+                )}
+              </tr>
+            ))}
           </thead>
         )}
         <tbody>
@@ -505,10 +575,10 @@ export function Picture({ image, small = false }: { image: Obj; small?: boolean 
   const height = typeof image.height === "number" ? image.height : undefined;
   return (
     <figure className={cn("my-4", small ? "" : "flex flex-col items-center")}>
-      <a href={url} target="_blank" rel="noopener noreferrer" className="block">
+      <a href={url} target="_blank" rel="noopener noreferrer" aria-label={title ? undefined : "The picture in full"} className="block">
         <img
           src={url}
-          alt={title ?? ""}
+          alt={str(image.altText) ?? (title ? stripTags(title) : "")}
           loading="lazy"
           decoding="async"
           width={width}
@@ -520,7 +590,7 @@ export function Picture({ image, small = false }: { image: Obj; small?: boolean 
       {(title || str(image.credit)) && (
         <figcaption className="mt-1 text-center text-xs text-muted-foreground">
           {title && <RichText text={title} />}
-          {str(image.credit) && <span className="block">Art: {str(image.credit)}</span>}
+          {str(image.credit) && <span className="block">Art: <RichText text={str(image.credit)!} /></span>}
         </figcaption>
       )}
     </figure>
@@ -531,47 +601,39 @@ const ABILITY: Record<string, string> = { str: "Strength", dex: "Dexterity", con
 
 function AbilityBox({ entry }: { entry: Obj }) {
   const name = str(entry.name) ?? "";
-  const abilities = asArray(entry.attributes).map((a) => ABILITY[String(a)] ?? String(a)).join(" or ");
+  const choices = asArray(entry.attributes).map((a) => ABILITY[String(a)] ?? String(a));
+  const abilities = choices.length ? `${choices.join(" or ")} modifier${choices.length > 1 ? " (your choice)" : ""}` : "";
   const text =
     entry.type === "abilityDc"
-      ? `${name} save DC = 8 + your proficiency bonus + your ${abilities} modifier`
+      ? `${name} save DC = 8 + your proficiency bonus + your ${abilities}`
       : entry.type === "abilityAttackMod"
-        ? `${name} attack modifier = your proficiency bonus + your ${abilities} modifier`
-        : `${name ? `${name} = ` : ""}${str(entry.text) ?? ""}`;
+        ? `${name} attack modifier = your proficiency bonus + your ${abilities}`
+        : `${name ? `${name} = ` : ""}${[str(entry.entry) ?? str(entry.text), abilities].filter(Boolean).join(" ")}`;
   return <p className="mx-auto my-3 w-fit rounded-md border px-3 py-1.5 text-center text-sm font-medium"><RichText text={text} /></p>;
 }
 
-/** A creature's spellcasting: its intro, then at-will, per-day and by-level spell lists. */
+/** A creature's spellcasting: its intro, then its lists of spells by how often it casts them, or by level. */
 function Spellcasting({ entry }: { entry: Obj }) {
-  const name = str(entry.name) ?? "Spellcasting";
-  const lines: ReactNode[] = [];
-  const spellList = (spells: unknown) =>
-    asArray(spells).map((s, i) => (
-      <Fragment key={i}>
-        {i > 0 && ", "}
-        {typeof s === "string" ? <RichText text={s} /> : isObj(s) ? <RichText text={str(s.entry) ?? ""} /> : null}
-      </Fragment>
-    ));
-  if (entry.will) lines.push(<li key="will">At will: {spellList(entry.will)}</li>);
-  for (const [k, v] of Object.entries((entry.daily as Obj) ?? {})) {
-    const each = k.endsWith("e");
-    lines.push(<li key={`d${k}`}>{k.replace("e", "")}/day{each ? " each" : ""}: {spellList(v)}</li>);
-  }
-  for (const [k, v] of Object.entries((entry.rest as Obj) ?? {})) lines.push(<li key={`r${k}`}>{k.replace("e", "")}/rest: {spellList(v)}</li>);
-  for (const [k, v] of Object.entries((entry.spells as Obj) ?? {})) {
-    const level = Number(k);
-    const info = v as Obj;
-    const slots = typeof info.slots === "number" ? ` (${info.slots} slot${info.slots === 1 ? "" : "s"})` : info.atWill ? " (at will)" : "";
-    lines.push(
-      <li key={`s${k}`}>
-        {level === 0 ? "Cantrips (at will)" : `${level}${level === 1 ? "st" : level === 2 ? "nd" : level === 3 ? "rd" : "th"} level${slots}`}: {spellList(info.spells)}
-      </li>,
-    );
-  }
   return (
     <div className="my-2">
-      <RunIn name={name} entries={asArray(entry.headerEntries)} />
-      {lines.length > 0 && <ul className="my-1 list-none space-y-0.5 pl-4 text-[0.95em]">{lines}</ul>}
+      <RunIn name={str(entry.name) ?? "Spellcasting"} entries={asArray(entry.headerEntries)} />
+      {spellGroups(entry).length > 0 && (
+        <ul className="my-1 list-none space-y-0.5 pl-4 text-[0.95em]">
+          {spellGroups(entry).map((g) => (
+            <li key={g.label}>
+              {g.label}:{" "}
+              {g.spells.length === 0
+                ? "—"
+                : g.spells.map((spell, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && ", "}
+                      <RichText text={spell} />
+                    </Fragment>
+                  ))}
+            </li>
+          ))}
+        </ul>
+      )}
       <Entries entries={entry.footerEntries} depth={3} />
     </div>
   );

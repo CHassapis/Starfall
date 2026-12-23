@@ -75,7 +75,7 @@ export function SourcesPicker({
                 indeterminate={used > 0 && used < books.length}
                 onChange={(checked) => setBooks(books.map((b) => b.name), checked)}
               />
-              <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setOpen({ ...open, [group]: !isOpen })}>
+              <button type="button" aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setOpen({ ...open, [group]: !isOpen })}>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium">{label.title}</span>
                   <span className="block truncate text-xs text-muted-foreground">

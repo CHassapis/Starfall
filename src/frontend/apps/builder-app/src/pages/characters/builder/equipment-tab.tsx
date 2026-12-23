@@ -215,17 +215,17 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
         <ul className="space-y-1 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
           {summary.problems.messages.map((m) => (
             <li key={m} className="flex items-center gap-2">
-              <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" /> {m}
+              <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" /> {m}
             </li>
           ))}
           {summary.weight.overfull.map((id) => (
             <li key={id} className="flex items-center gap-2">
-              <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" /> {containers.find((c) => c.entry.id === id)?.name} holds more than it can.
+              <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" /> {containers.find((c) => c.entry.id === id)?.name} holds more than it can.
             </li>
           ))}
           {summary.weight.encumbered && (
             <li className="flex items-center gap-2">
-              <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" /> Carrying more than your carrying capacity.
+              <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" /> Carrying more than your carrying capacity.
             </li>
           )}
         </ul>
@@ -468,7 +468,7 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
               type="button"
               aria-pressed={!!entry.attuned}
               onClick={() => onChange(entry.id, { attuned: !entry.attuned })}
-              className={cn("flex h-8 items-center gap-1 rounded-md border px-2 text-xs", entry.attuned ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300" : "text-muted-foreground")}
+              className={cn("flex h-8 items-center gap-1 rounded-md border px-2 text-xs", entry.attuned ? "border-amber-500 bg-amber-500/10 text-[var(--warning)]" : "text-muted-foreground")}
             >
               {entry.attuned && <CheckIcon className="size-3.5" />} Attuned
             </button>
@@ -633,7 +633,7 @@ function NumberField({ value, onCommit, label }: { value: number; onCommit: (n: 
       onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ""))}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && commit()}
-      className="text-center"
+      className="text-center text-foreground"
     />
   );
 }

@@ -50,6 +50,18 @@ export function list(files: Json[], key: string): Json[] {
 
 export const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
+/** A value read as an object; anything else reads as an empty one. */
+export const asJson = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
+
+/** A table of names from the release's js/parser.js, by its name there: "EI" → "Eldritch Invocation". */
+export function parserTable(root: string, table: string): Record<string, string> {
+  const js = readFileSync(join(root, "js", "parser.js"), "utf8");
+  const start = js.indexOf(`Parser.${table} = {`);
+  if (start < 0) return {};
+  const block = js.slice(start, js.indexOf("};", start));
+  return Object.fromEntries([...block.matchAll(/"([^"]+)":\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
+}
+
 /** The fields every list row has. */
 export function baseRow(ctx: Context, e: Json): IndexRow {
   const name = str(e.name) ?? "";

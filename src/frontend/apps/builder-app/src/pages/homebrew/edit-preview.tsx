@@ -54,7 +54,7 @@ export function EditPreview({ preview }: { preview: HomebrewEditPreview }) {
                 {c.uses.length > 0 && <span className="text-muted-foreground">: {c.uses.map(nameOf).join(", ")}</span>}
                 {c.loses.length > 0 && <span className={cn("block text-destructive")}>Loses {c.loses.map(nameOf).join(", ")} at their next update.</span>}
                 {(c.invalidated ?? []).map((p) => (
-                  <span key={`${p.elementId}|${p.reason}`} className="block text-amber-700 dark:text-amber-400">
+                  <span key={`${p.elementId}|${p.reason}`} className="block text-[var(--warning)]">
                     {p.name}: {p.reason}
                   </span>
                 ))}

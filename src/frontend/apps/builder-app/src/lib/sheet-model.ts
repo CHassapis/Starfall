@@ -215,7 +215,7 @@ export function sheetItemCards(inventory: Inventory, catalog: Catalog, texts: Re
         subtitle: custom?.category ?? base?.setters.category ?? own?.setters.category ?? r.categories[0] ?? "",
         html: (custom?.description ?? own?.description ?? "") + homebrewBonuses(r),
         // the book's weight text, as Aurora's cards print it ("5 lb. (full)", "—")
-        weight: custom?.weight ? `${custom.weight} lb.` : (base?.setters.weight ?? own?.setters.weight ?? ""),
+        weight: custom?.weight ? `${custom.weight} lb.` : ((r.item?.weight ? own?.setters.weight : undefined) ?? base?.setters.weight ?? own?.setters.weight ?? ""),
         source: custom ? (custom.source ?? "Homebrew") : (own?.source ?? ""),
       };
     });

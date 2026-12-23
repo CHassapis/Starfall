@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Spinner } from "@/components/ui/spinner";
 import type { PartyMember } from "@/lib/api/campaigns";
 import { useSheetData, type SheetData } from "@/lib/api/sheet";
+import { defenseWords } from "@/lib/rules/defenses";
 import { formatCoins } from "@/lib/rules/ledger";
 import { cn } from "@/lib/utils";
 
@@ -73,11 +74,7 @@ function skill(s: SheetData, name: string) {
 function Details({ s }: { s: SheetData }) {
   const u = useUnits();
   const speeds = [u.distance(s.speeds.walk), s.speeds.fly && `fly ${u.distanceNumber(s.speeds.fly)}`, s.speeds.swim && `swim ${u.distanceNumber(s.speeds.swim)}`, s.speeds.climb && `climb ${u.distanceNumber(s.speeds.climb)}`].filter(Boolean).join(", ");
-  const defenses = [
-    s.defenses.resistances.length && `Resists ${s.defenses.resistances.join(", ")}`,
-    s.defenses.immunities.length && `Immune to ${s.defenses.immunities.join(", ")}`,
-    s.defenses.vulnerabilities.length && `Vulnerable to ${s.defenses.vulnerabilities.join(", ")}`,
-  ].filter(Boolean);
+  const defenses = defenseWords(s.defenses);
   const magic = s.equipment.magicGear;
   return (
     <div className="space-y-3 text-sm">

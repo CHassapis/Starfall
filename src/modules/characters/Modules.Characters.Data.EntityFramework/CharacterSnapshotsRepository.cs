@@ -4,7 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Starlights.Modules.Characters.Domain;
 using Starlights.Modules.Characters.Domain.Characters;
+using Starlights.Modules.Characters.Domain.Registrations;
 using Starlights.Platform.Components.Data.EntityFramework;
 
 namespace Starlights.Modules.Characters.Data.EntityFramework;
@@ -46,20 +48,11 @@ internal class CharacterSnapshotsRepository : RepositoryBase<CharacterSnapshot>,
 
     public void Add(CharacterSnapshot snapshot) => Entities.Add(snapshot);
 
-    public async Task<bool> IsProcessingAsync(Guid characterId)
+    public Task<bool> IsProcessingAsync(Guid characterId)
     {
-        var connection = Context.Database.GetDbConnection();
-        await EnsureOpenAsync(connection);
-        await using var command = connection.CreateCommand();
-        command.Transaction = Context.Database.CurrentTransaction?.GetDbTransaction();
         // the events about the character (their JSON names it) that the processor has not handled yet
-        command.CommandText = "SELECT COUNT(*) FROM characters.event_messages WHERE ProcessedOn IS NULL AND ErrorMessage IS NULL AND Payload LIKE @pattern";
-        var pattern = command.CreateParameter();
-        pattern.ParameterName = "@pattern";
-        pattern.DbType = DbType.String;
-        pattern.Value = $"%\"CharacterId\":\"{characterId:D}\"%";
-        command.Parameters.Add(pattern);
-        return Convert.ToInt32(await command.ExecuteScalarAsync()) > 0;
+        var named = $"\"CharacterId\":\"{characterId:D}\"";
+        return Context.Set<EventMessage>().AnyAsync(e => e.ProcessedOn == null && e.ErrorMessage == null && e.Payload.Contains(named));
     }
 
     public void Remove(CharacterSnapshot snapshot) => Entities.Remove(snapshot);
@@ -85,6 +78,16 @@ internal class CharacterSnapshotsRepository : RepositoryBase<CharacterSnapshot>,
 
     public async Task DeleteRowsAsync(Guid characterId)
     {
+        // the in-memory provider (some integration tests) runs no SQL
+        if (!Context.Database.IsRelational())
+        {
+            var id = new CharacterId(characterId);
+            Context.RemoveRange(await Context.Set<Registration>().Where(r => r.CharacterId == id).ToListAsync());
+            Context.RemoveRange(await Entities.Where(s => s.Id == characterId).ToListAsync());
+            Context.RemoveRange(await Context.Set<Character>().Where(c => c.Id == id).ToListAsync());
+            await Context.SaveChangesAsync();
+            return;
+        }
         var connection = Context.Database.GetDbConnection();
         await EnsureOpenAsync(connection);
         var sql = new StringBuilder("DELETE FROM characters.registration WHERE character_id = @id;");

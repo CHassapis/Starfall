@@ -59,6 +59,7 @@ public class TextMechanicsTests
     [DataRow("You gain a +5 bonus to your passive Perception.", "perception:passive", "5")]
     [DataRow("Your hit point maximum increases by 10 while you wear this belt.", "hp", "10")]
     [DataRow("While you wear this belt, your hit point maximum increases by 1 for each level you have.", "hp", "level")]
+    [DataRow("Your hit point maximum increases by 1, and it increases by 1 every time you gain a level.", "hp", "level")]
     [DataRow("While you wear this belt, your Constitution score increases by 2, to a maximum of 20.", "constitution", "2")]
     [DataRow("You have blindsight out to a range of 30 feet.", "blindsight:range", "30")]
     [DataRow("While wearing this hood, you have Truesight with a range of 60 feet.", "truesight:range", "60")]
@@ -106,6 +107,9 @@ public class TextMechanicsTests
     [DataRow("Your Strength score increases by 2, to a maximum of 30.")]
     [DataRow("Your hit point maximum increases by 2d6.")]
     [DataRow("Your hit point maximum increases by 5 for 1 hour.")]
+    [DataRow("Your hit point maximum increases by 2, and it increases by 2 every time you gain a level.")]
+    [DataRow("Your hit point maximum increases by an amount equal to your level in this class.")]
+    [DataRow("Your hit point maximum increases by 1, and it increases by 1 again whenever you gain a level in this class.")]
     [DataRow("You lose proficiency in Wisdom saving throws.")]
     [DataRow("Each creature you choose has a +1 bonus to ability checks.")]
     public void SentencesThatOnlyLookLikeOne_AddNothing(string text)
@@ -371,5 +375,12 @@ public class TextMechanicsTests
             Console.WriteLine($"  conflict: {id}");
         }
         conflicts.Should().BeEmpty();
+
+        // nothing is added to a feat, feature or trait, but the Content page compares their words with their rules too
+        var differ = documents.SelectMany(d => d.Descendants("element"))
+            .Where(e => (string?)e.Attribute("type") is "Feat" or "Class Feature" or "Archetype Feature" or "Racial Trait")
+            .Where(e => TextMechanics.Classify(e).Support == MechanicsSupport.Conflict)
+            .Select(e => $"{(string?)e.Attribute("name")} ({(string?)e.Attribute("source")})").Distinct().Order().ToList();
+        differ.Should().BeEmpty("words that agree with their rule must not be shown as a conflict");
     }
 }

@@ -82,7 +82,7 @@ export function AuroraImportDialog({ player }: { player: string }) {
               <li key={f.file.name + i} className="rounded-lg border p-3 text-sm">
                 <div className="flex items-center gap-2">
                   {f.status === "importing" && <Spinner className="size-4" />}
-                  {f.status === "done" && <CheckIcon className="size-4 text-green-500" />}
+                  {f.status === "done" && <CheckIcon className="size-4 text-[var(--success)]" />}
                   {f.status === "failed" && <TriangleAlertIcon className="size-4 text-destructive" />}
                   <span className="min-w-0 flex-1 truncate font-medium">{f.report?.name ?? f.file.name}</span>
                   {f.report && (
@@ -180,7 +180,7 @@ export function AuroraUpdateDialog({ characterId }: { characterId: string }) {
         {r && (
           <div className="space-y-1 rounded-lg border p-3 text-sm">
             <p className="flex items-center gap-2">
-              <CheckIcon className="size-4 text-green-500" /> Updated.
+              <CheckIcon className="size-4 text-[var(--success)]" /> Updated.
             </p>
             <p className="text-muted-foreground">
               {r.picked} choices filled in, {r.items} items added, {r.prepared} prepared spells added.

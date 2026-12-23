@@ -50,7 +50,7 @@ export function AdminButton() {
         <button
           type="button"
           title={admin ? "Admin (unlocked)" : "Admin"}
-          className={cn("rounded-md p-2 hover:bg-muted", admin && "text-amber-500")}
+          className={cn("rounded-md p-2 hover:bg-muted", admin && "text-[var(--warning)]")}
         >
           <KeyRoundIcon className="size-4" />
         </button>

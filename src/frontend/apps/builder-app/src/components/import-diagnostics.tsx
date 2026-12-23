@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 const SEVERITY = {
   error: { icon: XCircleIcon, label: "Problem", tone: "text-destructive" },
-  warning: { icon: TriangleAlertIcon, label: "Warning", tone: "text-amber-600 dark:text-amber-400" },
+  warning: { icon: TriangleAlertIcon, label: "Warning", tone: "text-[var(--warning)]" },
   info: { icon: InfoIcon, label: "Note", tone: "text-muted-foreground" },
 } as const;
 

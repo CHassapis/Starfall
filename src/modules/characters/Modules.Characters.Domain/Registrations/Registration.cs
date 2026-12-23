@@ -132,6 +132,20 @@ public sealed class Registration : AggregateRoot<RegistrationId>
     }
 
     /// <summary>
+    /// When the player took this pick although the character does not meet what it asks for, or Starfall cannot check
+    /// it, because their DM agreed; null for every other registration. An exception stays on record with the pick.
+    /// </summary>
+    public DateTimeOffset? ExceptionAllowedAt { get; private set; }
+
+    /// <summary>
+    /// Records that the DM agreed to this pick; the first time counts.
+    /// </summary>
+    public void AllowException(DateTimeOffset at)
+    {
+        ExceptionAllowedAt ??= at;
+    }
+
+    /// <summary>
     /// Indicates whether this registration has been processed after it has been added.
     /// </summary>
     public bool IsProcessed { get; private set; }

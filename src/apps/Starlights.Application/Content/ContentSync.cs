@@ -75,8 +75,8 @@ public sealed record ContentCheckResponse(DateTimeOffset CheckedAt, bool Cached,
 /// Brings in the content from the two GitHub links an admin gives (Aurora Legacy's elements and the 5etools data),
 /// when the install manages its own content (Content:SelfManaged, the self-hosting kit): downloads each repository at
 /// its newest commit (skipped when nothing changed), sets up the base rules on an empty database, imports Aurora
-/// Legacy, the 5etools deities and the built-in extras, builds the Compendium of Lore, and runs every character
-/// through the rules again. One run at a time, in the background; the Content page shows its steps.
+/// Legacy, what only 5etools has, the built-in extras and the group's homebrew, builds the Compendium of Lore, and runs
+/// every character through the rules again. One run at a time, in the background; the Content page shows its steps.
 /// </summary>
 public sealed partial class ContentSync
 {
@@ -467,8 +467,16 @@ public sealed partial class ContentSync
             before = await scope.ServiceProvider.GetRequiredService<CharacterReprocessing>().StatesAsync();
         }
 
+        // the homebrew last: it may name what the books only just brought. Its files have not changed, so its entries are made
+        // again only where this version of Starfall reads them another way
         var imported = 0;
-        foreach (var (index, changed, what) in new[] { ("AuroraLegacy.index", auroraChanged, "Aurora Legacy"), ("5etools", auroraChanged || fiveEChanged, "what 5etools has and Aurora Legacy lacks"), ("starlights", auroraChanged || fiveEChanged, "the built-in extras") })
+        foreach (var (index, changed, what) in new[]
+        {
+            ("AuroraLegacy.index", auroraChanged, "Aurora Legacy"),
+            ("5etools", auroraChanged || fiveEChanged, "what 5etools has and Aurora Legacy lacks"),
+            ("starlights", auroraChanged || fiveEChanged, "the built-in extras"),
+            (AuroraImporterIndex.Homebrew, auroraChanged || fiveEChanged, "your homebrew"),
+        })
         {
             if (!changed)
             {

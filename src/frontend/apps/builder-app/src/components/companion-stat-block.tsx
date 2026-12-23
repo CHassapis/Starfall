@@ -3,8 +3,8 @@
  * the stat block's words and its traits' and actions' texts, read from the companion element's setters.
  */
 import { useQuery } from "@tanstack/react-query";
-import DOMPurify from "dompurify";
 import { apiClient } from "@/lib/api-client";
+import { entryHtml } from "@/lib/entry-html";
 import type { SheetCompanion } from "@/lib/rules/companions";
 
 interface Entry {
@@ -51,7 +51,7 @@ export function CompanionStatBlock({ companion: c }: { companion: SheetCompanion
         {found.map((e) => (
           <div key={e.id} className="mt-1">
             <p className="text-sm font-medium">{e.sheet?.alt || e.name}</p>
-            <div className="text-sm text-muted-foreground [&_p]:my-1" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(e.description, { FORBID_ATTR: ["style"] }) }} />
+            <div className="text-sm text-muted-foreground [&_p]:my-1" dangerouslySetInnerHTML={{ __html: entryHtml(e.description, 3) }} />
           </div>
         ))}
       </div>

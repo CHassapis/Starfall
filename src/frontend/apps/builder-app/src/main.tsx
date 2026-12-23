@@ -6,7 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { RouterProvider, createBrowserRouter } from "react-router-dom";
+import { RouterProvider, createBrowserRouter, type RouteObject } from "react-router-dom";
 import { ThemeProvider } from "./components/theme-provider.tsx";
 import { UnitsProvider } from "./components/units-provider.tsx";
 import "./index.css";
@@ -30,6 +30,7 @@ import BuilderAppLayout from "./pages/layouts/builder-app-layout.tsx";
 import CharactersLayout from "./pages/layouts/builder-layout.tsx";
 import { CampaignsPage } from "./pages/campaigns/campaigns-page";
 import { CampaignPage } from "./pages/campaigns/campaign-page";
+import { ErrorPage } from "./pages/error-page";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -41,89 +42,90 @@ const queryClient = new QueryClient({
   },
 });
 
+// upstream's own trial pages: in a development server only, no part of the site
+const developmentRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      { path: "/app", element: <BuilderAppLayout /> },
+      { path: "/app2", element: <BuilderAppLayout2 /> },
+      { path: "/development", element: <App />, children: [{ index: true, element: <DevelopmentPage /> }] },
+      { path: "/lib", element: <App />, children: [{ index: true, element: <LibraryDevelopmentPage /> }] },
+      { path: "/characters/:id/builder", element: <CharactersLayout />, children: [{ index: true, element: <CharacterDetailsPage /> }] },
+    ]
+  : [];
+
 const router = createBrowserRouter([
   {
-    path: "/app",
-    element: <BuilderAppLayout />,
-    index: true,
-  },
-  {
-    path: "/app2",
-    element: <BuilderAppLayout2 />,
-    index: true,
-  },
-  {
-    path: "/",
-    element: <App />,
+    // around every page: an unknown address, a page that could not be loaded, an error while drawing one
+    errorElement: <ErrorPage />,
     children: [
-      { index: true, element: <LandingPage2 /> },
-      { path: "about", element: <AboutPage /> },
-      { path: "development", element: <DevelopmentPage /> },
-      { path: "lib", element: <LibraryDevelopmentPage /> },
-      { path: "compendium", element: <CompendiumPage /> },
-      { path: "homebrew", element: <HomebrewPage /> },
-      { path: "encounters", lazy: () => import("./pages/encounters/encounters-page.tsx").then((m) => ({ Component: m.EncountersPage })) },
-      { path: "content", element: <ContentPage /> },
-    ],
-  },
-  {
-    path: "/characters",
-    element: <AppWide />,
-    children: [
-      { index: true, element: <CharactersPage /> },
-      { path: ":id", element: <CharacterBuilderPage /> },
-      { path: ":id/play", lazy: () => import("./pages/characters/sheet/interactive-sheet.tsx").then((m) => ({ Component: m.InteractiveSheetPage })) },
-      // the upstream test page, still handy for looking at raw registrations and statistics
-      { path: ":id/debug", element: <CharactersDetailsPage /> },
-      { path: "create", element: <CharactersCreatePage /> },
-    ],
-  },
-  {
-    // the Compendium of Lore: its own bundle, loaded when first opened
-    path: "/lore",
-    element: <AppWide />,
-    children: [
+      ...developmentRoutes,
       {
-        lazy: () => import("./pages/lore/lore-shell.tsx").then((m) => ({ Component: m.LoreShell })),
+        path: "/",
+        element: <App />,
         children: [
-            { index: true, lazy: () => import("./pages/lore/lore-home.tsx").then((m) => ({ Component: m.LoreHome })) },
-            { path: "books", lazy: () => import("./pages/lore/library-page.tsx").then((m) => ({ Component: m.BooksPage })) },
-            { path: "adventures", lazy: () => import("./pages/lore/library-page.tsx").then((m) => ({ Component: m.AdventuresPage })) },
-            { path: "books/:id", lazy: () => import("./pages/lore/book-reader.tsx").then((m) => ({ Component: m.BookReader })) },
-            { path: "adventures/:id", lazy: () => import("./pages/lore/book-reader.tsx").then((m) => ({ Component: m.BookReader })) },
-            { path: ":category", lazy: () => import("./pages/lore/category-page.tsx").then((m) => ({ Component: m.CategoryPage })) },
-            { path: "compare", lazy: () => import("./pages/lore/compare-page.tsx").then((m) => ({ Component: m.ComparePage })) },
-            { path: ":category/:key", lazy: () => import("./pages/lore/category-page.tsx").then((m) => ({ Component: m.CategoryPage })) },
+          { index: true, element: <LandingPage2 /> },
+          { path: "about", element: <AboutPage /> },
+          { path: "compendium", element: <CompendiumPage /> },
+          { path: "homebrew", element: <HomebrewPage /> },
+          { path: "encounters", lazy: () => import("./pages/encounters/encounters-page.tsx").then((m) => ({ Component: m.EncountersPage })) },
+          { path: "content", element: <ContentPage /> },
         ],
       },
+      {
+        path: "/characters",
+        element: <AppWide />,
+        children: [
+          { index: true, element: <CharactersPage /> },
+          { path: ":id", element: <CharacterBuilderPage /> },
+          { path: ":id/play", lazy: () => import("./pages/characters/sheet/interactive-sheet.tsx").then((m) => ({ Component: m.InteractiveSheetPage })) },
+          // the upstream test page, still handy for looking at raw registrations and statistics
+          { path: ":id/debug", element: <CharactersDetailsPage /> },
+          { path: "create", element: <CharactersCreatePage /> },
+        ],
+      },
+      {
+        // the Compendium of Lore: its own bundle, loaded when first opened
+        path: "/lore",
+        element: <AppWide />,
+        children: [
+          {
+            lazy: () => import("./pages/lore/lore-shell.tsx").then((m) => ({ Component: m.LoreShell })),
+            children: [
+                { index: true, lazy: () => import("./pages/lore/lore-home.tsx").then((m) => ({ Component: m.LoreHome })) },
+                { path: "books", lazy: () => import("./pages/lore/library-page.tsx").then((m) => ({ Component: m.BooksPage })) },
+                { path: "adventures", lazy: () => import("./pages/lore/library-page.tsx").then((m) => ({ Component: m.AdventuresPage })) },
+                { path: "books/:id", lazy: () => import("./pages/lore/book-reader.tsx").then((m) => ({ Component: m.BookReader })) },
+                { path: "adventures/:id", lazy: () => import("./pages/lore/book-reader.tsx").then((m) => ({ Component: m.BookReader })) },
+                { path: ":category", lazy: () => import("./pages/lore/category-page.tsx").then((m) => ({ Component: m.CategoryPage })) },
+                { path: "compare", lazy: () => import("./pages/lore/compare-page.tsx").then((m) => ({ Component: m.ComparePage })) },
+                { path: ":category/:key", lazy: () => import("./pages/lore/category-page.tsx").then((m) => ({ Component: m.CategoryPage })) },
+            ],
+          },
+        ],
+      },
+      {
+        path: "/battle",
+        element: <AppWide />,
+        children: [
+          { index: true, lazy: () => import("./pages/battle/battle-index.tsx").then((m) => ({ Component: m.BattleIndexPage })) },
+          { path: ":id", lazy: () => import("./pages/battle/battle-page.tsx").then((m) => ({ Component: m.CharacterBattlePage })) },
+        ],
+      },
+      {
+        path: "/campaigns",
+        element: <AppWide />,
+        children: [
+          { index: true, element: <CampaignsPage /> },
+          { path: ":id", element: <CampaignPage /> },
+          { path: ":id/fight/:entryId", lazy: () => import("./pages/campaigns/encounter-page.tsx").then((m) => ({ Component: m.EncounterPage })) },
+        ],
+      },
+      {
+        // the printable sheet has no app chrome; its own bundle (pdf-lib, its fonts and pdf.js), loaded when first opened
+        path: "/characters/:id/sheet",
+        lazy: () => import("./pages/characters/sheet/sheet-page.tsx").then((m) => ({ Component: m.CharacterSheetPage })),
+      },
     ],
-  },
-  {
-    path: "/battle",
-    element: <AppWide />,
-    children: [
-      { index: true, lazy: () => import("./pages/battle/battle-index.tsx").then((m) => ({ Component: m.BattleIndexPage })) },
-      { path: ":id", lazy: () => import("./pages/battle/battle-page.tsx").then((m) => ({ Component: m.CharacterBattlePage })) },
-    ],
-  },
-  {
-    path: "/campaigns",
-    element: <AppWide />,
-    children: [
-      { index: true, element: <CampaignsPage /> },
-      { path: ":id", element: <CampaignPage /> },
-      { path: ":id/fight/:entryId", lazy: () => import("./pages/campaigns/encounter-page.tsx").then((m) => ({ Component: m.EncounterPage })) },
-    ],
-  },
-  {
-    // the printable sheet has no app chrome; its own bundle (pdf-lib, its fonts and pdf.js), loaded when first opened
-    path: "/characters/:id/sheet",
-    lazy: () => import("./pages/characters/sheet/sheet-page.tsx").then((m) => ({ Component: m.CharacterSheetPage })),
-  },
-  {
-    path: "/characters/:id/builder",
-    element: <CharactersLayout />,
-    children: [{ index: true, element: <CharacterDetailsPage /> }],
   },
 ]);
 

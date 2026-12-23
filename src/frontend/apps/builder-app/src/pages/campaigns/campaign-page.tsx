@@ -131,34 +131,44 @@ export function CampaignPage() {
         </TabsList>
         {canEdit && (
           <TabsContent value="party" className="mt-4">
+            <h2 className="sr-only">Party</h2>
             <PartySummary party={view.party} />
           </TabsContent>
         )}
         <TabsContent value="sessions" className="mt-4">
+          <h2 className="sr-only">Sessions</h2>
           <Sessions key={`${id}:${canEdit ? "dm" : "player"}`} view={view} canEdit={canEdit} onEdit={edit} />
         </TabsContent>
         <TabsContent value="npcs" className="mt-4">
+          <h2 className="sr-only">NPCs</h2>
           <Codex view={view} canEdit={canEdit} onEdit={edit} kinds={["npc"]} />
         </TabsContent>
         <TabsContent value="encounters" className="mt-4">
+          <h2 className="sr-only">Encounters</h2>
           <Encounters view={view} canEdit={canEdit} onEdit={edit} />
         </TabsContent>
         <TabsContent value="codex" className="mt-4">
+          <h2 className="sr-only">Codex</h2>
           <Codex view={view} canEdit={canEdit} onEdit={edit} kinds={CODEX_KINDS} />
         </TabsContent>
         <TabsContent value="quests" className="mt-4">
+          <h2 className="sr-only">Quests</h2>
           <Quests view={view} canEdit={canEdit} onEdit={edit} />
         </TabsContent>
         <TabsContent value="maps" className="mt-4">
+          <h2 className="sr-only">Maps</h2>
           <Maps view={view} canEdit={canEdit} onEdit={edit} />
         </TabsContent>
         <TabsContent value="items" className="mt-4">
+          <h2 className="sr-only">Magic items</h2>
           <MagicItems view={view} canEdit={canEdit} onEdit={edit} />
         </TabsContent>
         <TabsContent value="gold" className="mt-4">
+          <h2 className="sr-only">Gold</h2>
           <Ledger view={view} canEdit={canEdit} onEdit={edit} />
         </TabsContent>
         <TabsContent value="notes" className="mt-4">
+          <h2 className="sr-only">Notes</h2>
           <CampaignNotes view={view} dmSide={canEdit} />
         </TabsContent>
       </Tabs>
@@ -238,7 +248,7 @@ function EntryLinks({ entry }: { entry: CampaignEntry }) {
 function HiddenBadge({ entry, canEdit }: { entry: CampaignEntry; canEdit: boolean }) {
   if (!canEdit || entry.visible) return null;
   return (
-    <Badge variant="outline" className="gap-1 border-amber-500/60 text-amber-700 dark:text-amber-400">
+    <Badge variant="outline" className="gap-1 border-amber-500/60 text-[var(--warning)]">
       <EyeOffIcon className="size-3" /> hidden from players
     </Badge>
   );
@@ -565,7 +575,7 @@ function Encounters({ view, canEdit, onEdit }: TabProps) {
           <section key={state} className="space-y-2">
             <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
             {list.map((e) => (
-              <article key={e.id} className={cn("flex gap-3 rounded-lg border p-3", state !== "planned" && "opacity-80")}>
+              <article key={e.id} className={cn("flex gap-3 rounded-lg border p-3", state !== "planned" && "bg-muted/40")}>
                 {e.imageUrl && <img src={e.imageUrl} alt="" className="size-24 shrink-0 rounded-md border object-cover" />}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -622,7 +632,7 @@ function Quests({ view, canEdit, onEdit }: TabProps) {
           <section key={state} className="space-y-2">
             <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
             {list.map((q) => (
-              <article key={q.id} className={cn("rounded-lg border p-3", state !== "open" && "opacity-75")}>
+              <article key={q.id} className={cn("rounded-lg border p-3", state !== "open" && "bg-muted/40")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className={cn("font-medium", state === "done" && "line-through decoration-muted-foreground/60")}>{q.title}</h4>
                   <HiddenBadge entry={q} canEdit={canEdit} />
@@ -714,7 +724,11 @@ function Ledger({ view, canEdit, onEdit }: TabProps) {
                 <th className="px-3 py-2 font-medium">Items</th>
                 <th className="px-3 py-2 text-right font-medium">Fund after</th>
                 <th className="px-3 py-2 text-right font-medium">≈ gp</th>
-                {canEdit && <th />}
+                {canEdit && (
+                  <th>
+                    <span className="sr-only">Edit</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -727,10 +741,10 @@ function Ledger({ view, canEdit, onEdit }: TabProps) {
                     <td className="px-3 py-2">
                       {line.title}
                       {entry.body && <span className="block text-xs text-muted-foreground">{entry.body}</span>}
-                      {entry.dmNotes && <span className="block text-xs text-amber-700 dark:text-amber-400">DM: {entry.dmNotes}</span>}
+                      {entry.dmNotes && <span className="block text-xs text-[var(--warning)]">DM: {entry.dmNotes}</span>}
                     </td>
                     <td className="px-3 py-2">{nameOf(line.to)}</td>
-                    <td className={cn("whitespace-nowrap px-3 py-2 text-right tabular-nums", gp < 0 ? "text-destructive" : gp > 0 ? "text-green-700 dark:text-green-400" : "")}>
+                    <td className={cn("whitespace-nowrap px-3 py-2 text-right tabular-nums", gp < 0 ? "text-destructive" : gp > 0 ? "text-[var(--success)]" : "")}>
                       {formatCoins(line.coins, true)}
                     </td>
                     <td className="px-3 py-2 text-xs">{line.items.join(", ")}</td>
@@ -930,7 +944,7 @@ function MagicItems({ view, canEdit, onEdit }: TabProps) {
 function Whereabouts({ entry, holders, canEdit }: { entry: CampaignEntry; holders: ItemHolder[]; canEdit: boolean }) {
   if (holders.length > 0) {
     return (
-      <span className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+      <span className="flex items-center gap-1 text-xs font-medium text-[var(--success)]">
         <UsersIcon className="size-3.5 shrink-0" />
         Carried by {holders.map((h) => (h.quantity > 1 ? `${h.name} (×${h.quantity})` : h.name)).join(", ")}
       </span>
@@ -948,7 +962,7 @@ function Description({ text }: { text: string }) {
   return (
     <div className="mt-1">
       <div className={cn("relative", long && !open && "max-h-40 overflow-hidden sm:max-h-none sm:overflow-visible")}>
-        <Prose text={text} className="text-muted-foreground" />
+        <Prose text={text} level={2} className="text-muted-foreground" />
         {long && !open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-background to-transparent sm:hidden" />}
       </div>
       {long && (
@@ -1048,9 +1062,9 @@ function CampaignSettings({ view, onClose }: { view: CampaignView; onClose: () =
           </label>
           <div className="flex items-center gap-2 text-sm">
             {coverUrl && <img src={coverUrl} alt="" className="h-12 w-20 rounded border object-cover" />}
-            <label className="cursor-pointer rounded-md border px-3 py-1.5 hover:bg-muted">
+            <label className="relative cursor-pointer rounded-md border px-3 py-1.5 hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
               {coverUrl ? "Change cover" : "Add a cover picture"}
-              <input type="file" accept="image/*" hidden onChange={(e) => cover(e.target.files?.[0])} />
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => cover(e.target.files?.[0])} />
             </label>
             {coverUrl && (
               <Button size="sm" variant="ghost" onClick={() => setCoverUrl(null)}>

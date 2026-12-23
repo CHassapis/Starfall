@@ -62,6 +62,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         }
     }
 
+    public Task<IDisposable> HoldAsync(CharacterId characterId) => LockAsync(characterId);
+
     public async Task<ProcessRegistrationResult> ProcessRegistration(RegistrationId registrationId)
     {
         var registration = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationAsync(registrationId)
@@ -140,7 +142,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         var character = await characterRepository.GetCharacterAsync(characterId);
         if (character is null)
         {
-            _logger.LogError("Character with ID {CharacterId} not found.", characterId);
+            // (deleted while the changes to it were still waiting to be worked through)
+            _logger.LogInformation("character {CharacterId} is not there any more; nothing to reprocess", characterId.Value);
             return ProcessRegistrationResult.Failure("Character not found");
         }
 
@@ -307,7 +310,7 @@ public class RegistrationProcessor : IRegistrationProcessor
             return true;
         }
         return await RequirementsMet(context, requirements)
-            || (RequirementTerms.Unknown(requirements).Any() && await RequirementsMet(context, requirements, unknown: true));
+            || (RequirementTerms.Unchecked(requirements).Any() && await RequirementsMet(context, requirements, uncheckable: true));
     }
 
     /// <summary>
@@ -629,8 +632,8 @@ public class RegistrationProcessor : IRegistrationProcessor
     /// Whether a rule's requirements hold for the character: against the elements it has registered and its
     /// level (see <see cref="RequirementsExpression"/>). Rules without requirements always apply.
     /// </summary>
-    /// <param name="unknown">What a term nothing can check counts as.</param>
-    private async Task<bool> RequirementsMet(ProcessingContext context, string? requirements, bool unknown = false)
+    /// <param name="uncheckable">What a term nothing can check counts as.</param>
+    private async Task<bool> RequirementsMet(ProcessingContext context, string? requirements, bool uncheckable = false)
     {
         if (string.IsNullOrWhiteSpace(requirements))
         {
@@ -669,7 +672,7 @@ public class RegistrationProcessor : IRegistrationProcessor
             context.Items[EquippedKey] = equipment;
         }
 
-        return RequirementsExpression.Evaluate(requirements, registered.Contains, values, equipment.Holds, unknown);
+        return RequirementsExpression.Evaluate(requirements, registered.Contains, values, equipment.Holds, _ => uncheckable);
     }
 
     private const string RegisteredElementsKey = "RegisteredElements";

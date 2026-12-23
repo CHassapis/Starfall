@@ -37,8 +37,9 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
     /// <summary>
     /// The deities Aurora has no entry of the same name for, as an Aurora element file: the Greek, Norse,
     /// Egyptian and Celtic pantheons, most elven and dwarven gods, the 2024 Greyhawk and 2025 Faerûn additions.
+    /// One <paramref name="imported"/> before stays up to date although Aurora has it by now (see <see cref="FiveEToolsContent"/>).
     /// </summary>
-    public XDocument? DeitiesAsAurora(IReadOnlySet<string> auroraDeityNames, IReadOnlyCollection<string> auroraSources)
+    public XDocument? DeitiesAsAurora(IReadOnlySet<string> auroraDeityNames, IReadOnlyCollection<string> auroraSources, Func<string, bool>? imported = null)
     {
         using var document = Read("deities.json");
         if (document is null)
@@ -61,6 +62,7 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
         var root = new XElement("elements");
         // "Selûne" is Aurora's "Selune", "Uk'otoa" its "Uk’otoa"
         var seen = auroraDeityNames.Select(NameKey).ToHashSet(StringComparer.Ordinal);
+        var made = new HashSet<string>(StringComparer.Ordinal);
         var deities = document.RootElement.GetProperty("deity").EnumerateArray()
             // the newest printing of a god, when it was reprinted
             .OrderBy(d => d.TryGetProperty("reprintedAs", out _) ? 1 : 0);
@@ -69,12 +71,17 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
         {
             var name = FiveEToolsRenderer.Text(deity, "name");
             var source = FiveEToolsRenderer.Text(deity, "source");
-            if (name is null || source is null || !seen.Add(NameKey(name)))
+            if (name is null || source is null)
+            {
+                continue;
+            }
+            var pantheon = FiveEToolsRenderer.Text(deity, "pantheon");
+            var id = $"ID_5ETOOLS_DEITY_{Slug(source)}_{Slug(pantheon ?? "")}_{Slug(name)}";
+            if (!seen.Add(NameKey(name)) && imported?.Invoke(id) != true || !made.Add(id))
             {
                 continue;
             }
 
-            var pantheon = FiveEToolsRenderer.Text(deity, "pantheon");
             var title = FiveEToolsRenderer.Text(deity, "title");
             var description = new XElement("description");
             if (title is not null)
@@ -100,7 +107,6 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
             Set("symbol", FiveEToolsRenderer.Text(deity, "symbol") is { } symbol ? FiveEToolsRenderer.PlainText(symbol) : null);
             Set("province", FiveEToolsRenderer.Text(deity, "province") is { } province ? FiveEToolsRenderer.PlainText(province) : null);
 
-            var id = $"ID_5ETOOLS_DEITY_{Slug(source)}_{Slug(pantheon ?? "")}_{Slug(name)}";
             root.Add(new XElement("element",
                 new XAttribute("name", name),
                 new XAttribute("type", "Deity"),
@@ -120,13 +126,13 @@ internal sealed class FiveEToolsData : IFiveEToolsLore
     /// catalog lacks, as an Aurora element file (see <see cref="FiveEToolsContent"/>); null when switched off. What it
     /// had to leave out (a feature the data refers to and does not have) goes into <paramref name="diagnostics"/>.
     /// </summary>
-    public XDocument? ContentAsAurora(IEnumerable<AuroraCatalogElement> aurora, List<ImportDiagnostic>? diagnostics = null)
+    public XDocument? ContentAsAurora(IEnumerable<AuroraCatalogElement> aurora, List<ImportDiagnostic>? diagnostics = null, Func<string, bool>? imported = null)
     {
         if (!_options.Generate || !Available)
         {
             return null;
         }
-        var content = new FiveEToolsContent(new FiveEToolsJson(_options.DataPath), new FiveEToolsAuroraIndex(aurora), Books(), _logger, diagnostics);
+        var content = new FiveEToolsContent(new FiveEToolsJson(_options.DataPath), new FiveEToolsAuroraIndex(aurora), Books(), _logger, diagnostics, imported);
         return content.Generate();
     }
 

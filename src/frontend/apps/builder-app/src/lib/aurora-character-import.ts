@@ -89,9 +89,10 @@ function collectPicks(elements: Element): Pick[] {
   return picks;
 }
 
+/** The choices once the server is done with the last change (two minutes at most, for a slow server). */
 async function settledChoices(characterId: string): Promise<BuilderChoice[]> {
   await sleep(400);
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 300; i++) {
     const { choices, pending } = await apiClient.get<{ choices: BuilderChoice[]; pending: boolean }>(`/api/characters/${characterId}/builder/choices`);
     if (!pending) return choices;
     await sleep(400);

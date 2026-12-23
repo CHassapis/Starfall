@@ -1,5 +1,6 @@
 import type { SelectionRuleOptionDataModel } from "@starlights/api-client";
 import type { RulesEdition, SourceBook } from "@/lib/api/sources";
+import { notMet } from "./option-filters";
 
 export const spellNameKey = (name: string) => name.normalize("NFKC").trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ");
 
@@ -57,7 +58,7 @@ export function groupSpellOptions(options: SelectionRuleOptionDataModel[], editi
       const rank = (o: SelectionRuleOptionDataModel) =>
         o.elementId === selectedId
           ? -100
-          : (o.eligible === false ? 10 : 0) + (edition === "2014" ? Number(revised(o)) : edition === "2024" ? Number(!revised(o)) : 0);
+          : (notMet(o) ? 10 : o.askDm ? 5 : 0) + (edition === "2014" ? Number(revised(o)) : edition === "2024" ? Number(!revised(o)) : 0);
       const sorted = [...printings].sort(
         (a, b) => rank(a) - rank(b) || (a.source ?? "").localeCompare(b.source ?? "") || a.elementId.localeCompare(b.elementId),
       );

@@ -68,7 +68,7 @@ else
   say "database changes: none (going back is a simple image rollback)"
 fi
 [ -z "$deployfiles" ] || { say "deployment files change (read them before going on):"; sed 's/^/  /' <<<"$deployfiles"; }
-[ -z "$importer" ] || say "the content importer changes: read the release notes; a content re-import (./admin.sh import ... --replace) may be needed, while nobody plays."
+[ -z "$importer" ] || say "the content importer changes: read the release notes; the books may have to be imported again (./admin.sh update --force), while nobody plays."
 $check_only && { say ""; say "--check: nothing was changed."; exit 0; }
 
 project=$(project_name)
@@ -89,7 +89,7 @@ printf '{"from":"%s","to":"%s","backup":"%s","started":"%s","new_migrations":%s}
   "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))' <<<"$new_migrations")" > "$DATA_DIR/maintenance/last-update.json"
 
 step "5. Moving the code to $to and building"
-git -C "$REPO_DIR" merge --ff-only -q "$target"
+code_git merge --ff-only -q "$target"
 # if the new version names its images differently (older versions used starlights/backend and starlights/web for
 # every install), keep the rollback copies under the new names too, so rollback.sh from the new code finds them
 for pair in "$backend_image:$(compose_image starlights-api)" "$web_image:$(compose_image starlights-web)"; do

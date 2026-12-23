@@ -97,6 +97,11 @@ public interface IElementsRepository : IRepository
     Task<Dictionary<Guid, string>> GetElementRequirementsAsync();
 
     /// <summary>
+    /// The ids of the elements that some include rule grants.
+    /// </summary>
+    Task<HashSet<Guid>> GetIncludedElementsAsync();
+
+    /// <summary>
     /// Which database this repository reads ("server/database"), for caches kept across requests; null when it can't
     /// be told apart from another (an in-memory database), so such a cache isn't shared.
     /// </summary>

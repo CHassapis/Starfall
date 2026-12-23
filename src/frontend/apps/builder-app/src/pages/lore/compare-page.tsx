@@ -28,7 +28,8 @@ export function ComparePage() {
   if (!meta.data) return <Spinner className="mx-auto my-16 size-6" />;
   return (
     <div className="mx-auto max-w-screen-2xl space-y-4 px-4 py-4">
-      <nav className="flex items-center gap-1.5 text-sm text-muted-foreground print:hidden">
+      <h1 className="sr-only">Compare entries</h1>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground print:hidden">
         <Link to="/lore" className="hover:text-foreground">
           Compendium of Lore
         </Link>

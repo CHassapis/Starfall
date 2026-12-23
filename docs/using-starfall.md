@@ -15,7 +15,9 @@ updates see [maintenance.md](maintenance.md).
 3. Changes are kept only when you press **Save** in the bar at the bottom (or **Discard changes** to go back). In the
    lists, what several books have (the 2014 and the 2024 Fighter) is **one row**: it shows the version of the rules and
    books you use, and **"2 versions"** on it opens the others. What your character can't take yet is behind **Show all…**
-   (options, classes, spells), with the reason. What you have chosen never changes by itself.
+   (options, classes, spells), with the reason. **Ask your DM** marks what Starfall can't tell: a campaign, an optional
+   rule. Taking that, or something your character doesn't qualify for, asks whether your DM agreed and leaves a note of it
+   under the choice. What you have chosen never changes by itself: if a prerequisite is no longer met, it says so.
 4. **Character sheet** shows the sheet and downloads it as a PDF. **Battle** opens the Battle Action Simulator for
    playing: hit points, attacks, spells and slots, conditions, rests.
 5. Join your group's campaign with the **Campaigns** button on your character (the DM may give you a password).
@@ -98,7 +100,7 @@ server then:
 
 1. downloads each repository at its newest commit (skipped when nothing changed; for 5etools only its `data` folder);
 2. sets up the base rules the first time;
-3. imports Aurora Legacy, what 5etools has and Aurora Legacy lacks, and the built-in extras;
+3. imports Aurora Legacy, what 5etools has and Aurora Legacy lacks, the built-in extras and your homebrew;
 4. builds the Compendium of Lore;
 5. runs every character through the rules again, so they get new choices.
 
@@ -117,8 +119,8 @@ database change is applied, and how many characters, campaigns, elements and hom
 **Check for updates** asks GitHub, only when you press it, what is newer: Aurora Legacy's new commits and the files
 they change, 5etools' new release and its notes, and what **Update now** would download. Nothing updates by itself.
 
-Only GitHub links are accepted. The downloads live in `deploy/data/content`, the Compendium in `deploy/data/lore`, and
-your homebrew (`deploy/data/homebrew`) is never touched. The character sheet needs nothing extra: its templates and
+Only GitHub links are accepted. The downloads live in `deploy/data/content`, the Compendium in `deploy/data/lore`; the
+files of your homebrew (`deploy/data/homebrew`) are only read. The character sheet needs nothing extra: its templates and
 fonts are part of the app. An optional extra:
 
 - **Background pictures**: the app comes with its own. To use yours, put `lore.webp`, `battle.webp` or `homebrew.webp`

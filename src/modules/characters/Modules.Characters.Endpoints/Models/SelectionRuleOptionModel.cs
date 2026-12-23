@@ -19,6 +19,12 @@ public record SelectionRuleOptionModel
     /// <summary>Whether the character meets the option's requirements now (a plan for a higher level does not).</summary>
     public bool Eligible { get; init; } = true;
 
+    /// <summary>
+    /// What the option asks for that Starfall cannot check, in words ("Planescape Campaign"): it is not eligible then,
+    /// nor refused, but taken when the DM agrees (dmAgreed). Null when Starfall can tell.
+    /// </summary>
+    public string? AskDm { get; init; }
+
     /// <summary>For a spell: what a player looks at to choose it (its level, school and casting figures).</summary>
     public SpellOptionModel? Spell { get; init; }
 }

@@ -192,7 +192,7 @@ function CharacterCreation() {
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7 lg:grid-cols-8 xl:grid-cols-12">
                 <label
                   {...portraitDrop.handlers}
-                  className={cn("relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded border border-dashed text-center text-xs text-muted-foreground hover:ring-2 hover:ring-tertiary", {
+                  className={cn("relative flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded border border-dashed text-center text-xs text-muted-foreground hover:ring-2 hover:ring-tertiary focus-within:ring-2 focus-within:ring-ring", {
                     "ring-2 ring-tertiary": uploadedPortrait !== null,
                     "ring-4 ring-primary bg-primary/10": portraitDrop.over,
                   })}
@@ -209,7 +209,7 @@ function CharacterCreation() {
                   <input
                     type="file"
                     accept="image/*"
-                    hidden
+                    className="sr-only"
                     onChange={(e) => {
                       const file = firstImage(e.target.files);
                       e.target.value = "";
@@ -219,8 +219,11 @@ function CharacterCreation() {
                 </label>
                 {portraits &&
                   portraits.portraits.map((portrait: CharacterPortraitOption, index: number) => (
-                    <div
-                      className={cn("overflow-hidden rounded relative hover:ring-2 hover:ring-tertiary transition-all", {
+                    <button
+                      type="button"
+                      aria-label={portrait.description || `Portrait ${index + 1}`}
+                      aria-pressed={selectedPortrait === portrait.url}
+                      className={cn("overflow-hidden rounded relative hover:ring-2 hover:ring-tertiary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none transition-all", {
                         "ring-2 ring-tertiary": selectedPortrait === portrait.url,
                       })}
                       key={index}
@@ -229,16 +232,16 @@ function CharacterCreation() {
                         setValue("PortraitUrl", portrait.url, { shouldValidate: true });
                       }}
                     >
-                      <img className="size-full aspect-square object-cover" src={portrait.url} alt={portrait.description} title={portrait.description} />
+                      <img className="size-full aspect-square object-cover" src={portrait.url} alt="" title={portrait.description} />
                       {selectedPortrait === portrait.url && (
                         <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
                           <CheckIcon className="text-tertiary-200" size={36} />
                         </div>
                       )}
-                    </div>
+                    </button>
                   ))}
               </div>
-              {errors.PortraitUrl && <p className="text-sm text-red-600 mt-1">{errors.PortraitUrl.message}</p>}
+              {errors.PortraitUrl && <p className="text-sm text-destructive mt-1">{errors.PortraitUrl.message}</p>}
             </div>
           </div>
         </Field>
@@ -269,7 +272,9 @@ export default function CharactersCreatePage() {
         <CardWrapper className="">
           <Card className="rounded-lg">
             <CardHeader className="border-b px-4 sm:px-6">
-              <CardTitle>New Character</CardTitle>
+              <CardTitle role="heading" aria-level={1}>
+                New Character
+              </CardTitle>
               <CardDescription>Fill in your character information. You can change all these fields later.</CardDescription>
             </CardHeader>
             <CardContent className="px-4 sm:px-6">

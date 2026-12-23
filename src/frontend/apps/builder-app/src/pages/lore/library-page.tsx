@@ -12,7 +12,20 @@ import { cn } from "@/lib/utils";
 import { LoreMissing } from "./lore-missing";
 import { useHiddenSources } from "./lore-storage";
 
-const GROUPS: Record<string, string> = { core: "Core rules", supplement: "Supplements", setting: "Settings", "supplement-alt": "Other supplements", "homebrew": "Homebrew", screen: "DM screens", other: "Other", organized: "Organized play", prerelease: "Playtest" };
+const GROUPS: Record<string, string> = {
+  core: "Core rules",
+  supplement: "Supplements",
+  setting: "Settings",
+  "setting-alt": "Other settings",
+  "supplement-alt": "Other supplements",
+  "organized-play": "Organized play",
+  prerelease: "Playtest",
+  homebrew: "Homebrew",
+  screen: "DM screens",
+  recipe: "Recipes",
+  homecraft: "Home crafts",
+  other: "Other",
+};
 
 function Cover({ path, name }: { path?: string; name: string }) {
   const meta = useLoreMeta();
@@ -46,7 +59,7 @@ export function LibraryPage({ kind }: { kind: "books" | "adventures" }) {
   const chip = (on: boolean) => cn("rounded-full border px-2.5 py-0.5 text-xs", on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted");
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 3xl:max-w-[100rem]">
-      <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Link to="/lore" className="hover:text-foreground">
           Compendium of Lore
         </Link>

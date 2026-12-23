@@ -38,6 +38,8 @@ export interface LoreMeta {
   categories: Record<string, CategoryMeta>;
   /** old key → current key per category, for links to entries that were renamed or reprinted */
   redirects: Record<string, Record<string, string>>;
+  /** the books' rules for item types and properties ("Finesse", "Gaming Set"), which many items share; an item lists its own in _rules */
+  itemRules?: Record<string, unknown[]>;
 }
 
 /** What every list row has; each category adds the fields its filters need. */

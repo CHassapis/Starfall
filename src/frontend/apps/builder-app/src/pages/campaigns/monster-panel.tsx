@@ -110,7 +110,7 @@ function Actions({ c, kit, party, update }: { c: Combatant; kit: MonsterKit; par
           </span>
         )}
       </div>
-      {c.turnNotes && c.turnNotes.length > 0 && <p className="text-xs text-emerald-700 dark:text-emerald-300">Start of its turn: {c.turnNotes.join("; ")}</p>}
+      {c.turnNotes && c.turnNotes.length > 0 && <p className="text-xs text-[var(--success)]">Start of its turn: {c.turnNotes.join("; ")}</p>}
 
       {ORDER.map((section) => {
         const list = kit.actions.filter((a) => a.section === section);
@@ -216,5 +216,5 @@ function ActionRow({ a, kit, c, ac, advantage, result, onRun }: { a: MonsterActi
 }
 
 function Badge({ on, children }: { on: boolean; children: ReactNode }) {
-  return <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", on ? "border-emerald-500/60 text-emerald-700 dark:text-emerald-300" : "border-muted-foreground/40 text-muted-foreground line-through")}>{children}</span>;
+  return <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", on ? "border-emerald-500/60 text-[var(--success)]" : "border-muted-foreground/40 text-muted-foreground line-through")}>{children}</span>;
 }

@@ -71,8 +71,8 @@ public interface IElementsModuleQueries
     Task<IReadOnlySet<string>> GetRevisedBooks();
 
     /// <summary>
-    /// The elements some rule's requirements, or some element's own requirements, refer to: when a character gains or
-    /// loses one of these, its other rules and the elements granted to it have to be looked at again.
+    /// The elements some rule's requirements, or the own requirements of an element that some rule grants, refer to: when
+    /// a character gains or loses one of these, its other rules and the elements granted to it have to be looked at again.
     /// </summary>
     Task<IReadOnlySet<Guid>> GetElementsReferencedByRequirements();
 

@@ -72,7 +72,8 @@ interface Registration {
 
 /**
  * What the inventory rules need from the character: ability modifiers, proficiency bonus, statistics and the Aurora
- * ids of everything it has (for weapon proficiencies).
+ * ids of everything it has (for weapon proficiencies, Powerful Build). Nothing until all of it is there: with a part
+ * missing a figure would be wrong for a moment.
  */
 export function useCharacterFacts(characterId: string): { facts?: CharacterFacts & { strength: number }; isLoading: boolean } {
   const base = `/api/characters/${characterId}`;
@@ -107,11 +108,13 @@ export function useCharacterFacts(characterId: string): { facts?: CharacterFacts
       }
       return ids;
     },
+    // after a pick the figures stay until the new ones are there
+    placeholderData: (previous) => previous,
     staleTime: 60_000,
   });
 
   const facts = useMemo(() => {
-    if (!abilities.data || !statistics.data) return undefined;
+    if (!abilities.data || !statistics.data || !auroraIds.data) return undefined;
     const stats = new Map(statistics.data.statistics.map((s) => [s.groupName, s.totalValue]));
     const mods = new Map(abilities.data.abilityScores.map((a) => [a.abbreviation, a.calculatedModifier]));
     return {
@@ -123,12 +126,12 @@ export function useCharacterFacts(characterId: string): { facts?: CharacterFacts
         const value = statistics.data.statistics.find((s) => s.groupName === n)?.values?.[0];
         return value?.displayName ?? value?.source ?? undefined;
       },
-      has: auroraIds.data ?? new Set<string>(),
+      has: auroraIds.data,
       strength: abilities.data.abilityScores.find((a) => a.abbreviation === "STR")?.calculatedScore ?? 10,
     } as CharacterFacts & { strength: number };
   }, [abilities.data, statistics.data, auroraIds.data]);
 
-  return { facts, isLoading: abilities.isLoading || statistics.isLoading };
+  return { facts, isLoading: [abilities, statistics, registrations, auroraIds].some((q) => q.isLoading) };
 }
 
 export interface Trade {

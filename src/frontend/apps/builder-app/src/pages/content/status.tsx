@@ -110,9 +110,9 @@ function ReleaseLine({ release }: { release: SoftwareRelease }) {
   const text: Record<string, ReactNode> = {
     disabled: <span className="text-muted-foreground">Release check off (Updates:CheckForReleases).</span>,
     "unknown-version": <>Newest release {tag} ({notes}); this build's version is unknown (built without STARLIGHTS_COMMIT).</>,
-    "up-to-date": <><CheckCircle2Icon className="mr-1 inline size-3.5 text-emerald-600" />Up to date with release {tag}.</>,
+    "up-to-date": <><CheckCircle2Icon className="mr-1 inline size-3.5 text-[var(--success)]" />Up to date with release {tag}.</>,
     "update-available": (
-      <span className="text-amber-700 dark:text-amber-400">
+      <span className="text-[var(--warning)]">
         <AlertTriangleIcon className="mr-1 inline size-3.5" />A newer release is available: {tag}
         {release.commitsBehind ? ` (${count(release.commitsBehind, "commit")} ahead of this build)` : ""} · {notes} ·{" "}
         <button type="button" className="underline" onClick={copy}>
@@ -179,8 +179,8 @@ export function ServerSection() {
           <dd className="space-y-1">
             {data.databaseReachable ? (
               data.migrations.map((m) => (
-                <div key={m.module} className={cn(m.pending.length > 0 && "text-amber-700 dark:text-amber-400")}>
-                  {m.pending.length > 0 ? <AlertTriangleIcon className="mr-1 inline size-3.5" /> : <CheckCircle2Icon className="mr-1 inline size-3.5 text-emerald-600" />}
+                <div key={m.module} className={cn(m.pending.length > 0 && "text-[var(--warning)]")}>
+                  {m.pending.length > 0 ? <AlertTriangleIcon className="mr-1 inline size-3.5" /> : <CheckCircle2Icon className="mr-1 inline size-3.5 text-[var(--success)]" />}
                   {m.module}: {m.applied} of {m.known} changes applied, the newest {migrationName(m.latest)}
                   {m.pending.length > 0 && <> · not applied yet: {m.pending.map(migrationName).join(", ")} (the migration containers apply them when the stack starts)</>}
                 </div>
@@ -237,7 +237,7 @@ export function ContentStatusSection({ status, step, onUpdate, updating }: { sta
           available ? (
             <Badge className="bg-amber-500 text-black hover:bg-amber-500">Update available</Badge>
           ) : check.data.sources.every((s) => s.updateAvailable === false) ? (
-            <Badge variant="outline" className="border-emerald-600/50 text-emerald-700 dark:text-emerald-400">
+            <Badge variant="outline" className="border-emerald-600/50 text-[var(--success)]">
               Up to date
             </Badge>
           ) : null
@@ -255,7 +255,7 @@ export function ContentStatusSection({ status, step, onUpdate, updating }: { sta
             <dt className="text-muted-foreground">Nightly job</dt>
             <dd className="space-y-1">
               {nightly.running ? (
-                <div className={cn(stuck && "text-amber-700 dark:text-amber-400")}>
+                <div className={cn(stuck && "text-[var(--warning)]")}>
                   Running since {when(nightly.startedAt)}
                   {stuck ? " (for over two hours: it may have stopped; see its log)" : ""}
                 </div>
@@ -374,7 +374,7 @@ function SourceCheck({ source }: { source: ContentSourceCheck }) {
         {source.updateAvailable === true ? (
           <Badge className="bg-amber-500 text-black hover:bg-amber-500">Update available</Badge>
         ) : source.updateAvailable === false ? (
-          <Badge variant="outline" className="border-emerald-600/50 text-emerald-700 dark:text-emerald-400">
+          <Badge variant="outline" className="border-emerald-600/50 text-[var(--success)]">
             Up to date
           </Badge>
         ) : (
@@ -384,7 +384,7 @@ function SourceCheck({ source }: { source: ContentSourceCheck }) {
           {short(source.current) ?? "nothing"} here → {short(source.latest) ?? "?"} on GitHub{source.latestDate ? ` (${new Date(source.latestDate).toLocaleDateString()})` : ""}
         </span>
       </div>
-      {source.problem && <p className="text-xs text-amber-700 dark:text-amber-400">{source.problem}</p>}
+      {source.problem && <p className="text-xs text-[var(--warning)]">{source.problem}</p>}
       {source.updateAvailable && (
         <>
           {source.commitsBehind ? (

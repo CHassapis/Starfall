@@ -118,7 +118,7 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
 
     // character legality: the server refuses a pick its choice does not offer, and one whose requirements are not met
     // (a feat needing Strength 13 on a Strength 10 character); a replayed pick may be taken anyway (allowIneligible),
-    // and the choices list then marks it as not legal, with what it needs
+    // and the choices list then marks it as not legal, with what it needs (a DM's exceptions: ReferenceCharacterTests.Legality)
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task APick_IsRefusedWhenNotOfferedOrNotEligible_AndAnAllowedExceptionIsMarked()
@@ -129,7 +129,11 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
             <elements>
               <element name="Legality Test Class" type="Class" source="Legality Test" id="ID_TEST_LEGALITY_CLASS">
                 <setters><set name="hd">d8</set></setters>
-                <rules><select type="Feat" name="Legality Feat" supports="Legality Test Feat" /></rules>
+                <rules>
+                  <select type="Feat" name="Legality Feat" supports="Legality Test Feat" />
+                  <select type="Feat" name="Mark Feat" supports="Legality Test Mark" />
+                  <select type="Feat" name="Another Mark Feat" supports="Legality Test Mark" />
+                </rules>
               </element>
               <element name="Open Feat" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_OPEN_FEAT">
                 <supports>Legality Test Feat</supports>
@@ -141,6 +145,16 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
                 <supports>Legality Test Feat</supports>
                 <prerequisite>Strength 13 or higher</prerequisite>
                 <requirements>[str:13]</requirements>
+              </element>
+              <element name="Mark of Doors" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_MARK_DOORS">
+                <supports>Legality Test Mark</supports>
+                <prerequisite>No other mark</prerequisite>
+                <requirements>!ID_TEST_LEGALITY_MARK_STORMS</requirements>
+              </element>
+              <element name="Mark of Storms" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_MARK_STORMS">
+                <supports>Legality Test Mark</supports>
+                <prerequisite>No other mark</prerequisite>
+                <requirements>!ID_TEST_LEGALITY_MARK_DOORS</requirements>
               </element>
             </elements>
             """, TestContext.CancellationToken);
@@ -190,12 +204,33 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
         picked["name"]!.GetValue<string>().Should().Be("Open Feat");
         picked["warning"]?.GetValue<string>().Should().BeNull();
 
-        // a replayed pick: allowed explicitly, and marked
+        // a replayed pick (an Aurora file's): taken as it is, and marked
         (await Register(Option("Strong Feat"), allowIneligible: true)).StatusCode.Should().Be(HttpStatusCode.OK);
         await builder.SettleAsync();
         var marked = (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!["selected"]!;
         marked["name"]!.GetValue<string>().Should().Be("Strong Feat");
         marked["warning"]!.GetValue<string>().Should().Contain("Strength 13 or higher");
+
+        // two feats that rule each other out: the second choice refuses the other one, the first may change to it
+        async Task<JsonNode> Choice(string name) => (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == name)!;
+        async Task<JsonNode> MarkOption(JsonNode slot, string name) =>
+            (await Get($"/builder/selection-rules/{slot["ruleId"]}/options"))["options"]!.AsArray().Single(o => o!["name"]!.GetValue<string>() == name)!;
+        async Task<HttpResponseMessage> Take(JsonNode slot, JsonNode option) =>
+            await api.PostAsJsonAsync($"/api/characters/{builder.CharacterId}/builder/selection-rules/{slot["ruleId"]}/register",
+                new { ParentRegistration = slot["registrationId"]!.GetValue<Guid>(), ElementId = option["elementId"]!.GetValue<Guid>(), AllowIneligible = false }, TestContext.CancellationToken);
+        var (first, second) = (await Choice("Mark Feat"), await Choice("Another Mark Feat"));
+        (await Take(first, await MarkOption(first, "Mark of Doors"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var refused = await MarkOption(second, "Mark of Storms");
+        refused["eligible"]!.GetValue<bool>().Should().BeFalse();
+        (await Take(second, refused)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var other = await MarkOption(first, "Mark of Storms");
+        other["eligible"]!.GetValue<bool>().Should().BeTrue("the current pick is given back first");
+        (await Take(first, other)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var changed = (await Choice("Mark Feat"))["selected"]!;
+        changed["name"]!.GetValue<string>().Should().Be("Mark of Storms");
+        changed["warning"]?.GetValue<string>().Should().BeNull();
     }
 
     [TestMethod]

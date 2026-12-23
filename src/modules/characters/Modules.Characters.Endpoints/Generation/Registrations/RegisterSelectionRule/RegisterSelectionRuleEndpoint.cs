@@ -1,5 +1,5 @@
+using FastEndpoints;
 using Microsoft.Extensions.Logging;
-﻿using FastEndpoints;
 using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Domain;
 using Starlights.Modules.Characters.Domain.Characters;
@@ -88,16 +88,30 @@ public class RegisterSelectionRuleEndpoint : Endpoint<RegisterSelectionRuleReque
             await Send.ErrorsAsync(cancellation: ct);
             return;
         }
-        if (!offered.Eligible && !req.AllowIneligible)
+        if (!offered.Eligible && !req.DmAgreed && !req.AllowIneligible)
         {
-            var needs = string.IsNullOrWhiteSpace(element.Prerequisite) ? "a requirement this character does not meet yet" : element.Prerequisite;
-            AddError(r => r.ElementId, $"{element.Name} needs {needs}.");
+            AddError(r => r.ElementId, offered.Requirements.Unknown
+                ? $"{element.Name} asks for something Starfall cannot check ({PickNote.InWords(offered.Requirements)}): take it when your DM agrees."
+                : $"{element.Name} needs {PickNote.Needs(element, "a requirement this character does not meet yet")}.");
             await Send.ErrorsAsync(cancellation: ct);
             return;
         }
         if (!offered.Eligible)
         {
-            Logger.LogInformation("registering {Element} for {Choice} without its requirements met (allowIneligible)", element.Name, selectionRule.Name);
+            Logger.LogInformation("registering {Element} for {Choice} without its requirements known to be met ({Reason})", element.Name, selectionRule.Name, req.DmAgreed ? "the DM agreed" : "allowIneligible");
+        }
+
+        // the DM agreed to the pick the choice already has: only that is written down, what the pick brought stays
+        if (req.DmAgreed && selectionRule.SelectedOption?.Value == element.Id
+            && characterRegistrations.FirstOrDefault(r => r.Id == selectionRule.SelectionRegistrationId) is { } currentPick)
+        {
+            if (!offered.Eligible)
+            {
+                currentPick.AllowException(DateTimeOffset.UtcNow);
+                await _persistence.SaveChangesAsync();
+            }
+            await Send.OkAsync(new RegisterSelectionRuleResponse { RegistrationId = currentPick.Id }, ct);
+            return;
         }
 
         // picking another option replaces the current pick, and everything that pick brought with it
@@ -116,6 +130,10 @@ public class RegisterSelectionRuleEndpoint : Endpoint<RegisterSelectionRuleReque
         newRegistration.SetParentRegistration(parentRegistration);
         newRegistration.SetProgressionOrigin(parentRegistration);
         newRegistration.SetOriginatingRule(selectionRule.Id);
+        if (!offered.Eligible && req.DmAgreed)
+        {
+            newRegistration.AllowException(DateTimeOffset.UtcNow);
+        }
 
         // register the new registration (this will also trigger any registration behaviors)
         await _registrationManager.Register(newRegistration);

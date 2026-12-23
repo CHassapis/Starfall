@@ -25,6 +25,10 @@ CONTAINER_BACKUP_DIR="/var/opt/mssql/backup"
 CALLER_DIR="$PWD"
 cd "$DEPLOY_DIR"
 
+# git for what writes the code's files: they get the usual modes. The umask above is for backups and passwords; the
+# images are built from the code, and the web server and the app read it there as users of their own.
+code_git() { (umask 022; git -C "$REPO_DIR" "$@"); }
+
 say()  { printf '%s\n' "$*"; }
 # a folder named on the command line, as an absolute path: from where the script was run, else from deploy/ (so
 # "data/backups/<folder>" works from the deploy folder as the docs say, and from anywhere else too)

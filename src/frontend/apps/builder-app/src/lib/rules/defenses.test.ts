@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDefense, defenseFor } from "./defenses";
+import { applyDefense, defenseFor, defenseWords } from "./defenses";
 
 const d = { resistances: ["Fire", "Bludgeoning"], immunities: ["Poison"], vulnerabilities: ["Bludgeoning", "Radiant"] };
 
@@ -13,6 +13,12 @@ describe("defenses", () => {
     expect(defenseFor("Cold", d)).toBe("full");
     expect(defenseFor(null, d)).toBe("full");
     expect(defenseFor("Fire", null)).toBe("full");
+  });
+
+  it("puts them into words, leaving out what there is none of", () => {
+    expect(defenseWords(d)).toEqual(["Resists Fire, Bludgeoning", "Immune to Poison", "Vulnerable to Bludgeoning, Radiant"]);
+    expect(defenseWords({ resistances: [], immunities: ["Poison"], vulnerabilities: [] })).toEqual(["Immune to Poison"]);
+    expect(defenseWords({ resistances: [], immunities: [], vulnerabilities: [] })).toEqual([]);
   });
 
   it("applies the mode, resistance rounding down", () => {

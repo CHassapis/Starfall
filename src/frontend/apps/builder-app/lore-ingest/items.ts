@@ -6,7 +6,10 @@
  */
 import { join } from "node:path";
 import { entryKey } from "../src/lib/lore/keys.ts";
+import { damageListText } from "../src/lib/lore/monster-text.ts";
+import { DAMAGE_TYPES } from "../src/lib/lore/names.ts";
 import type { ItemRow, LoreEntry } from "../src/lib/lore/types.ts";
+import { applyProperties, titleCase } from "../src/lib/lore/words.ts";
 import { resolveCopies } from "./copy.ts";
 import { baseRow, fluffByKey, readJson, str, withFluff, type Context, type Json } from "./common.ts";
 
@@ -14,27 +17,39 @@ const keyOf = (e: Json) => entryKey(str(e.name) ?? "", str(e.source) ?? "");
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const code = (v: unknown) => String(v ?? "").split("|")[0];
 
-const DMG: Record<string, string> = { A: "acid", B: "bludgeoning", C: "cold", F: "fire", O: "force", L: "lightning", N: "necrotic", P: "piercing", I: "poison", Y: "psychic", R: "radiant", S: "slashing", T: "thunder" };
+/** "[[baseItem.value]] + 10000": what a variant weighs or costs, from its base item; undefined when the base has no such number. */
+export function fromBase(expression: unknown, base: Json, problem: (m: string) => void): number | undefined {
+  const m = /^\s*\[\[baseItem\.(\w+)\]\]\s*([+*])\s*(\d+(?:\.\d+)?)\s*$/.exec(String(expression));
+  if (!m) problem(`unknown expression ${String(expression)}`);
+  const n = m ? base[m[1]] : undefined;
+  if (!m || typeof n !== "number") return undefined;
+  return m[2] === "+" ? n + Number(m[3]) : n * Number(m[3]);
+}
 
-/** {=baseName}, {=bonusWeapon}, {=dmgType/l}, {=baseName/a} … in a variant's text. */
-export function applyProperties(value: unknown, props: Record<string, unknown>): unknown {
-  if (typeof value === "string") {
-    return value.replace(/\{=([^}/]+)(?:\/([a-z]+))?\}/g, (whole, path: string, mods = "") => {
-      const v = props[path];
-      if (v == null) return whole;
-      let s = String(v);
-      for (const m of mods as string) {
-        if (m === "l") s = s.toLowerCase();
-        else if (m === "u") s = s.toUpperCase();
-        else if (m === "t") s = s.replace(/\b\w/g, (c) => c.toUpperCase());
-        else if (m === "a") s = /^[aeiou]/i.test(s) ? "an" : "a";
-      }
-      return s;
-    });
-  }
-  if (Array.isArray(value)) return value.map((v) => applyProperties(v, props));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, applyProperties(v, props)]));
-  return value;
+/**
+ * "{#itemEntry Ring of Resistance|DMG}" stands for a text that several items share, with {{item.detail1}} and
+ * {{item.resist}} in it for what differs. Items keep their own lines around it.
+ */
+export function withSharedEntries(item: Json, shared: Map<string, Json>, problem: (m: string) => void): Json {
+  if (!Array.isArray(item.entries) || !(item.entries as unknown[]).some((e) => typeof e === "string" && e.includes("{#itemEntry "))) return item;
+  const fill = (v: unknown): unknown => {
+    if (typeof v === "string")
+      return v.replace(/\{\{\s*(?:getFullImmRes\s+)?item\.(\w+)\s*\}\}/g, (_whole, field: string) => {
+        const value = item[field];
+        if (value == null) problem(`${String(item.name)}: its shared text needs ${field}`);
+        return Array.isArray(value) ? damageListText(value, "resist") : String(value ?? "");
+      });
+    if (Array.isArray(v)) return v.map(fill);
+    return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+  };
+  const entries = (item.entries as unknown[]).flatMap((e) => {
+    const ref = typeof e === "string" ? /^\{#itemEntry ([^|}]+)(?:\|([^}]+))?\}$/.exec(e) : null;
+    if (!ref) return [e];
+    const text = shared.get(entryKey(ref[1], ref[2] ?? "DMG"));
+    if (!text) problem(`${String(item.name)}: shared text ${ref[1]} not found`);
+    return ((text?.entriesTemplate as unknown[] | undefined) ?? []).map(fill);
+  });
+  return { ...item, entries };
 }
 
 function matches(candidate: Json, requirements: Json | undefined, every: boolean): boolean {
@@ -73,11 +88,11 @@ function inheritToSelf(v: Json): Json {
   return out;
 }
 
-function specificVariant(base: Json, generic: Json): Json {
+function specificVariant(base: Json, generic: Json, problem: (m: string) => void): Json {
   const inh = (generic.inherits ?? {}) as Json;
   const out = clone(base);
   for (const k of ["value", "srd", "srd52", "basicRules", "basicRules2024", "page", "reprintedAs", "referenceSources", "hasFluff", "hasFluffImages"]) delete out[k];
-  const props = { ...inh, baseName: base.name, dmgType: base.dmgType ? DMG[String(base.dmgType)] : null };
+  const props = { ...inh, baseName: base.name, dmgType: base.dmgType ? DAMAGE_TYPES[String(base.dmgType)] : null };
   const ordered = Object.entries(inh).sort(([a], [b]) => Number(b.includes("Remove")) - Number(a.includes("Remove")));
   for (const [k, val] of ordered) {
     switch (k) {
@@ -106,7 +121,12 @@ function specificVariant(base: Json, generic: Json): Json {
         out[k] = [...new Set([...((out[k] as unknown[]) ?? []), ...(val as unknown[])])];
         break;
       case "weightExpression":
-      case "valueExpression":
+      case "valueExpression": {
+        const field = k === "weightExpression" ? "weight" : "value";
+        const n = fromBase(val, base, problem);
+        if (n !== undefined) out[field] = n;
+        break;
+      }
       case "barding":
         break;
       default:
@@ -125,13 +145,28 @@ export function ingestItems(ctx: Context) {
   const variantsFile = readJson(join(ctx.data, "magicvariants.json"));
   const fluff = fluffByKey((readJson(join(ctx.data, "fluff-items.json")).itemFluff as Json[]) ?? [], ctx.report);
 
+  // types and properties, some with rules every such item shares; each book has its own version ("F|PHB", "F|XPHB")
+  const rules: Record<string, unknown[]> = {};
+  const uid = (v: unknown) => {
+    const [name, source = "PHB"] = String(typeof v === "object" && v ? (v as Json).uid : v).split("|");
+    return `${name}|${source}`;
+  };
   const typeNames = new Map<string, string>();
-  for (const t of (baseFile.itemType as Json[]) ?? []) typeNames.set(String(t.abbreviation), String(t.name));
+  for (const t of (baseFile.itemType as Json[]) ?? []) {
+    typeNames.set(String(t.abbreviation), String(t.name));
+    const id = `${String(t.abbreviation)}|${String(t.source)}`;
+    const more = ((baseFile.itemTypeAdditionalEntries as Json[]) ?? []).filter((x) => x.appliesTo === id).flatMap((x) => (x.entries as unknown[]) ?? []);
+    if (Array.isArray(t.entries) || more.length) rules[`type ${id}`] = [...((t.entries as unknown[] | undefined) ?? []), ...more];
+  }
   const propertyNames = new Map<string, string>();
   for (const p of (baseFile.itemProperty as Json[]) ?? []) {
     const name = str(p.name) ?? str(((p.entries as Json[] | undefined)?.[0] ?? {}).name);
-    if (name) propertyNames.set(String(p.abbreviation), name);
+    if (name) propertyNames.set(String(p.abbreviation), titleCase(name));
+    if (Array.isArray(p.entries)) rules[`property ${String(p.abbreviation)}|${String(p.source)}`] = p.entries as unknown[];
   }
+  // a property named without its book ("RLD") when only another book has it
+  const propertyRule = (id: string) => (rules[`property ${id}`] ? `property ${id}` : (Object.keys(rules).find((k) => k.startsWith(`property ${id.split("|")[0]}|`)) ?? ""));
+  const shared = new Map(((baseFile.itemEntry as Json[]) ?? []).map((e) => [keyOf(e), e]));
   const masteries = new Map<string, Json>();
   for (const m of (baseFile.itemMastery as Json[]) ?? []) masteries.set(keyOf(m), m);
 
@@ -153,14 +188,16 @@ export function ingestItems(ctx: Context) {
     ...generics.map((e) => ({ e, kind: "generic" as const })),
   ];
   const known = new Set(all.map((x) => keyOf(x.e)));
+  const madeFrom = new Map<string, string[]>();
   for (const base of bases) {
     if (base.packContents) continue;
     for (const g of generics) {
       if (!editionMatch(base, g)) continue;
       if (!((g.requires as Json[] | undefined) ?? []).some((r) => matches(base, r, true))) continue;
       if (matches(base, g.excludes as Json | undefined, false)) continue;
-      const s = specificVariant(base, g);
+      const s = specificVariant(base, g, problem);
       const k = keyOf(s);
+      madeFrom.set(keyOf(g), [...(madeFrom.get(keyOf(g)) ?? []), String(s.name)]);
       if (known.has(k)) continue;
       known.add(k);
       all.push({ e: s, kind: "specific" });
@@ -170,8 +207,9 @@ export function ingestItems(ctx: Context) {
   const rows: ItemRow[] = [];
   const chunks: Record<string, Record<string, LoreEntry>> = {};
   const seen = new Set<string>();
-  for (const { e, kind } of all) {
-    if (!e.name || !e.source) continue;
+  for (const { e: plain, kind } of all) {
+    if (!plain.name || !plain.source) continue;
+    const e = withSharedEntries(plain, shared, problem);
     const base = baseRow(ctx, e);
     if (seen.has(base.k)) continue;
     seen.add(base.k);
@@ -189,13 +227,22 @@ export function ingestItems(ctx: Context) {
       kind,
       ...(e.weaponCategory ? { weapon: String(e.weaponCategory) } : {}),
       ...(props.length ? { props } : {}),
-      ...(e.dmgType ? { dmgType: DMG[String(e.dmgType)] ?? String(e.dmgType) } : {}),
+      ...(e.dmgType ? { dmgType: DAMAGE_TYPES[String(e.dmgType)] ?? String(e.dmgType) } : {}),
       ...(mastery.length ? { mastery } : {}),
     });
     const lore = fluff.get(base.k) ?? (e._genericVariant ? fluff.get(keyOf(e._genericVariant as Json)) : undefined);
     const entry = withFluff(e, lore);
     entry._type = type;
-    if (props.length) entry._props = props;
+    // with what this item adds to a property: "Two-Handed (unless mounted)", "Reload (6 shots)"
+    if (props.length)
+      entry._props = ((e.property as unknown[]) ?? []).map((p, i) => {
+        const note = typeof p === "object" && p ? str((p as Json).note) : code(p) === "RLD" && e.reload ? `${String(e.reload)} shots` : undefined;
+        return note ? `${props[i]} (${note})` : props[i];
+      });
+    const own = [...(e.type ? [`type ${uid(e.type)}`] : []), ...((e.property as unknown[]) ?? []).map((p) => propertyRule(uid(p)))].filter((id) => rules[id]);
+    if (own.length) entry._rules = own;
+    const made = kind === "generic" ? madeFrom.get(base.k) : undefined;
+    if (made?.length) entry._specific = [...new Set(made)].sort();
     if (mastery.length) {
       entry._mastery = ((e.mastery as unknown[]) ?? []).map((m) => {
         const [name, source = "XPHB"] = String(typeof m === "object" && m ? (m as Json).uid : m).split("|");
@@ -208,5 +255,5 @@ export function ingestItems(ctx: Context) {
     ctx.report.count("items", base.src);
   }
   rows.sort((a, b) => a.name.localeCompare(b.name) || a.src.localeCompare(b.src));
-  return { rows, chunks };
+  return { rows, chunks, rules };
 }

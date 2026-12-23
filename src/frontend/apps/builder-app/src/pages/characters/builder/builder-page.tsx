@@ -1,12 +1,11 @@
-import { AlertTriangleIcon, ArrowDownIcon, ArrowLeftIcon, CheckIcon, ChurchIcon, CircleAlertIcon, CircleCheckIcon, FileTextIcon, ImageIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScaleIcon, ScrollTextIcon, SparklesIcon, SwordsIcon, Trash2Icon, UserIcon, UsersIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, CheckIcon, ChurchIcon, CircleAlertIcon, CircleCheckIcon, FileTextIcon, ImageIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScaleIcon, ScrollTextIcon, SparklesIcon, SwordsIcon, Trash2Icon, UserIcon, UsersIcon, XIcon } from "lucide-react";
 import { useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { SaveBar } from "./save-bar";
 import { toast } from "sonner";
 import { ElementPanel } from "@/components/element-panel";
 import { SearchSelect } from "@/components/search-select";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { SPELL_FACETS, SOURCE_FACETS, sourceFacets, spellDetails, spellFacets, spellHint, spellKind } from "@/lib/rules/option-filters";
+import { exceptionFor, notMet, requirementHint, SPELL_FACETS, SOURCE_FACETS, sourceFacets, spellDetails, spellFacets, spellHint, spellKind, type DmException } from "@/lib/rules/option-filters";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -26,6 +25,7 @@ import {
   useMulticlass,
   useAddMulticlass,
   useRemoveMulticlass,
+  useRefreshWhenDone,
   useRenameCharacter,
   MAX_CHARACTER_NAME,
   type BuilderChoice,
@@ -42,6 +42,7 @@ import { SpellChoice } from "./spell-choice";
 import { MagicTab } from "./magic-tab";
 import { AuroraUpdateDialog } from "../aurora-import-dialog";
 import { CharacterCampaigns } from "./character-campaigns";
+import { DmExceptionDialog, PickNote } from "./dm-exception";
 import { ExtrasCard } from "./extras-card";
 import { Wizard } from "./wizard";
 import { editionOf, switchEdition, useCharacterSources, useSetCharacterSources, useSources } from "@/lib/api/sources";
@@ -65,6 +66,7 @@ export function CharacterBuilderPage() {
   const { id = "" } = useParams();
   const isMobile = useIsMobile();
   const { data: choicesData, isLoading } = useBuilderChoices(id);
+  useRefreshWhenDone(id, choicesData?.pending ?? false);
   const header = useCharacterHeader(id);
 
   const [preview, setPreview] = useState<string | null>(null); // option under the pointer in an open list
@@ -156,14 +158,17 @@ export function CharacterBuilderPage() {
         </div>
 
         <TabsContent value="abilities" className="mt-4">
+          <h2 className="sr-only">Abilities</h2>
           <AbilitiesTab characterId={id} />
         </TabsContent>
 
         <TabsContent value="magic" className="mt-4">
+          <h2 className="sr-only">Magic</h2>
           <MagicTab characterId={id} spellChoices={spellChoices} renderChoice={(choice) => <SpellChoice key={`${choice.registrationId}:${choice.ruleId}`} characterId={id} choice={choice} />} />
         </TabsContent>
 
         <TabsContent value="equipment" className="mt-4">
+          <h2 className="sr-only">Equipment</h2>
           <EquipmentTab
             characterId={id}
             itemChoices={sections.find(([section]) => section === "Equipment")?.[1] ?? []}
@@ -174,10 +179,12 @@ export function CharacterBuilderPage() {
         </TabsContent>
 
         <TabsContent value="story" className="mt-4">
+          <h2 className="sr-only">Story</h2>
           <StoryTab characterId={id} />
         </TabsContent>
 
         <TabsContent value="sources" className="mt-4 max-w-3xl">
+          <h2 className="sr-only">Sources</h2>
           <SourcesTab characterId={id} />
         </TabsContent>
 
@@ -385,7 +392,8 @@ function BuilderHeader({ characterId, choices, pending, guided }: { characterId:
 
 /**
  * The character's classes, each with its level (the total is the character's level, at most 20), and multiclassing:
- * add another class (its prerequisite shown; one the character does not meet is greyed out) or remove one added.
+ * add another class (its prerequisites shown; one the character does not meet is greyed out, for the DM to allow) or
+ * remove one added. A class taken whose prerequisites are not met (any more) is marked, like a pick.
  */
 function ClassLevels({
   characterId,
@@ -403,13 +411,25 @@ function ClassLevels({
   const remove = useRemoveMulticlass(characterId);
   const [adding, setAdding] = useState(false);
   const [showAllClasses, setShowAllClasses] = useState(false);
+  const [exception, setException] = useState<DmException | null>(null);
   const total = classes.reduce((n, c) => n + c.level, 0);
   const sorted = [...classes].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const takenOf = (name: string) => multiclass.data?.taken.find((t) => t.name === `${name} (multiclass)`);
-  const allOptions = [...(multiclass.data?.options ?? [])].sort((a, b) => Number(b.eligible) - Number(a.eligible) || a.name.localeCompare(b.name));
-  // the classes the character qualifies for, unless "Show all classes" (the rest stay disabled with what they need)
-  const notMet = allOptions.filter((o) => !o.eligible).length;
-  const options = showAllClasses ? allOptions : allOptions.filter((o) => o.eligible);
+  const allOptions = [...(multiclass.data?.options ?? [])].sort((a, b) => Number(notMet(a)) - Number(notMet(b)) || a.name.localeCompare(b.name));
+  // the classes the character qualifies for (or the DM can allow), unless "Show all classes": the rest, with what they need
+  const unavailable = allOptions.filter(notMet).length;
+  const options = showAllClasses ? allOptions : allOptions.filter((o) => !notMet(o));
+  const take = ({ elementId, name }: { elementId: string; name: string }, dmAgreed = false) =>
+    add.mutate(
+      { elementId, dmAgreed },
+      {
+        onSuccess: () => {
+          setAdding(false);
+          toast.success(`${name} added at level 1`);
+        },
+        onError: (e) => toast.error("Could not add the class", { description: serverMessage(e) }),
+      },
+    );
   return (
     <div className="flex flex-wrap items-center gap-2">
       {sorted.map((c) => {
@@ -447,22 +467,34 @@ function ClassLevels({
         </Button>
       )}
       {classes.length > 1 && <span className="text-sm text-muted-foreground">Level {total}</span>}
+      {(multiclass.data?.taken ?? []).map((t) => (
+        <PickNote key={t.extraId} elementId={t.elementId} name={t.name.replace(" (multiclass)", "")} marks={t} disabled={add.isPending} onAgree={setException} className="basis-full" />
+      ))}
+      <DmExceptionDialog
+        exception={exception}
+        onClose={() => setException(null)}
+        onAgreed={(e) =>
+          e.ask === "held"
+            ? add.mutate({ elementId: e.elementId, dmAgreed: true }, { onError: (error) => toast.error("Could not note it", { description: serverMessage(error) }) })
+            : take(e, true)
+        }
+      />
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add a class (multiclass)</DialogTitle>
             <DialogDescription>
-              The new class starts at level 1 and raises the character's level by one. You get its hit die and features, but only some of its starting proficiencies. You need the ability scores it asks for.
+              The new class starts at level 1 and raises the character's level by one. You get its hit die and features, but only some of its starting proficiencies. You need the ability scores it asks for, and those the classes you have ask for.
             </DialogDescription>
           </DialogHeader>
-          {notMet > 0 && (
+          {unavailable > 0 && (
             <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
               <input type="checkbox" checked={showAllClasses} onChange={(e) => setShowAllClasses(e.target.checked)} className="size-4 accent-primary" />
-              Show all classes ({notMet} not available yet)
+              Show all classes ({unavailable} not available yet)
             </label>
           )}
           {!multiclass.isLoading && options.length === 0 && (
-            <p className="text-sm text-muted-foreground">No class is available yet: each one asks for ability scores this character does not have.</p>
+            <p className="text-sm text-muted-foreground">No class is available yet: each one asks for ability scores this character does not have, and so may the classes it has.</p>
           )}
           {multiclass.isLoading ? (
             <Spinner className="mx-auto my-4 size-5" />
@@ -472,24 +504,30 @@ function ClassLevels({
                 <li key={o.elementId}>
                   <button
                     type="button"
-                    disabled={!o.eligible || add.isPending}
-                    onClick={() =>
-                      add.mutate(o.elementId, {
-                        onSuccess: () => {
-                          setAdding(false);
-                          toast.success(`${o.name} added at level 1`);
-                        },
-                        onError: (e) => toast.error("Could not add the class", { description: serverMessage(e) }),
-                      })
-                    }
-                    className={cn("flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left", o.eligible ? "hover:bg-muted" : "cursor-not-allowed opacity-50")}
+                    disabled={notMet(o) || add.isPending}
+                    onClick={() => (o.askDm ? setException(exceptionFor(o)) : take(o))}
+                    className={cn("flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left", notMet(o) ? "cursor-not-allowed opacity-50" : "hover:bg-muted")}
                   >
                     <span>
                       <span className="font-medium">{o.name}</span>
                       <span className="block text-xs text-muted-foreground">{o.source}</span>
                     </span>
-                    <span className="text-right text-xs text-muted-foreground">{o.prerequisite ? `Needs ${o.prerequisite}` : ""}{!o.eligible && <span className="block text-destructive">not met</span>}</span>
+                    <span className="text-right text-xs text-muted-foreground">
+                      {o.prerequisite ? `Needs ${o.prerequisite}` : ""}
+                      {notMet(o) && <span className="block text-destructive">not met</span>}
+                      {o.askDm && <span className="block text-[var(--warning)]">ask your DM</span>}
+                    </span>
                   </button>
+                  {notMet(o) && (
+                    <button
+                      type="button"
+                      disabled={add.isPending}
+                      onClick={() => setException(exceptionFor(o))}
+                      className="ps-3 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground max-sm:min-h-9"
+                    >
+                      Take {o.name} anyway (your DM agreed)…
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -538,7 +576,7 @@ function ToDoBar({ open, loading, tab, setTab }: { open: Record<BuilderTab, numb
   const parts = (["build", "magic", "equipment"] as BuilderTab[]).filter((t) => open[t] > 0).map((t) => `${TAB_NAMES[t]} ${open[t]}`);
   return (
     <div className="sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/60 bg-background/95 px-3 py-2 shadow-md backdrop-blur">
-      <CircleAlertIcon className="size-4 shrink-0 text-amber-500" />
+      <CircleAlertIcon className="size-4 shrink-0 text-[var(--warning)]" />
       <span className="min-w-0 flex-1 text-sm">
         <span className="font-semibold">
           {total} {total === 1 ? "choice" : "choices"} still to make
@@ -595,8 +633,8 @@ function ChoiceRow({
 }) {
   const u = useUnits();
   const [open, setOpen] = useState(false);
-  // an unavailable option the player asks to take anyway: confirmed first (an exception their DM agreed to)
-  const [exception, setException] = useState<{ id: string; name: string; needs: string | null } | null>(null);
+  // what is taken, or kept, on the DM's word: confirmed first
+  const [exception, setException] = useState<DmException | null>(null);
   const optionsQuery = useChoiceOptions(characterId, choice.ruleId, open);
   const rules = useVersionRules(characterId);
   const pickChoice = usePickChoice(characterId);
@@ -605,7 +643,7 @@ function ChoiceRow({
 
   const options = useMemo(
     // an option the character does not qualify for yet (a plan for a higher level) stays listed, greyed out, with
-    // what it needs, so the player sees what later levels bring
+    // what it needs, so the player sees what later levels bring; one only the DM can tell about says so
     () =>
       optionsQuery.data?.options.map((o) => ({
         id: o.elementId,
@@ -613,12 +651,13 @@ function ChoiceRow({
         // a spell's line says what it is (level, school, concentration, ritual); filters and the details strip read the rest
         hint: [
           o.spell ? spellHint(o.spell) : null,
-          o.eligible === false ? `Needs ${o.prerequisite || "something you don't have yet"}` : o.prerequisite,
+          requirementHint(o),
           o.source,
         ]
           .filter(Boolean)
           .join(" · "),
-        disabled: o.eligible === false,
+        disabled: notMet(o),
+        askDm: o.askDm,
         source: o.source,
         // spells filter by level, school, casting and tags; every list by rules (2014/2024) and book
         facets: { ...(o.spell ? spellFacets(o.spell) : {}), ...sourceFacets(o.source, rules.rulesOf(o.source)) },
@@ -662,82 +701,63 @@ function ChoiceRow({
             )}
           </div>
           {meta.length > 0 && <div className="truncate text-xs text-muted-foreground">{meta.join(" · ")}</div>}
-          {choice.selected?.warning && <div className="text-xs text-destructive">{choice.selected.warning}</div>}
         </div>
       )}
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        <SearchSelect
-          value={choice.selected?.elementId}
-          valueLabel={choice.selected?.name}
-          valueHint={choice.selected?.source}
-          options={options}
-          facets={facets}
-          rules={rules}
-          loading={optionsQuery.isLoading}
-          placeholder={`Choose ${placeholderOf(choice)}…`}
-          disabled={busy}
-          onOpenChange={(next) => {
-            setOpen(next);
-            if (!next) onHighlight(null);
-          }}
-          onHighlight={onHighlight}
-          onSelect={(elementId) => {
-            onPicked(elementId);
-            pickChoice.mutate(
-              { choice, elementId },
-              { onError: (e) => toast.error(`Could not pick for ${choice.name}`, { description: serverMessage(e) }) },
-            );
-          }}
-          onTakeAnyway={(elementId) => {
-            const o = options?.find((x) => x.id === elementId);
-            if (o) setException({ id: o.id, name: o.name, needs: o.needs });
-          }}
-          onClear={() =>
-            clearChoice.mutate(choice, { onError: (e) => toast.error(`Could not clear ${choice.name}`, { description: e.message }) })
-          }
-        />
-        <AlertDialog open={!!exception} onOpenChange={(o) => !o && setException(null)}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Take {exception?.name} anyway?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {exception?.name} needs {exception?.needs ?? "something this character doesn't have yet"}. Take it only when your DM agreed to the
-                exception: it stays marked as not legal on this character, so anyone can see it.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  if (!exception) return;
-                  onPicked(exception.id);
-                  pickChoice.mutate(
-                    { choice, elementId: exception.id, allowIneligible: true },
-                    { onError: (e) => toast.error(`Could not pick for ${choice.name}`, { description: serverMessage(e) }) },
-                  );
-                  setException(null);
-                }}
-              >
-                Take it (the DM agreed)
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        {busy ? (
-          <Spinner className="mx-2 size-4 shrink-0" />
-        ) : (
-          choice.selected && (
-            <>
-              {choice.selected.warning && hideLabel && (
-                <span role="img" aria-label={choice.selected.warning} title={choice.selected.warning} className="shrink-0 text-destructive">
-                  <AlertTriangleIcon className="size-4" />
-                </span>
-              )}
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1">
+          <SearchSelect
+            value={choice.selected?.elementId}
+            valueLabel={choice.selected?.name}
+            valueHint={choice.selected?.source}
+            options={options}
+            facets={facets}
+            rules={rules}
+            loading={optionsQuery.isLoading}
+            placeholder={`Choose ${placeholderOf(choice)}…`}
+            disabled={busy}
+            onOpenChange={(next) => {
+              setOpen(next);
+              if (!next) onHighlight(null);
+            }}
+            onHighlight={onHighlight}
+            onSelect={(elementId) => {
+              onPicked(elementId);
+              pickChoice.mutate(
+                { choice, elementId },
+                { onError: (e) => toast.error(`Could not pick for ${choice.name}`, { description: serverMessage(e) }) },
+              );
+            }}
+            onTakeAnyway={(elementId) => {
+              const o = optionsQuery.data?.options.find((x) => x.elementId === elementId);
+              if (o) setException(exceptionFor(o));
+            }}
+            onClear={() =>
+              clearChoice.mutate(choice, { onError: (e) => toast.error(`Could not clear ${choice.name}`, { description: e.message }) })
+            }
+          />
+          <DmExceptionDialog
+            exception={exception}
+            onClose={() => setException(null)}
+            onAgreed={(e) => {
+              onPicked(e.elementId);
+              pickChoice.mutate(
+                { choice, elementId: e.elementId, dmAgreed: true },
+                { onError: (error) => toast.error(`Could not pick for ${choice.name}`, { description: serverMessage(error) }) },
+              );
+            }}
+          />
+          {busy ? (
+            <Spinner className="mx-2 size-4 shrink-0" />
+          ) : (
+            choice.selected && (
               <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={`About ${choice.selected.name}`} onClick={() => onInspect(choice.selected!.elementId)}>
                 <InfoIcon />
               </Button>
-            </>
-          )
+            )
+          )}
+        </div>
+        {choice.selected && (
+          <PickNote elementId={choice.selected.elementId} name={choice.selected.name} marks={choice.selected} disabled={busy} onAgree={setException} className="mt-1" />
         )}
       </div>
     </div>
@@ -803,7 +823,7 @@ function PortraitEditor({ characterId, url }: { characterId: string; url?: strin
       )}
       {url && (
         // on a phone two icons a finger can hit (the words did not fit under the picture); on a computer on hover
-        <div className="absolute inset-x-0 bottom-0 flex justify-center gap-2 bg-black/70 py-0.5 text-xs text-white sm:py-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+        <div className="absolute inset-x-0 bottom-0 flex justify-center gap-2 bg-black/70 py-0.5 text-xs text-white transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-fine:opacity-0 sm:py-1">
           <button type="button" aria-label="Change the portrait" onClick={() => input.current?.click()} className="flex min-h-9 min-w-9 items-center justify-center hover:underline sm:min-h-0 sm:min-w-0">
             <ImageIcon className="size-4 sm:hidden" />
             <span className="max-sm:sr-only">Change</span>
