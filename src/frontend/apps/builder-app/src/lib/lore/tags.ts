@@ -42,7 +42,8 @@ export function splitArgs(s: string): string[] {
   return out;
 }
 
-export function parseTags(s: string): TextNode[] {
+export function parseTags(source: string): TextNode[] {
+  const s = source.replaceAll("&nbsp;", "\u00a0");
   const out: TextNode[] = [];
   let i = 0;
   let plain = "";
@@ -68,10 +69,13 @@ export function parseTags(s: string): TextNode[] {
   return out;
 }
 
-/** The text a tag shows (most references: the third part if given, else the first). */
+/** Which part of a reference is the text it shows, for the kinds that do not keep it third ("{@card Fool|Deck|DMG|the Fool}"). */
+const SHOWN_AT: Record<string, number> = { card: 3, deity: 3, quickref: 4, subclass: 4, subclassFluff: 4, classFeature: 5, subclassFeature: 7 };
+
+/** The text a reference shows: its own words when it has them, else the name. */
 export function displayText(node: TagNode): string {
-  const [first = "", , third] = node.args;
-  return third?.trim() ? third : first;
+  const shown = node.args[SHOWN_AT[node.tag] ?? 2];
+  return shown?.trim() ? shown : (node.args[0] ?? "");
 }
 
 /** Text with every tag replaced by what it shows: for search, titles and plain summaries. */
@@ -81,28 +85,41 @@ export function stripTags(s: string): string {
     .join("");
 }
 
-const ATTACK_2014: Record<string, string> = {
-  mw: "Melee Weapon Attack:",
-  rw: "Ranged Weapon Attack:",
-  ms: "Melee Spell Attack:",
-  rs: "Ranged Spell Attack:",
-  "mw,rw": "Melee or Ranged Weapon Attack:",
-  "ms,rs": "Melee or Ranged Spell Attack:",
-  "m,r": "Melee or Ranged Attack:",
-  m: "Melee Attack:",
-  r: "Ranged Attack:",
-};
-const ATTACK_2024: Record<string, string> = { m: "Melee Attack Roll:", r: "Ranged Attack Roll:", "m,r": "Melee or Ranged Attack Roll:" };
+const ATTACK_KIND: Record<string, string> = { m: "Melee", r: "Ranged", g: "Magical", a: "Area" };
+const ATTACK_WITH: Record<string, string> = { w: "Weapon", s: "Spell", p: "Power" };
+
+/** "mw,rw" → "Melee or Ranged Weapon Attack:"; "m,r" → "Melee or Ranged Attack Roll:". */
+function attackText(kinds: string, end: string): string {
+  const groups = kinds.toLowerCase().split(",").map((g) => [...g.trim()]).filter((g) => g.length);
+  const words = groups.map((g, i) => {
+    // what a later group repeats is said once, at the end
+    const later = new Set(groups.slice(i + 1).flat());
+    const word = (names: Record<string, string>) => g.filter((c) => names[c] && !later.has(c)).map((c) => names[c])[0];
+    return [word(ATTACK_KIND), word(ATTACK_WITH)].filter(Boolean).join(" ");
+  });
+  return [words.filter(Boolean).join(" or "), end].filter(Boolean).join(" ");
+}
+
+const ORDINALS = ["", "First", "Second", "Third", "Fourth", "Fifth", "Sixth"];
+/** "5" → "+5"; a formula that is no number ("PB") gets its plus sign too. */
+const bonus = (n: string) => (/^\s*[-+]/.test(n) ? n.trim() : `+${n.trim()}`);
 export const ABILITY_NAMES: Record<string, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
+
+/** A roll with a number the reader has to know, by that number's name: "1d8 + summonSpellLevel" → "1d8 + the spell's level", "d100 + #$prompt_number:title=Enter a Modifier$#" → "d100 + Modifier". */
+const askedNumbers = (roll: string) =>
+  roll
+    .replaceAll("summonSpellLevel", "the spell's level")
+    .replaceAll("summonClassLevel", "your class level")
+    .replace(/#\$prompt_number[^$]*\$#/g, (prompt) => /title=Enter (?:an? |your )?([a-z][^,$]*)/i.exec(prompt)?.[1] ?? "modifier");
 
 /** What a tag reads as, without links or styling. */
 export function plainTagText(n: TagNode): string {
-  const [a = "", b = ""] = n.args;
+  const [a = "", b = "", c = ""] = n.args;
   switch (n.tag) {
     case "atk":
-      return ATTACK_2014[a] ?? "Attack:";
+      return attackText(n.text, "Attack:");
     case "atkr":
-      return ATTACK_2024[a] ?? "Attack Roll:";
+      return attackText(n.text, "Attack Roll:");
     case "h":
       return "Hit: ";
     case "m":
@@ -110,9 +127,17 @@ export function plainTagText(n: TagNode): string {
     case "hom":
       return "Hit or Miss: ";
     case "hit":
-      return Number(a) >= 0 && !a.startsWith("+") ? `+${a}` : a;
     case "d20":
-      return Number(a) >= 0 && !a.startsWith("+") ? `+${a}` : a;
+    case "initiative":
+      return askedNumbers(b || bonus(a));
+    // "str 18" → "18 (+4)"; "con 3" and "animal_handling 5" → "+3", "+5"
+    case "ability": {
+      const score = Number(a.split(" ")[1]);
+      return b || (Number.isFinite(score) ? `${score} (${bonus(String(Math.floor((score - 10) / 2)))})` : a);
+    }
+    case "savingThrow":
+    case "skillCheck":
+      return b || bonus(a.trim().split(/\s+/).slice(1).join(" "));
     case "dc":
       return `DC ${b || a}`;
     case "dcYourSpellSave":
@@ -126,14 +151,14 @@ export function plainTagText(n: TagNode): string {
     case "dice":
     case "damage":
     case "autodice":
-      return b || a;
+      return askedNumbers(b || a.replaceAll(";", "/"));
     case "scaledice":
     case "scaledamage":
-      return n.args[2] || a;
+      return n.args[4] || c || a;
     case "actSave":
       return `${ABILITY_NAMES[a] ?? a} Saving Throw:`;
     case "actSaveFail":
-      return a ? `Failure by ${a} or More:` : "Failure:";
+      return a ? `${ORDINALS[Number(a)] ?? a} Failure:` : "Failure:";
     case "actSaveFailBy":
       return `Failure by ${a} or More:`;
     case "actSaveSuccess":
@@ -163,7 +188,6 @@ export function plainTagText(n: TagNode): string {
     case "sub":
     case "kbd":
     case "code":
-    case "tip":
     case "comic":
     case "comicH1":
     case "comicH2":
@@ -176,6 +200,7 @@ export function plainTagText(n: TagNode): string {
     case "style":
     case "font":
     case "help":
+    case "tip":
     case "footnote":
     case "link":
     case "5etools":
@@ -185,11 +210,15 @@ export function plainTagText(n: TagNode): string {
     case "book":
     case "adventure":
     case "loader":
-    case "unit":
-    case "area":
       return a;
-    case "quickref":
-      return n.args[4] || a;
+    case "homebrew":
+      return a || "[…]";
+    // "{@area B13|04d}" is "area B13", with "u" "Area B13", with "x" just "B13"
+    case "area":
+      return c.includes("x") ? a : `${c.includes("u") ? "Area" : "area"} ${a}`;
+    // the word that goes with an amount: "{@unit 2|egg|eggs}" → "eggs"
+    case "unit":
+      return Number(a) > 1 ? c || `${b}s` : b;
     default:
       return displayText(n);
   }

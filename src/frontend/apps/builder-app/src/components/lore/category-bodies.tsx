@@ -1,61 +1,24 @@
 /** What each of the other categories shows above and around its text. */
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { alignmentText } from "@/lib/lore/monster-text";
-import { prerequisiteText } from "@/lib/lore/prereq";
-import type { LoreEntry } from "@/lib/lore/types";
+import { useUnits } from "@/components/units-provider";
+import { abilityBonuses, costText, featAbilityText, heightText, hirelingsText, modeTitle, spaceText } from "@/lib/lore/category-text";
+import { alignmentText, sizeText, speedText, typeText } from "@/lib/lore/monster-text";
+import { durationText } from "@/lib/lore/spell-text";
+import { ABILITY_NAMES as ABILITY } from "@/lib/lore/tags";
+import type { LoreEntry, LoreMeta } from "@/lib/lore/types";
+import { Facts, NamedText, Prerequisite, SeeAlso, Text } from "./facts";
+import { RecipeBlock } from "./recipe-block";
 import { Entries, Entry, Picture, RichText } from "./render";
 import { HeadingLevel } from "./render-context";
+import { ObjectBlock, VehicleBlock } from "./vehicle-block";
 
-import { useUnits } from "@/components/units-provider";
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : v == null ? [] : [v]);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const ABILITY: Record<string, string> = { str: "Strength", dex: "Dexterity", con: "Constitution", int: "Intelligence", wis: "Wisdom", cha: "Charisma" };
-
-function Facts({ facts }: { facts: [string, ReactNode][] }) {
-  const shown = facts.filter(([, v]) => v !== "" && v != null);
-  if (!shown.length) return null;
-  return (
-    <dl className="grid gap-x-4 gap-y-1.5 rounded-md border bg-muted/30 p-3 text-sm @lg:grid-cols-2">
-      {shown.map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-          <dd>{typeof value === "string" ? <RichText text={value} /> : value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-const Text = ({ entries }: { entries: unknown }) => (
-  <div className="text-[0.95rem]">
-    <Entries entries={entries} depth={2} />
-  </div>
-);
-
-function abilityText(ability: unknown): string {
-  return asArray(ability)
-    .map((a) => {
-      if (!isObj(a)) return "";
-      const fixed = Object.entries(a)
-        .filter(([k]) => ABILITY[k])
-        .map(([k, n]) => `${ABILITY[k]} ${Number(n) >= 0 ? "+" : ""}${String(n)}`);
-      const choose = isObj(a.choose) ? `choose ${String(a.choose.count ?? 1)} from ${asArray(a.choose.from).map((x) => ABILITY[String(x)] ?? x).join(", ")}${a.choose.amount ? ` (+${String(a.choose.amount)})` : ""}` : "";
-      return [...fixed, choose].filter(Boolean).join(", ");
-    })
-    .filter(Boolean)
-    .join("; or ");
-}
-
-function speedOf(speed: unknown): string {
-  if (typeof speed === "number") return `${speed} ft.`;
-  if (!isObj(speed)) return "";
-  return Object.entries(speed)
-    .map(([k, v]) => `${k === "walk" ? "" : `${cap(k)} `}${typeof v === "number" ? `${v} ft.` : v === true ? "equal to walking speed" : isObj(v) ? `${String(v.number)} ft.` : ""}`)
-    .join(", ");
-}
+/** A field that is a text, a list of texts, or an object with its text in `entry`. */
+const words = (v: unknown): string => (isObj(v) ? String(v.entry ?? "") : asArray(v).join(", "));
 
 function proficiencyList(list: unknown): string {
   return asArray(list)
@@ -190,12 +153,23 @@ function ClassBody({ entry }: { entry: LoreEntry }) {
   );
 }
 
+const SUITS: Record<string, string> = { Clubs: "♣", Diamonds: "♦", Hearts: "♥", Spades: "♠" };
+
+/** "Two of Hearts", "Swords, 7", or nothing for a card outside the suits. */
+function cardSubtitle(card: Obj): string {
+  const suit = card.suit ? String(card.suit) : "";
+  const value = card.valueName ? cap(String(card.valueName)) : card.value != null ? String(card.value) : "";
+  if (!suit) return value;
+  return `${value ? `${value} of ` : ""}${suit}${SUITS[suit] ? ` ${SUITS[suit]}` : ""}`;
+}
+
 function Cards({ cards }: { cards: Obj[] }) {
   return (
     <div className="grid gap-3 @lg:grid-cols-2">
       {cards.map((c, i) => (
         <article key={i} className="space-y-1 rounded-md border p-3">
           <h3 className="font-heading">{String(c.name)}</h3>
+          {cardSubtitle(c) && cardSubtitle(c) !== c.name && <p className="text-xs italic text-muted-foreground">{cardSubtitle(c)}</p>}
           {isObj(c.face) && <Picture image={c.face} small />}
           <Entries entries={c.entries} depth={3} />
         </article>
@@ -204,105 +178,212 @@ function Cards({ cards }: { cards: Obj[] }) {
   );
 }
 
-/** The body of an entry in a category without its own block, or null to show just its text. */
-export function OtherBody({ category, entry }: { category: string; entry: LoreEntry }) {
+function SpeciesBody({ entry }: { entry: LoreEntry }) {
   const u = useUnits();
-  const prereq = prerequisiteText(entry.prerequisite);
-  const prereqLine = prereq ? (
-    <p className="text-sm">
-      <span className="font-semibold">Prerequisite: </span>
-      <RichText text={prereq} />
-    </p>
-  ) : null;
+  const sight = (range: unknown) => (range ? (u.units === "metric" ? u.distance(Number(range)) : `${String(range)} ft.`) : "");
+  const build = isObj(entry.heightAndWeight) ? entry.heightAndWeight : null;
+  const types = asArray(entry.creatureTypes).map((t) => cap(typeText(t)));
+  const tags = asArray(entry.creatureTypeTags).map(String);
+  return (
+    <>
+      <Facts
+        facts={[
+          ["Ability scores", abilityBonuses(entry.ability)],
+          // some say in words how tall they are ("Medium, about 4 to 7 feet"); others only have the size
+          ["Size", isObj(entry.sizeEntry) ? words(entry.sizeEntry.entries ?? entry.sizeEntry) : sizeText(entry.size)],
+          ["Speed", u.label(speedText(entry.speed))],
+          ["Creature type", types.length || tags.length ? `${types.join(" or ") || "Humanoid"}${tags.length ? ` (${tags.join(", ")})` : ""}` : ""],
+          ["Darkvision", sight(entry.darkvision)],
+          ["Blindsight", sight(entry.blindsight)],
+        ]}
+      />
+      {entry._race ? (
+        <p className="text-sm text-muted-foreground">
+          A subrace of <RichText text={`{@race ${String((entry._race as Obj).name)}|${String((entry._race as Obj).source)}}`} />.
+        </p>
+      ) : null}
+      <Text entries={entry.entries} />
+      {build && (
+        <Entry
+          entry={{
+            type: "table",
+            caption: "Random height and weight",
+            colLabels: ["Base height", "Base weight", "Height modifier", "Weight modifier"],
+            colStyles: ["text-center", "text-center", "text-center", "text-center"],
+            rows: [[heightText(Number(build.baseHeight)), `${String(build.baseWeight)} lb.`, `+{@dice ${String(build.heightMod)}}`, `× ${/d/.test(String(build.weightMod ?? "")) ? `{@dice ${String(build.weightMod)}}` : String(build.weightMod ?? 1)} lb.`]],
+          }}
+          depth={3}
+        />
+      )}
+    </>
+  );
+}
+
+/** A trap's or hazard's parts: what sets it off and gives it away, then its text, then how it acts and is stopped. */
+function TrapBody({ entry }: { entry: LoreEntry }) {
+  // the 2017 rules (simple and complex traps) describe the trap first
+  const textFirst = entry.trapHazType === "SMPL" || entry.trapHazType === "CMPX";
+  const haunt = Number(entry.hauntBonus);
+  const turns: Record<string, string> = { "1": "initiative count 10", "2": "initiative count 20", "3": "initiative count 20 and initiative count 10" };
+  const part = (name: string, entries: unknown) => (entries == null || entries === "" ? null : <Entry entry={{ type: "entries", name, entries: asArray(entries) }} depth={3} />);
+  const start = (
+    <>
+      {part("Trigger", entry.trigger)}
+      {part("Duration", durationText(entry.duration))}
+      {entry.hauntBonus != null && part("Haunt Bonus", String(entry.hauntBonus))}
+      {entry.hauntBonus != null && part("Detection", `Noticed with a passive Wisdom ({@skill Perception}) score of ${10 + haunt} or higher.`)}
+    </>
+  );
+  return (
+    <div className="text-[0.95rem]">
+      {!textFirst && start}
+      <Entries entries={entry.entries} depth={2} />
+      {textFirst && start}
+      {part("Effect", entry.effect)}
+      {entry.initiative != null && part("Initiative", `The trap acts on ${turns[String(entry.initiative)] ?? `initiative count ${String(entry.initiative)}`}${entry.initiativeNote ? ` (${String(entry.initiativeNote)})` : ""}.`)}
+      {part("Active Elements", entry.eActive)}
+      {part("Dynamic Elements", entry.eDynamic)}
+      {part("Constant Elements", entry.eConstant)}
+      {part("Countermeasures", entry.countermeasures)}
+    </div>
+  );
+}
+
+function PsionicBody({ entry }: { entry: LoreEntry }) {
+  return (
+    <div className="text-[0.95rem]">
+      <Entries entries={entry.entries} depth={2} />
+      {typeof entry.focus === "string" && <Entry entry={{ type: "entries", name: "Psychic Focus", entries: [entry.focus] }} depth={3} />}
+      {(asArray(entry.modes) as Obj[]).map((m, i) => (
+        <Entry
+          key={i}
+          entry={{
+            type: "entries",
+            name: modeTitle(m),
+            entries: [...asArray(m.entries), ...(m.submodes ? [{ type: "list", items: (asArray(m.submodes) as Obj[]).map((s) => ({ type: "item", name: modeTitle(s), entries: s.entries })) }] : [])],
+          }}
+          depth={3}
+        />
+      ))}
+    </div>
+  );
+}
+
+function DeityBody({ entry }: { entry: LoreEntry }) {
+  const more = isObj(entry.customProperties) ? Object.entries(entry.customProperties).map(([k, v]): [string, string] => [k, String(v)]) : [];
+  return (
+    <>
+      <Facts
+        facts={[
+          ["Pantheon", words(entry.pantheon)],
+          ["Alignment", alignmentText(entry.alignment)],
+          ["Category", words(entry.category)],
+          ["Domains", words(entry.domains)],
+          ["Province", words(entry.province)],
+          ["Dogma", words(entry.dogma)],
+          ["Also known as", words(entry.altNames)],
+          ["Home plane", words(entry.plane)],
+          ["Typical worshipers", words(entry.worshipers)],
+          ["Symbol", words(entry.symbol)],
+          ["Favored weapons", words(entry.favoredWeapons)],
+          ...more,
+        ]}
+      />
+      {isObj(entry.symbolImg) && <Picture image={entry.symbolImg} small />}
+      <Text entries={entry.entries} />
+    </>
+  );
+}
+
+/** The body of an entry in a category without a block of its own. */
+export function OtherBody({ meta, category, entry }: { meta: LoreMeta; category: string; entry: LoreEntry }) {
   switch (category) {
     case "classes":
       return <ClassBody entry={entry} />;
     case "species":
-      return (
-        <>
-          <Facts
-            facts={[
-              ["Ability scores", abilityText(entry.ability)],
-              ["Size", asArray(entry.size).map((s) => ({ T: "Tiny", S: "Small", M: "Medium", L: "Large" } as Record<string, string>)[String(s)] ?? s).join(" or ")],
-              ["Speed", u.label(speedOf(entry.speed))],
-              ["Creature type", asArray(entry.creatureTypes).map((t) => cap(String(t))).join(", ")],
-              ["Darkvision", entry.darkvision ? (u.units === "metric" ? u.distance(Number(entry.darkvision)) : `${String(entry.darkvision)} ft.`) : ""],
-            ]}
-          />
-          {entry._race ? (
-            <p className="text-sm text-muted-foreground">
-              A subrace of <RichText text={`{@race ${String((entry._race as Obj).name)}|${String((entry._race as Obj).source)}}`} />.
-            </p>
-          ) : null}
-          <Text entries={entry.entries} />
-        </>
-      );
-    case "feats":
-    case "optionalfeatures":
-    case "backgrounds":
-    case "charoptions":
-      return (
-        <>
-          {prereqLine}
-          {category === "feats" && Boolean(entry.ability) && (
-            <p className="text-sm">
-              <span className="font-semibold">Ability score increase: </span>
-              {abilityText(entry.ability)}
-            </p>
-          )}
-          <Text entries={entry.entries} />
-        </>
-      );
+      return <SpeciesBody entry={entry} />;
+    case "vehicles":
+      return <VehicleBlock meta={meta} entry={entry} />;
+    case "objects":
+      return <ObjectBlock entry={entry} />;
+    case "recipes":
+      return <RecipeBlock entry={entry} />;
+    case "traps":
+      return <TrapBody entry={entry} />;
+    case "psionics":
+      return <PsionicBody entry={entry} />;
     case "deities":
+      return <DeityBody entry={entry} />;
+    case "tables":
+      return <Entry entry={{ ...entry, type: entry.tables ? "tableGroup" : "table", caption: undefined }} depth={3} />;
+    case "feats":
       return (
         <>
-          <Facts
-            facts={[
-              ["Pantheon", String(entry.pantheon ?? "")],
-              ["Alignment", alignmentText(entry.alignment)],
-              ["Domains", asArray(entry.domains).join(", ")],
-              ["Province", String(entry.province ?? "")],
-              ["Symbol", String(entry.symbol ?? "")],
-              ["Title", String(entry.title ?? "")],
-            ]}
-          />
-          {isObj(entry.symbolImg) && <Picture image={entry.symbolImg} small />}
+          <Prerequisite entry={entry} />
+          <NamedText name="Ability score increase" text={featAbilityText(entry.ability)} />
           <Text entries={entry.entries} />
         </>
       );
+    case "optionalfeatures":
+      return (
+        <>
+          <Prerequisite entry={entry} />
+          <NamedText name="Cost" text={costText(entry.consumes)} />
+          <Text entries={entry.entries} />
+        </>
+      );
+    case "charoptions": {
+      const kinds = asArray(entry.optionType);
+      return (
+        <>
+          <Prerequisite entry={entry} />
+          {kinds.includes("RF:B") && <p className="text-sm text-muted-foreground">Takes the place of the feature your background gives you.</p>}
+          {kinds.includes("CS") && <NamedText name="How secrets work" text="{@adventure Character Secrets|IDRotF|0|character secrets}" />}
+          <Text entries={entry.entries} />
+        </>
+      );
+    }
     case "languages":
       return (
         <>
-          <Facts facts={[["Type", cap(String(entry.type ?? ""))], ["Typical speakers", asArray(entry.typicalSpeakers).join(", ")], ["Script", String(entry.script ?? "")]]} />
+          <Facts facts={[["Typical speakers", words(entry.typicalSpeakers)], ["Origin", words(entry.origin)], ["Script", words(entry.script)], ["Dialects", [...asArray(entry.dialects)].map(String).sort().join(", ")]]} />
+          {entry.dialects ? <p className="text-sm text-muted-foreground">Speakers of its different dialects understand one another.</p> : null}
           <Text entries={entry.entries} />
         </>
       );
-    case "tables":
-      return <Entry entry={{ ...entry, type: entry.tables ? "tableGroup" : "table", caption: undefined }} depth={3} />;
+    case "rewards":
+      return (
+        <>
+          <Facts facts={[["Goals", words(entry.goal)], ["Typical cultists", words(entry.cultists)], ["Ability score adjustment", words(entry.abilityEntry)], ["Signature spells", words(entry.signatureSpells)]]} />
+          <Text entries={entry.entries} />
+          <SeeAlso entry={entry} />
+        </>
+      );
     case "decks":
       return (
         <>
           <Text entries={entry.entries} />
+          <Text entries={(asArray(entry.spreads) as Obj[]).map((s) => ({ type: "entries", name: s.name, entries: s.entries }))} />
           <Cards cards={(entry._cards as Obj[] | undefined) ?? []} />
         </>
       );
     case "actions":
       return (
         <>
-          {Boolean(entry.time) && <p className="text-sm italic text-muted-foreground">{asArray(entry.time).map((t) => (isObj(t) ? `${String(t.number)} ${String(t.unit)}` : String(t))).join(" or ")}</p>}
+          <NamedText name="Optional rule" text={entry.fromVariant ? `{@variantrule ${String(entry.fromVariant)}}` : ""} />
           <Text entries={entry.entries} />
+          <SeeAlso entry={entry} />
         </>
       );
     case "bastions":
       return (
         <>
-          {prereqLine}
+          <Prerequisite entry={entry} />
           <Facts
             facts={[
-              ["Level", entry.level != null ? String(entry.level) : ""],
-              ["Space", asArray(entry.space).join(", ")],
-              ["Hirelings", asArray(entry.hirelings).map((h) => (isObj(h) ? String(h.exact ?? h.min ?? "") : String(h))).join(", ")],
-              ["Orders", asArray(entry.orders).join(", ")],
+              ["Space", spaceText(entry.space, entry.facilityType === "basic")],
+              ["Hirelings", hirelingsText(entry.hirelings)],
+              ["Orders", asArray(entry.orders).map((o) => cap(String(o))).join(", ")],
             ]}
           />
           <Text entries={entry.entries} />
@@ -311,9 +392,8 @@ export function OtherBody({ category, entry }: { category: string; entry: LoreEn
     default:
       return (
         <>
-          {prereqLine}
-          <Text entries={entry.entries ?? entry.entriesTemplate} />
-          {Boolean(entry.actionEntries) && <Text entries={entry.actionEntries} />}
+          <Prerequisite entry={entry} />
+          <Text entries={entry.entries} />
         </>
       );
   }

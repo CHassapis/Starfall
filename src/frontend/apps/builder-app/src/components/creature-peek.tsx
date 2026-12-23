@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { HomebrewStatBlock } from "@/components/homebrew-stat-block";
-import { LoreRenderProvider } from "@/components/lore/render";
+import { LoreRenderProvider, RichText } from "@/components/lore/render";
 import { StatBlock } from "@/components/lore/stat-block";
 import { Peek } from "@/components/peek";
 import { Spinner } from "@/components/ui/spinner";
@@ -32,7 +32,7 @@ function BestiaryBlock({ k }: { k: string }) {
   return (
     <LoreRenderProvider value={{ meta: meta.data }}>
       <h3 className="font-heading text-lg leading-tight">{m.name}</h3>
-      <p className="mb-2 text-xs italic text-muted-foreground">{monsterSubtitle(m as Record<string, unknown>)}</p>
+      <p className="mb-2 text-xs italic text-muted-foreground"><RichText text={monsterSubtitle(m)} /></p>
       <StatBlock meta={meta.data} m={m} />
     </LoreRenderProvider>
   );

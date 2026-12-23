@@ -7,8 +7,8 @@ import { Fragment, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { useLoreEntry, useLoreMeta } from "@/lib/lore/data";
-import { monsterSubtitle } from "@/lib/lore/monster-text";
-import { componentsText, durationText, levelSchoolText, rangeText, timeText } from "@/lib/lore/spell-text";
+import { entrySubtitle } from "@/lib/lore/category-text";
+import { componentsText, durationText, rangeText, timeText } from "@/lib/lore/spell-text";
 import type { LoreEntry, LoreMeta } from "@/lib/lore/types";
 import { cn } from "@/lib/utils";
 import { Entries, LoreRenderProvider, Picture, RichText } from "./render";
@@ -16,7 +16,6 @@ import { HeadingLevel } from "./render-context";
 import { StatBlock } from "./stat-block";
 import { ItemBlock } from "./item-block";
 import { OtherBody } from "./category-bodies";
-import { itemSubtitle } from "@/lib/lore/item-text";
 
 import { useUnits } from "@/components/units-provider";
 type Obj = Record<string, unknown>;
@@ -58,7 +57,7 @@ function SpellBlock({ entry }: { entry: LoreEntry }) {
   return (
     <>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border bg-muted/30 p-3 @2xl:grid-cols-4">
-        <Stat label="Casting time">{time}{(entry.meta as Obj | undefined)?.ritual ? " or ritual" : ""}</Stat>
+        <Stat label="Casting time"><RichText text={`${time}${(entry.meta as Obj | undefined)?.ritual ? " or ritual" : ""}`} /></Stat>
         <Stat label="Range">{u.label(rangeText(entry.range))}</Stat>
         <Stat label="Components"><RichText text={componentsText(entry.components, true)} /></Stat>
         <Stat label="Duration">{durationText(entry.duration)}</Stat>
@@ -82,20 +81,6 @@ function SpellBlock({ entry }: { entry: LoreEntry }) {
   );
 }
 
-function subtitle(category: string, entry: LoreEntry): string | null {
-  if (category === "bestiary") return monsterSubtitle(entry);
-  if (category === "items") return itemSubtitle(entry);
-  if (category === "classes") return entry._class ? "Subclass" : "Class";
-  if (typeof entry._kind === "string") return entry._kind;
-  if (category === "species" && entry._race) return "Subrace";
-  if (category === "spells") {
-    const level = typeof entry.level === "number" ? entry.level : 0;
-    const ritual = (entry.meta as Obj | undefined)?.ritual;
-    return `${levelSchoolText(level, String(entry.school ?? ""))}${ritual ? " (ritual)" : ""}`;
-  }
-  return null;
-}
-
 function Body({ meta, category, entry, printStatBlockOnly }: { meta: LoreMeta; category: string; entry: LoreEntry; printStatBlockOnly: boolean }) {
   switch (category) {
     case "spells":
@@ -112,6 +97,11 @@ function Body({ meta, category, entry, printStatBlockOnly }: { meta: LoreMeta; c
             </p>
           )}
           <StatBlock meta={meta} m={entry} />
+          {typeof entry.summonedBySpell === "string" && (
+            <p className={cn("text-sm text-muted-foreground", printStatBlockOnly && "print:hidden")}>
+              Summoned by <RichText text={`{@spell ${entry.summonedBySpell}}`} />.
+            </p>
+          )}
           {Array.isArray(entry.environment) && (
             <p className={cn("text-xs text-muted-foreground", printStatBlockOnly && "print:hidden")}>Found in: {(entry.environment as string[]).join(", ")}</p>
           )}
@@ -119,7 +109,7 @@ function Body({ meta, category, entry, printStatBlockOnly }: { meta: LoreMeta; c
       );
     }
     default:
-      return <OtherBody category={category} entry={entry} />;
+      return <OtherBody meta={meta} category={category} entry={entry} />;
   }
 }
 
@@ -162,13 +152,13 @@ export function EntryView({
   compact?: boolean;
   printStatBlockOnly?: boolean;
 }) {
-  const sub = subtitle(category, entry);
+  const sub = entrySubtitle(category, entry);
   return (
     <LoreRenderProvider value={{ meta }}>
       <article className="@container space-y-3">
         <header className="space-y-0.5">
           <h2 className={cn("font-heading tracking-wide", compact ? "text-lg" : "text-2xl sm:text-3xl")}>{entry.name}</h2>
-          {sub && <p className="text-sm italic text-muted-foreground">{sub}</p>}
+          {sub && <p className="text-sm italic text-muted-foreground"><RichText text={sub} /></p>}
           <SourceLine meta={meta} entry={entry} />
         </header>
         {compact && <Lore entry={entry} compact printStatBlockOnly={printStatBlockOnly} />}

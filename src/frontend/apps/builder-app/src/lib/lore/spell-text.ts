@@ -15,10 +15,15 @@ export const SCHOOLS: Record<string, string> = {
   P: "Psionic",
 };
 
+/** 1 → "1st", 12 → "12th", 23 → "23rd". */
+export function ordinal(n: number): string {
+  const last = n % 10;
+  const suffix = Math.floor(n / 10) % 10 === 1 ? "th" : last === 1 ? "st" : last === 2 ? "nd" : last === 3 ? "rd" : "th";
+  return `${n}${suffix}`;
+}
+
 export function levelText(level: number): string {
-  if (level === 0) return "Cantrip";
-  const suffix = level === 1 ? "st" : level === 2 ? "nd" : level === 3 ? "rd" : "th";
-  return `${level}${suffix} level`;
+  return level === 0 ? "Cantrip" : `${ordinal(level)} level`;
 }
 
 /** "Level 3 Evocation", "Evocation Cantrip" (2024 wording, which reads well for both editions). */
@@ -31,6 +36,7 @@ interface Time {
   number?: number;
   unit?: string;
   condition?: string;
+  note?: string;
 }
 
 const UNIT_NAMES: Record<string, [string, string]> = {
@@ -49,7 +55,7 @@ export function timeText(times: unknown, withCondition = false): string {
     .map((t) => {
       const n = t.number ?? 1;
       const [one, many] = UNIT_NAMES[t.unit ?? ""] ?? [t.unit ?? "", t.unit ?? ""];
-      return `${n} ${n === 1 ? one : many}${withCondition && t.condition ? `, ${t.condition}` : ""}`;
+      return `${n} ${n === 1 ? one : many}${withCondition && t.note ? ` (${t.note})` : ""}${withCondition && t.condition ? `, ${t.condition}` : ""}`;
     })
     .join(" or ");
 }

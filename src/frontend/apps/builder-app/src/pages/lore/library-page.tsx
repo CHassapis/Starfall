@@ -12,7 +12,20 @@ import { cn } from "@/lib/utils";
 import { LoreMissing } from "./lore-missing";
 import { useHiddenSources } from "./lore-storage";
 
-const GROUPS: Record<string, string> = { core: "Core rules", supplement: "Supplements", setting: "Settings", "supplement-alt": "Other supplements", "homebrew": "Homebrew", screen: "DM screens", other: "Other", organized: "Organized play", prerelease: "Playtest" };
+const GROUPS: Record<string, string> = {
+  core: "Core rules",
+  supplement: "Supplements",
+  setting: "Settings",
+  "setting-alt": "Other settings",
+  "supplement-alt": "Other supplements",
+  "organized-play": "Organized play",
+  prerelease: "Playtest",
+  homebrew: "Homebrew",
+  screen: "DM screens",
+  recipe: "Recipes",
+  homecraft: "Home crafts",
+  other: "Other",
+};
 
 function Cover({ path, name }: { path?: string; name: string }) {
   const meta = useLoreMeta();
