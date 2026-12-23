@@ -25,6 +25,7 @@ import {
   useMulticlass,
   useAddMulticlass,
   useRemoveMulticlass,
+  useRefreshWhenDone,
   useRenameCharacter,
   MAX_CHARACTER_NAME,
   type BuilderChoice,
@@ -65,6 +66,7 @@ export function CharacterBuilderPage() {
   const { id = "" } = useParams();
   const isMobile = useIsMobile();
   const { data: choicesData, isLoading } = useBuilderChoices(id);
+  useRefreshWhenDone(id, choicesData?.pending ?? false);
   const header = useCharacterHeader(id);
 
   const [preview, setPreview] = useState<string | null>(null); // option under the pointer in an open list

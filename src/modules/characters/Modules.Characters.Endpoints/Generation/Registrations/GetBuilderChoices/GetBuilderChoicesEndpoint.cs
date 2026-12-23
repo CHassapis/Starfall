@@ -61,7 +61,8 @@ public sealed record GetBuilderChoicesResponse(List<BuilderChoice> Choices, bool
 /// <summary>
 /// Every choice of a character in one call, ordered and nested the way Aurora's build tab shows them:
 /// a slot is followed by the choices its pick brings, and a registration's own choices by those of the
-/// features it includes. <c>Pending</c> is true while registrations still await background processing.
+/// features it includes. <c>Pending</c> is true while a change is still being worked through in the background: the
+/// choices may be those from before it.
 /// </summary>
 public sealed class GetBuilderChoicesEndpoint : EndpointWithoutRequest<GetBuilderChoicesResponse>
 {
@@ -88,6 +89,10 @@ public sealed class GetBuilderChoicesEndpoint : EndpointWithoutRequest<GetBuilde
     public override async Task HandleAsync(CancellationToken ct)
     {
         var characterId = new CharacterId(Route<Guid>("characterId"));
+
+        // asked before anything is read: nothing waiting now means that what is read next is up to date. A new level or
+        // a pick taken back marks no registration, so the events are asked too
+        var waiting = await _persistence.GetRepository<ICharacterSnapshotsRepository>().IsProcessingAsync(characterId.Value);
 
         var character = await _persistence.GetRepository<ICharactersRepository>().GetCharacterAsync(characterId);
         if (character is null)
@@ -197,7 +202,7 @@ public sealed class GetBuilderChoicesEndpoint : EndpointWithoutRequest<GetBuilde
             Walk(root, 0, section);
         }
 
-        await Send.OkAsync(new GetBuilderChoicesResponse(choices, registrations.Any(r => !r.IsProcessed)), ct);
+        await Send.OkAsync(new GetBuilderChoicesResponse(choices, waiting || registrations.Any(r => !r.IsProcessed)), ct);
     }
 
     private static string? SourceOf(ElementDataModel? element) =>

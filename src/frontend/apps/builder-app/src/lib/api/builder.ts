@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import {
   getCharacterClasses,
   getCharacterDetails,
@@ -71,11 +72,7 @@ const keys = {
   characters: (player: string | null) => ["characters", "by-player", player ?? "*"] as const,
 };
 
-/**
- * The character's choices. Picks are processed in the background, so while the server reports pending work the
- * query keeps polling, and after every change it is refreshed a few more times (level changes and removals
- * re-process existing registrations without flagging them as pending).
- */
+/** The character's choices. Changes are worked through in the background: while the server says so, the query keeps asking. */
 export function useBuilderChoices(characterId: string) {
   return useQuery({
     queryKey: keys.choices(characterId),
@@ -83,6 +80,22 @@ export function useBuilderChoices(characterId: string) {
     refetchInterval: (query) => (query.state.data?.pending ? 400 : false),
     staleTime: 0,
   });
+}
+
+/**
+ * Everything shown of the character is asked for again once the server is done with a change: what was read meanwhile
+ * shows the character half-way. For the page itself, so that it happens once.
+ */
+export function useRefreshWhenDone(characterId: string, pending: boolean) {
+  const qc = useQueryClient();
+  const before = useRef(pending);
+  useEffect(() => {
+    if (before.current && !pending) {
+      qc.invalidateQueries({ queryKey: keys.character(characterId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: ["characters"] }).catch(() => {});
+    }
+    before.current = pending;
+  }, [qc, characterId, pending]);
 }
 
 export function refreshCharacter(qc: QueryClient, characterId: string) {

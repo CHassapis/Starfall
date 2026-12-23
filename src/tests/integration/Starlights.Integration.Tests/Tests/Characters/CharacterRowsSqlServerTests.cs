@@ -11,6 +11,7 @@ using Starlights.Integration.Extensions;
 using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Data.EntityFramework;
 using Starlights.Modules.Characters.Domain.Characters;
+using Starlights.Modules.Characters.Domain.Progression;
 using Starlights.Modules.Characters.Services.Processing;
 using Starlights.Modules.Elements.Data.EntityFramework;
 using Starlights.Platform.Data;
@@ -22,7 +23,8 @@ namespace Starlights.Integration.Tests.Characters;
 /// A character's rows taken away or put back, against a real SQL Server database (the in-memory provider runs no SQL):
 /// <see cref="ICharacterSnapshotsRepository.DeleteRowsAsync"/>, which used to fail on its own statement
 /// (character_snapshot has no column "id") and left half-made imports behind; and deleting a character or discarding
-/// its changes while the last of them are still being worked through, which ended in an error or in mixed rows.
+/// its changes while the last of them are still being worked through, which ended in an error or in mixed rows; and what
+/// the builder is told meanwhile.
 /// </summary>
 /// <remarks>Needs <c>STARFALL_TEST_SQLSERVER</c>, like <see cref="Elements.HomebrewSqlServerTests"/>.</remarks>
 [TestClass]
@@ -183,6 +185,34 @@ public sealed class CharacterRowsSqlServerTests : IntegrationTestBase
         // (the inventory's revision goes up: another tab with the equipment open has to load it again)
         static string WithoutRevision(string capture) => Regex.Replace(capture, @"\\""Revision\\"":\d+", "");
         WithoutRevision(await CaptureAsync(id)).Should().Be(WithoutRevision(before), "the character is as it was when the builder was opened");
+    }
+
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public async Task Choices_ArePending_AsLongAsAChangeWaits_AlsoOneThatMarksNoPick()
+    {
+        var id = await _integration.GetDriver<CharacterCreationDriver>().CreateCharacterAsync();
+        await WaitForProcessingAsync(id);
+        using var client = _integration.CreateClient();
+        async Task<bool> PendingAsync() =>
+            (await client.GetFromJsonAsync<JsonNode>($"/api/characters/{id}/builder/choices", TestContext.CancellationToken))!["pending"]!.GetValue<bool>();
+        (await PendingAsync()).Should().BeFalse("nothing was changed");
+
+        using (var scope = _integration.Services.CreateScope())
+        using (await scope.ServiceProvider.GetRequiredService<IRegistrationProcessor>().HoldAsync(new CharacterId(id)))
+        {
+            var persistence = scope.ServiceProvider.GetRequiredService<IPersistence>();
+            var character = (await persistence.GetRepository<ICharactersRepository>().GetCharacterAsync(new CharacterId(id)))!;
+            character.UpdateComponent<ProgressionComponent>((progression, _) => progression.SetCharacterLevel(2));
+            await persistence.SaveChangesAsync();
+
+            var registrations = await persistence.GetRepository<IRegistrationRepository>().GetRegistrationsAsync(new CharacterId(id));
+            registrations.Should().OnlyContain(r => r.IsProcessed, "a new level marks no pick");
+            (await PendingAsync()).Should().BeTrue("the new level is not worked through yet");
+        }
+
+        await WaitForProcessingAsync(id);
+        (await PendingAsync()).Should().BeFalse("the new level is worked through");
     }
 
     private async Task<bool> IsProcessingAsync(Guid character)
