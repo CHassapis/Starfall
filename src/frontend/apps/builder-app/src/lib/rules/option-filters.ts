@@ -157,8 +157,8 @@ export function rulesOf(source: string | null | undefined): "2014" | "2024" {
   return source && /\((?:202[4-9]|20[3-9]\d)(?: rules)?\)/i.test(source) ? "2024" : "2014";
 }
 
-/** An option's rules and book, as filter values (no book: no values). */
-export function sourceFacets(source: string | null | undefined): Record<string, string[]> {
-  return source ? { rules: [rulesOf(source)], source: [source] } : {};
+/** An option's rules (as the server knows them, else from the book's name) and book, as filter values (no book: no values). */
+export function sourceFacets(source: string | null | undefined, rules: "2014" | "2024" = rulesOf(source)): Record<string, string[]> {
+  return source ? { rules: [rules], source: [source] } : {};
 }
 

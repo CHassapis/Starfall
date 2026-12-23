@@ -194,6 +194,24 @@ internal class ElementsModuleQueries : IElementsModuleQueries
         return names;
     }
 
+    private static (string Scope, long Version, DateTime Loaded, IReadOnlySet<string> Names)? s_revisedBooks;
+
+    public async Task<IReadOnlySet<string>> GetRevisedBooks()
+    {
+        var scope = CacheScope;
+        if (s_revisedBooks is { } cached && Fresh(scope, cached.Scope, cached.Version, cached.Loaded))
+        {
+            return cached.Names;
+        }
+        var version = ElementsContentVersion.Current;
+        var names = await RevisedBooks.NamesAsync(_persistence.GetRepository<IElementsRepository>());
+        if (scope is not null)
+        {
+            s_revisedBooks = (scope, version, DateTime.UtcNow, names);
+        }
+        return names;
+    }
+
     public async Task<List<ElementDataModel>> GetElementsWithRules(IReadOnlyCollection<Guid> elementIds)
     {
         if (elementIds.Count == 0)

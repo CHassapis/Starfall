@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using FastEndpoints;
 using Starlights.Modules.Elements.Data;
 using Starlights.Modules.Elements.Domain.Components;
+using Starlights.Modules.Elements.Integration;
 using Starlights.Platform.Data;
 
 namespace Starlights.Modules.Elements.Endpoints.Compendium;
@@ -27,6 +28,9 @@ public sealed record CompendiumBatchEntry
     public required string Name { get; init; }
     public required string Type { get; init; }
     public string? Source { get; init; }
+
+    /// <summary>"2024" or "2014": which rules its book follows.</summary>
+    public string Rules { get; init; } = BookRules.Original;
 
     /// <summary>The element's Aurora id (ID_…), to match Aurora references such as a weapon's proficiency.</summary>
     public string? AuroraId { get; init; }
@@ -56,10 +60,12 @@ public sealed record GetCompendiumBatchResponse(List<CompendiumBatchEntry> Entri
 public sealed class GetCompendiumBatchEndpoint : Endpoint<GetCompendiumBatchRequest, GetCompendiumBatchResponse>
 {
     private readonly IPersistence _persistence;
+    private readonly IElementsModuleQueries _queries;
 
-    public GetCompendiumBatchEndpoint(IPersistence persistence)
+    public GetCompendiumBatchEndpoint(IPersistence persistence, IElementsModuleQueries queries)
     {
         _persistence = persistence;
+        _queries = queries;
     }
 
     public override void Configure()
@@ -80,6 +86,8 @@ public sealed class GetCompendiumBatchEndpoint : Endpoint<GetCompendiumBatchRequ
 
         var elements = await _persistence.GetRepository<IElementsRepository>().GetElementsByIdsAsync(ids);
 
+        var revised = await _queries.GetRevisedBooks();
+
         var entries = elements.ConvertAll(element =>
         {
             var aurora = element.GetComponent<AuroraSourceComponent>();
@@ -89,6 +97,7 @@ public sealed class GetCompendiumBatchEndpoint : Endpoint<GetCompendiumBatchRequ
                 Name = element.Name,
                 Type = element.Type,
                 Source = aurora?.Source,
+                Rules = BookRules.Of(aurora?.Source, revised),
                 AuroraId = aurora?.AuroraId,
                 Supports = aurora is null ? [] : ParseSupports(aurora.RawXml),
                 Stats = aurora is null || !ItemTypes.Contains(element.Type) ? [] : ParseStats(aurora.RawXml),

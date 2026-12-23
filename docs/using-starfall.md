@@ -12,7 +12,10 @@ updates see [maintenance.md](maintenance.md).
    the wizard walks through class, species, background, ability scores, the books' starting equipment and spells.
    Experienced players untick it and go straight to the full builder (tabs: Build, Abilities, Magic, Equipment, Story,
    Sources). Already have an Aurora character? Use **Import from Aurora** with its `.dnd5e` file.
-3. Changes are kept only when you press **Save** in the bar at the bottom (or **Discard changes** to go back).
+3. Changes are kept only when you press **Save** in the bar at the bottom (or **Discard changes** to go back). In the
+   lists, what several books have (the 2014 and the 2024 Fighter) is **one row**: it shows the version of the rules and
+   books you use, and **"2 versions"** on it opens the others. What your character can't take yet is behind **Show all…**
+   (options, classes, spells), with the reason. What you have chosen never changes by itself.
 4. **Character sheet** shows the sheet and downloads it as a PDF. **Battle** opens the Battle Action Simulator for
    playing: hit points, attacks, spells and slots, conditions, rests.
 5. Join your group's campaign with the **Campaigns** button on your character (the DM may give you a password).

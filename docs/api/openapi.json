@@ -6739,6 +6739,9 @@
               "string"
             ]
           },
+          "rules": {
+            "type": "string"
+          },
           "auroraId": {
             "type": [
               "null",
@@ -13049,7 +13052,8 @@
         "required": [
           "name",
           "group",
-          "elements"
+          "elements",
+          "rules"
         ],
         "type": "object",
         "properties": {
@@ -13066,6 +13070,9 @@
               "string"
             ],
             "format": "int32"
+          },
+          "rules": {
+            "type": "string"
           }
         }
       },

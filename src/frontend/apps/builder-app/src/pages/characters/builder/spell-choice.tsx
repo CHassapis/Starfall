@@ -3,7 +3,8 @@ import { toast } from "sonner";
 import { SpellBrowser, SpellCard } from "@/components/spells/spell-browser";
 import { Button } from "@/components/ui/button";
 import { useBuilderChoices, useChoiceOptions, useClearChoice, usePickChoice, type BuilderChoice } from "@/lib/api/builder";
-import { editionOf, useCharacterSources, useSources } from "@/lib/api/sources";
+import { useSources, type RulesEdition } from "@/lib/api/sources";
+import { useVersionRules } from "@/lib/api/version-rules";
 import { serverMessage } from "@/lib/api/character-portability";
 import { useSpellPrintings } from "@/lib/api/spell-printings";
 import { groupSpellOptions, spellPrintingKey, spellComparisonIds } from "@/lib/rules/spell-options";
@@ -13,19 +14,18 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
   const [printings, setPrintings] = useState<Record<string, string>>({});
   const options = useChoiceOptions(characterId, choice.ruleId, open);
   const sources = useSources();
-  const restricted = useCharacterSources(characterId);
   const choices = useBuilderChoices(characterId);
   const pick = usePickChoice(characterId);
   const clear = useClearChoice(characterId);
   const busy = pick.isPending || clear.isPending || choices.data?.pending;
-  const edition = sources.data && restricted.data ? editionOf(restricted.data.restricted, sources.data.sources) : null;
+  const rules = useVersionRules(characterId);
   const otherSelections = (choices.data?.choices ?? [])
     .filter((c) => c.type === "Spell" && c.ruleId !== choice.ruleId && c.registrationId === choice.registrationId && c.selected)
     .map((c) => c.selected!);
   const comparisonIds = spellComparisonIds([...(options.data?.options ?? []), ...otherSelections]);
   const printingFacts = useSpellPrintings(comparisonIds, open);
   const identity = { sources: sources.data?.sources ?? [], facts: printingFacts.data ?? new Map() };
-  const allGroups = groupSpellOptions(options.data?.options ?? [], edition, choice.selected?.elementId, identity);
+  const allGroups = groupSpellOptions(options.data?.options ?? [], (rules.edition ?? null) as RulesEdition | null, choice.selected?.elementId, identity);
   // only what the character can learn now, unless "Show all spells" (they stay disabled, the server refuses them too)
   const [showAll, setShowAll] = useState(false);
   const available = (g: (typeof allGroups)[number]) => g.printings.some((v) => v.eligible !== false || v.elementId === choice.selected?.elementId);
@@ -80,7 +80,7 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
         <div className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">
             {choice.selected ? "Learning another spell replaces this selection. " : ""}Choices and requirements come from your enabled books. Verified identical reprints
-            share one card; different rules versions and homebrew stay separate.
+            count as one; a spell with several versions (2014 and 2024 rules, homebrew) shares one card with a menu of them.
           </p>
           {options.isLoading || printingFacts.isLoading ? (
             <p role="status">Loading available spells…</p>
@@ -102,6 +102,7 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
               )}
               <SpellBrowser
                 label="available spells"
+                rules={rules}
                 entries={groups.map(({ key, option, printings: versions }) => {
                   const o = versions.find((v) => v.elementId === printings[key]) ?? option;
                   const selected = choice.selected?.elementId === o.elementId;
@@ -119,6 +120,8 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
                     figures: o.spell,
                     requirement: reason,
                     status: selected ? "Learned" : undefined,
+                    picked: selected,
+                    disabled: duplicate || o.eligible === false,
                     action: (
                       <Button
                         disabled={!!busy || selected || duplicate || o.eligible === false}

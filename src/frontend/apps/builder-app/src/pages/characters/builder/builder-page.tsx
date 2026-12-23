@@ -45,6 +45,7 @@ import { CharacterCampaigns } from "./character-campaigns";
 import { ExtrasCard } from "./extras-card";
 import { Wizard } from "./wizard";
 import { editionOf, switchEdition, useCharacterSources, useSetCharacterSources, useSources } from "@/lib/api/sources";
+import { useVersionRules } from "@/lib/api/version-rules";
 import { EditionPicker } from "@/components/edition-picker";
 import { isOpen, openByTab, stepChoices, type BuilderTab } from "@/lib/rules/wizard-steps";
 import { cn } from "@/lib/utils";
@@ -597,6 +598,7 @@ function ChoiceRow({
   // an unavailable option the player asks to take anyway: confirmed first (an exception their DM agreed to)
   const [exception, setException] = useState<{ id: string; name: string; needs: string | null } | null>(null);
   const optionsQuery = useChoiceOptions(characterId, choice.ruleId, open);
+  const rules = useVersionRules(characterId);
   const pickChoice = usePickChoice(characterId);
   const clearChoice = useClearChoice(characterId);
   const busy = pickChoice.isPending || clearChoice.isPending;
@@ -617,13 +619,14 @@ function ChoiceRow({
           .filter(Boolean)
           .join(" · "),
         disabled: o.eligible === false,
+        source: o.source,
         // spells filter by level, school, casting and tags; every list by rules (2014/2024) and book
-        facets: { ...(o.spell ? spellFacets(o.spell) : {}), ...sourceFacets(o.source) },
+        facets: { ...(o.spell ? spellFacets(o.spell) : {}), ...sourceFacets(o.source, rules.rulesOf(o.source)) },
         kind: o.spell ? spellKind(o.spell) : null,
         details: o.spell ? spellDetails(o.spell).map((d) => (d.label === "Range" ? { ...d, value: u.label(d.value) } : d)) : undefined,
         needs: o.prerequisite ?? (o.eligible === false ? "something you don't have yet" : null),
       })),
-    [optionsQuery.data, u],
+    [optionsQuery.data, u, rules],
   );
   const facets = useMemo(() => [...(optionsQuery.data?.options.some((o) => o.spell) ? SPELL_FACETS : []), ...SOURCE_FACETS], [optionsQuery.data]);
 
@@ -669,6 +672,7 @@ function ChoiceRow({
           valueHint={choice.selected?.source}
           options={options}
           facets={facets}
+          rules={rules}
           loading={optionsQuery.isLoading}
           placeholder={`Choose ${placeholderOf(choice)}…`}
           disabled={busy}

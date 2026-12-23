@@ -3,9 +3,12 @@ import type { SpellOptionDataModel } from "@starlights/api-client";
 import { ElementDetails } from "@/components/element-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRulesOfBook } from "@/lib/api/version-rules";
+import { preferredBooks, rememberBook } from "@/lib/preferred-books";
 import { ordinal } from "@/lib/rules/magic";
-
+import { groupVersions, versionKey, type VersionRules } from "@/lib/rules/version-groups";
 import { useUnits } from "@/components/units-provider";
+
 export interface SpellEntry {
   id: string;
   name: string;
@@ -16,10 +19,21 @@ export interface SpellEntry {
   requirement?: string | null;
   action?: ReactNode;
   details?: ReactNode;
+  /** the character has it (learned, prepared, always prepared): its card shows this version */
+  picked?: boolean;
+  /** it can't be taken now */
+  disabled?: boolean;
+}
+
+/** The versions of a card's spell, when several books have one of its name, and what choosing another does. */
+interface SpellVersions {
+  all: SpellEntry[];
+  rulesOf: VersionRules["rulesOf"];
+  onChange: (id: string) => void;
 }
 
 /** Shared accessible spell presentation; fetching descriptions waits until the player expands a row. */
-export function SpellCard({ entry }: { entry: SpellEntry }) {
+export function SpellCard({ entry, versions }: { entry: SpellEntry; versions?: SpellVersions }) {
   const u = useUnits();
   const [expanded, setExpanded] = useState(false);
   const f = entry.figures;
@@ -42,7 +56,20 @@ export function SpellCard({ entry }: { entry: SpellEntry }) {
         {f?.castingTime && <span>{f.castingTime}</span>}
         {f?.range && <span>{u.label(f.range)}</span>}
       </div>
-      {entry.source && <p className="mt-1 text-sm text-muted-foreground">{entry.source}</p>}
+      {versions ? (
+        <label className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          {versions.all.length} versions
+          <select className="min-w-0 max-w-full flex-1 basis-48" aria-label={`Version of ${entry.name}`} value={entry.id} onChange={(e) => versions.onChange(e.target.value)}>
+            {versions.all.map((v) => (
+              <option key={v.id} value={v.id}>
+                {[v.source, `${versions.rulesOf(v.source)} rules`, v.picked && v.status].filter(Boolean).join(" · ")}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        entry.source && <p className="mt-1 text-sm text-muted-foreground">{entry.source}</p>
+      )}
       {entry.requirement && <p className="mt-2 text-sm text-[var(--warning)]">{entry.requirement}</p>}
       <details className="mt-2 text-sm" onToggle={(e) => setExpanded(e.currentTarget.open)}>
         <summary className="py-2 font-medium text-primary-text">
@@ -73,9 +100,16 @@ export function SpellCard({ entry }: { entry: SpellEntry }) {
   );
 }
 
-/** Pagination uses the document scroll, never an inner scrolling list. */
-export function SpellBrowser({ entries, label }: { entries: SpellEntry[]; label: string }) {
+/**
+ * Pagination uses the document scroll, never an inner scrolling list. A spell from several books is one card with a
+ * menu of its versions: the one the character has, else of its rules (`rules`), else the reader's own pick.
+ */
+export function SpellBrowser({ entries, label, rules }: { entries: SpellEntry[]; label: string; rules?: Omit<VersionRules, "rulesOf"> }) {
   const id = useId();
+  const rulesOf = useRulesOfBook();
+  const [books] = useState(preferredBooks);
+  // the versions chosen in the menus, by spell
+  const [chosen, setChosen] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("");
   const [school, setSchool] = useState("");
@@ -91,7 +125,9 @@ export function SpellBrowser({ entries, label }: { entries: SpellEntry[]; label:
       (!school || e.figures?.school === school) &&
       (!source || e.source === source || e.sources?.includes(source)),
   );
-  const pages = Math.max(1, Math.ceil(visible.length / 8));
+  // grouped after the filters, so a card shows a version they left
+  const groups = groupVersions(visible, { rules: { ...rules, rulesOf }, books });
+  const pages = Math.max(1, Math.ceil(groups.length / 8));
   const current = Math.min(page, pages - 1);
   function change(update: () => void) {
     update();
@@ -140,8 +176,8 @@ export function SpellBrowser({ entries, label }: { entries: SpellEntry[]; label:
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <p role="status">
-          {visible.length} {visible.length === 1 ? "spell" : "spells"}
-          {visible.length > 8 ? ` · Page ${current + 1} of ${pages}` : ""}
+          {groups.length} {groups.length === 1 ? "spell" : "spells"}
+          {groups.length > 8 ? ` · Page ${current + 1} of ${pages}` : ""}
         </p>
         {(query || level || school || source) && (
           <Button
@@ -159,11 +195,27 @@ export function SpellBrowser({ entries, label }: { entries: SpellEntry[]; label:
           </Button>
         )}
       </div>
-      {visible.length ? (
+      {groups.length ? (
         <div className="grid items-start gap-3 xl:grid-cols-2">
-          {visible.slice(current * 8, (current + 1) * 8).map((entry) => (
-            <SpellCard key={entry.id} entry={entry} />
-          ))}
+          {groups.slice(current * 8, (current + 1) * 8).map(({ option, versions }) => {
+            if (versions.length === 1) return <SpellCard key={option.id} entry={option} />;
+            const key = versionKey(option);
+            const entry = versions.find((v) => v.id === chosen[key]) ?? option;
+            return (
+              <SpellCard
+                key={key}
+                entry={entry}
+                versions={{
+                  all: versions,
+                  rulesOf,
+                  onChange: (to) => {
+                    setChosen((was) => ({ ...was, [key]: to }));
+                    rememberBook(versions.find((v) => v.id === to)?.source);
+                  },
+                }}
+              />
+            );
+          })}
         </div>
       ) : (
         <p className="rounded-lg bg-muted p-4 text-sm">No spells match these filters. Try another search or clear the filters.</p>

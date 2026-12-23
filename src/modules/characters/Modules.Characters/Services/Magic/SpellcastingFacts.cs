@@ -11,10 +11,10 @@ public sealed record MagicRegistration(Guid Id, Guid? ParentId, Guid ElementId, 
 public sealed record MagicSelection(string Name, Guid Selected);
 
 /// <summary>A character's class (the registration of its Class element) and its level in that class.</summary>
-/// <param name="Source">The class element's book ("Player’s Handbook (2024)"), when known: a spellcasting that hangs under a
-/// 2024 class follows the 2024 rules even when its subclass comes from a later book (Arcana Unleashed, an Unearthed
-/// Arcana playtest) whose name doesn't say "2024".</param>
-public sealed record MagicClass(Guid RegistrationId, string Name, int Level, string? Source = null);
+/// <param name="Revised">The class is from a book of the 2024 rules (the 2024 Player's Handbook, Eberron: Forge of the
+/// Artificer): a spellcasting that hangs under it follows those rules even when its subclass comes from a book whose
+/// name doesn't say so (Arcana Unleashed, an Unearthed Arcana playtest).</param>
+public sealed record MagicClass(Guid RegistrationId, string Name, int Level, bool Revised = false);
 
 /// <summary>What the character is: the inputs <see cref="SpellcastingFacts.Build"/> reads.</summary>
 public sealed record MagicCharacter(
@@ -184,7 +184,7 @@ public static partial class SpellcastingFacts
                 ClassName = owningClass?.Name,
                 ClassLevel = classLevel,
                 Multiclass = multiclass?.ToString(),
-                Edition = Is2024(element.Source) || Is2024(owningClass?.Source) ? "2024" : "2014",
+                Edition = Is2024(element.Source) || owningClass?.Revised == true ? "2024" : "2014",
                 Slots = slots,
                 Pact = pact,
                 PrepareMax = definition.Prepare ? character.Statistic($"{slug}:spellcasting:prepare") : null,

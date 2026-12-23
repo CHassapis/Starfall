@@ -35,6 +35,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useCharacterFacts, useInventory, useSaveInventory } from "@/lib/api/inventory";
 import { useBaseCandidates, useItemCatalog } from "@/lib/api/items";
 import { useCharacterSources } from "@/lib/api/sources";
+import { useVersionRules } from "@/lib/api/version-rules";
 import {
   COINS,
   ABILITIES,
@@ -82,6 +83,7 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
   const { data: catalog } = useItemCatalog();
   const { facts } = useCharacterFacts(characterId);
   const { data: sources } = useCharacterSources(characterId);
+  const versionRules = useVersionRules(characterId);
   const [picking, setPicking] = useState(false);
   const [giving, setGiving] = useState<TradeItem | "coins" | null>(null);
 
@@ -269,7 +271,7 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
         <SavedText label="Quest items & trinkets" value={inventory.questItems ?? ""} onCommit={(v) => save.update(() => ({ questItems: v || null }), failed)} />
       </div>
 
-      <ItemPicker open={picking} onOpenChange={setPicking} restrictedSources={sources?.restricted ?? []} onAdd={add} />
+      <ItemPicker open={picking} onOpenChange={setPicking} restrictedSources={sources?.restricted ?? []} rules={versionRules} onAdd={add} />
     </div>
   );
 }

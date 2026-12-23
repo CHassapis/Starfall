@@ -1,10 +1,12 @@
 using FastEndpoints;
 using Starlights.Modules.Elements.Data;
+using Starlights.Modules.Elements.Integration;
 using Starlights.Platform.Data;
 
 namespace Starlights.Modules.Elements.Endpoints.Compendium;
 
-public sealed record SourceModel(string Name, string Group, int Elements);
+/// <param name="Rules">"2024" or "2014": which rules the book follows (<see cref="BookRules"/>).</param>
+public sealed record SourceModel(string Name, string Group, int Elements, string Rules);
 
 public sealed record GetSourcesResponse(List<SourceModel> Sources);
 
@@ -38,12 +40,14 @@ public sealed class GetSourcesEndpoint : EndpointWithoutRequest<GetSourcesRespon
         // a book belongs to the folder most of its elements come from; a playtest book to "unearthed-arcana"
         var groups = SourceBookGroups.Of(rows, await SourceBookGroups.PlaytestBooksAsync(repository));
 
+        var revised = await RevisedBooks.NamesAsync(repository);
+
         static int Rank(string group) => Array.IndexOf(GroupOrder, group) is var i && i >= 0 ? i : GroupOrder.Length;
 
         var sources = rows
             .Where(r => !string.IsNullOrWhiteSpace(r.Source) && r.Source is not ("Internal" or "Starlights"))
             .GroupBy(r => r.Source!)
-            .Select(g => new SourceModel(g.Key, groups[g.Key], g.Count()))
+            .Select(g => new SourceModel(g.Key, groups[g.Key], g.Count(), BookRules.Of(g.Key, revised)))
             .OrderBy(s => Rank(s.Group))
             .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();

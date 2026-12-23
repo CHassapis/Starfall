@@ -65,6 +65,12 @@ public interface IElementsModuleQueries
     long ContentVersion { get; }
 
     /// <summary>
+    /// The official books released since the 2024 rules whose names don't say so (Eberron: Forge of the Artificer),
+    /// by name in any capitals; the "(2024)" books are not in it.
+    /// </summary>
+    Task<IReadOnlySet<string>> GetRevisedBooks();
+
+    /// <summary>
     /// The elements some rule's requirements, or some element's own requirements, refer to: when a character gains or
     /// loses one of these, its other rules and the elements granted to it have to be looked at again.
     /// </summary>

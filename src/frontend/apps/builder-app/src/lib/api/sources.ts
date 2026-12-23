@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { rulesOf } from "@/lib/rules/option-filters";
 
 export interface SourceBook {
   name: string;
   /** top folder of the content repository: core, supplements, unearthed-arcana, … */
   group: string;
   elements: number;
+  /** which rules the book follows, by its name or release date (the server's BookRules) */
+  rules?: "2014" | "2024";
 }
 
 export function useSources() {
@@ -14,6 +17,11 @@ export function useSources() {
     queryFn: () => apiClient.get<{ sources: SourceBook[] }>("/api/elements/sources"),
     staleTime: Infinity,
   });
+}
+
+/** Which rules a book follows: as the server says, else as its name does. */
+export function rulesOfBook(source: string | null | undefined, sources: readonly SourceBook[] | undefined): "2014" | "2024" {
+  return sources?.find((s) => s.name === source)?.rules ?? rulesOf(source);
 }
 
 /** New characters start with everything except the Unearthed Arcana playtest material and the group's homebrew. */
