@@ -398,13 +398,13 @@ export default function CharactersDetailsPage() {
                   <dt>Id:</dt>
                   <dd>{id}</dd>
                   <dt>Name:</dt>
-                  <dd>{characterDetails?.character.name ?? <span className="text-yellow-700">Loading...</span>}</dd>
+                  <dd>{characterDetails?.character.name ?? <span className="text-muted-foreground">Loading...</span>}</dd>
                   <dt>Level:</dt>
-                  <dd>{characterDetails?.character.level ?? <span className="text-yellow-700">Loading...</span>}</dd>
+                  <dd>{characterDetails?.character.level ?? <span className="text-muted-foreground">Loading...</span>}</dd>
                   <dt>Build:</dt>
-                  <dd>{characterDetails?.character.build ?? <span className="text-yellow-700">Loading...</span>}</dd>
+                  <dd>{characterDetails?.character.build ?? <span className="text-muted-foreground">Loading...</span>}</dd>
                   <dt>Portrait URL:</dt>
-                  <dd>{characterDetails?.character.portraitUrl ?? <span className="text-yellow-700">Loading...</span>}</dd>
+                  <dd>{characterDetails?.character.portraitUrl ?? <span className="text-muted-foreground">Loading...</span>}</dd>
                 </dl>
                 <div className="shrink-0">
                   <img src={characterDetails?.character.portraitUrl} alt="Character Portrait" className="h-32 w-32 object-cover mt-2 rounded" />
@@ -455,7 +455,7 @@ export default function CharactersDetailsPage() {
                           })()}
                         </div>
                       ) : (
-                        <span className="text-yellow-700">Loading...</span>
+                        <span className="text-muted-foreground">Loading...</span>
                       )}
                     </>
                   </TabsContent>
@@ -494,7 +494,7 @@ export default function CharactersDetailsPage() {
                           </table>
                         </div>
                       ) : (
-                        <span className="text-yellow-700">Loading...</span>
+                        <span className="text-muted-foreground">Loading...</span>
                       )}
                     </>
                   </TabsContent>

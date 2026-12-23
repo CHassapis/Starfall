@@ -209,7 +209,7 @@ function ItemFigures({ item }: { item: ItemInfo }) {
       {item.base && <p className="text-muted-foreground">Made from {item.base.kind === "Weapon" ? "a weapon" : "armor"} of your choice (added with the item).</p>}
       {item.effects && item.effects.length > 0 && (
         <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-amber-600 dark:text-amber-400">{effectsHeading(item)}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-[var(--warning)]">{effectsHeading(item)}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {item.effects.map((e) => (
               <li key={e}>{e}</li>

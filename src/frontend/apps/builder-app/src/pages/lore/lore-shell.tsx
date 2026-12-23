@@ -60,6 +60,11 @@ function Palette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bool
             className="pl-8"
             placeholder="Search everything: spells, creatures, items, books…"
             aria-label="Search everything"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={results.length > 0}
+            aria-controls={results.length > 0 ? "lore-results" : undefined}
+            aria-activedescendant={results[highlight] ? `lore-result-${highlight}` : undefined}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -76,7 +81,7 @@ function Palette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bool
             }}
           />
         </div>
-        <div className="max-h-[60vh] overflow-y-auto" role="listbox" aria-label="Results">
+        <div id="lore-results" className="max-h-[60vh] overflow-y-auto" role={results.length > 0 ? "listbox" : "status"} aria-label="Results">
           {index.isLoading ? (
             <Spinner className="mx-auto my-4 size-5" />
           ) : query.trim().length < 2 ? (
@@ -87,6 +92,7 @@ function Palette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bool
             results.map((hit, i) => (
               <button
                 key={`${hit[1]}/${hit[2]}`}
+                id={`lore-result-${i}`}
                 type="button"
                 role="option"
                 aria-selected={i === highlight}
@@ -126,11 +132,11 @@ export function LoreShell() {
         type="button"
         onClick={() => setOpen(true)}
         className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-2 rounded-full border bg-background/90 px-4 py-2 text-sm shadow-lg backdrop-blur hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring print:hidden"
-        aria-label="Search the whole compendium (Ctrl K)"
+        aria-keyshortcuts="Control+K"
       >
         <SearchIcon className="size-4" />
-        <span className="hidden sm:inline">Search everything</span>
-        <kbd className="hidden rounded border px-1 text-[11px] text-muted-foreground sm:inline">Ctrl K</kbd>
+        <span className="sr-only sm:not-sr-only">Search everything</span>
+        <kbd aria-hidden className="hidden rounded border px-1 text-[11px] text-muted-foreground sm:inline">Ctrl K</kbd>
       </button>
       <Palette open={open} onOpenChange={setOpen} />
     </>

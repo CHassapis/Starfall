@@ -1732,7 +1732,7 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
   const attackRollOf = ctx.rollFor(effect.attack === "melee");
   const save = effect.save ? ctx.targetSaveFor(effect.save) : null;
   return (
-    <div className={cn("rounded-lg border bg-muted p-3", ready ? "border-border" : "border-dashed border-border opacity-60")}>
+    <div className={cn("rounded-lg border bg-muted p-3", ready ? "border-border" : "border-dashed border-input")}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="font-semibold text-foreground">

@@ -26,7 +26,7 @@ export function ConcentrationPrompt({ state, conSave, features, update }: { stat
   };
   return (
     <section role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-violet-400/60 bg-violet-500/10 p-3 text-sm">
-      <BrainIcon className="size-4 text-violet-500" />
+      <BrainIcon className="size-4 text-violet-600 dark:text-violet-300" />
       <span className="font-medium">
         Concentration on {state.concentration}: Constitution save DC {save.dc}
         {pending.length > 1 ? ` (${pending.length} to make)` : ""}

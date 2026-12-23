@@ -4,7 +4,7 @@
  * with modifiers and saves, Immunities together, CR with XP and proficiency bonus). Lair actions and regional
  * effects (the creature's legendary group) come after its actions.
  */
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useContext, type ReactNode } from "react";
 import { ABILITY_NAMES } from "@/lib/lore/tags";
 import {
   abilityModifier,
@@ -20,6 +20,7 @@ import {
 import type { LoreEntry, LoreMeta } from "@/lib/lore/types";
 import { cn } from "@/lib/utils";
 import { Entries, Entry, RichText } from "./render";
+import { HeadingLevel } from "./render-context";
 
 import { useUnits } from "@/components/units-provider";
 type Obj = Record<string, unknown>;
@@ -36,9 +37,11 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const under = useContext(HeadingLevel);
+  const Tag = `h${under === null ? 4 : Math.min(under + 1, 6)}` as "h3" | "h4" | "h5" | "h6";
   return (
     <section className="space-y-1">
-      <h4 className="border-b border-primary/30 pb-0.5 font-heading text-base tracking-wide text-primary-text">{title}</h4>
+      <Tag className="border-b border-primary/30 pb-0.5 font-heading text-base tracking-wide text-primary-text">{title}</Tag>
       {children}
     </section>
   );

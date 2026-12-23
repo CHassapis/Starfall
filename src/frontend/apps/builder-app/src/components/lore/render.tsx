@@ -3,7 +3,7 @@
  * quotes, pictures and stat blocks, with {@tag} markup in the text) as the app's own themed components.
  * Written for this app; it follows the data's structure, not 5etools' renderer.
  */
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useContext, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { TAG_CATEGORY } from "@/lib/lore/categories";
 import { imageUrl, tagKey } from "@/lib/lore/data";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { showRoll } from "./dice-toast";
 import { LoreLink } from "./lore-link";
 import { EmbeddedEntry } from "./embedded-entry";
-import { RenderContext, useLoreRender, type LoreRenderContext } from "./render-context";
+import { HeadingLevel, RenderContext, useLoreRender, type LoreRenderContext } from "./render-context";
 
 import { useUnits } from "@/components/units-provider";
 type Obj = Record<string, unknown>;
@@ -165,11 +165,15 @@ function Tag({ node }: { node: TagNode }) {
 
 // ---------------------------------------------------------------- blocks
 
-function Heading({ depth, id, children }: { depth: number; id?: string; children: ReactNode }) {
-  const anchor = id ? `e-${id}` : undefined;
-  if (depth <= 0) return <h2 id={anchor} className="mt-6 scroll-mt-20 font-heading text-2xl tracking-wide first:mt-0">{children}</h2>;
-  if (depth === 1) return <h3 id={anchor} className="mt-5 scroll-mt-20 font-heading text-xl tracking-wide first:mt-0">{children}</h3>;
-  return <h4 id={anchor} className="mt-4 scroll-mt-20 font-heading text-lg first:mt-0">{children}</h4>;
+/** `depth` is how the heading looks (0 to 2), `level` which heading it is for the page's outline. */
+function Heading({ depth, level, id, children }: { depth: number; level: number; id?: string; children: ReactNode }) {
+  const Tag = `h${Math.min(level, 6)}` as "h2" | "h3" | "h4" | "h5" | "h6";
+  const look = depth <= 0 ? "mt-6 text-2xl tracking-wide" : depth === 1 ? "mt-5 text-xl tracking-wide" : "mt-4 text-lg";
+  return (
+    <Tag id={id ? `e-${id}` : undefined} className={cn("scroll-mt-20 font-heading first:mt-0", look)}>
+      {children}
+    </Tag>
+  );
 }
 
 /** A list of entries. depth 0 is a book's chapter level; named entries deeper than 2 run into their first paragraph. */
@@ -214,6 +218,7 @@ function RunIn({ name, entries, id }: { name: string; entries: unknown; id?: str
 }
 
 export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }): ReactNode {
+  const under = useContext(HeadingLevel);
   if (typeof entry === "string") return <Paragraph><RichText text={entry} /></Paragraph>;
   if (typeof entry === "number") return <Paragraph>{entry}</Paragraph>;
   if (!isObj(entry)) return null;
@@ -227,12 +232,16 @@ export function Entry({ entry, depth = 0 }: { entry: unknown; depth?: number }):
     case "chapter": {
       if (!name) return <Entries entries={entry.entries} depth={depth} />;
       if (depth >= 3) return <RunIn name={name} entries={entry.entries} id={id} />;
+      const look = type === "section" ? Math.min(depth, 0) : depth;
+      const level = under === null ? Math.max(0, look) + 2 : under + 1;
       return (
         <section>
-          <Heading depth={type === "section" ? Math.min(depth, 0) : depth} id={id}>
+          <Heading depth={look} level={level} id={id}>
             <RichText text={name} />
           </Heading>
-          <Entries entries={entry.entries} depth={depth + 1} />
+          <HeadingLevel.Provider value={level}>
+            <Entries entries={entry.entries} depth={depth + 1} />
+          </HeadingLevel.Provider>
         </section>
       );
     }
@@ -505,7 +514,7 @@ export function Picture({ image, small = false }: { image: Obj; small?: boolean 
   const height = typeof image.height === "number" ? image.height : undefined;
   return (
     <figure className={cn("my-4", small ? "" : "flex flex-col items-center")}>
-      <a href={url} target="_blank" rel="noopener noreferrer" className="block">
+      <a href={url} target="_blank" rel="noopener noreferrer" aria-label={title ? undefined : "The picture in full"} className="block">
         <img
           src={url}
           alt={title ?? ""}

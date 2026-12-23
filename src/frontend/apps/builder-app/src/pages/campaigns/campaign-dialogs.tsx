@@ -38,9 +38,9 @@ function Field({ label, hint, children, group }: { label: string; hint?: string;
 
 /** Text the players read, kept as written: paragraphs and line breaks, nothing else. */
 /** Campaign text with its headings, lists, tables and bold labels (components/rich-text). */
-export function Prose({ text, className }: { text: string; className?: string }) {
+export function Prose({ text, className, level }: { text: string; className?: string; level?: 2 | 3 | 4 }) {
   if (!text.trim()) return null;
-  return <RichText text={text} className={className} />;
+  return <RichText text={text} className={className} level={level} />;
 }
 
 /** Notes longer than this start folded, so a whole prep document does not bury the page. */
@@ -53,7 +53,7 @@ export function DmNotes({ text }: { text?: string | null }) {
   const long = text.length > FOLD_AT;
   return (
     <div className="mt-2 rounded-md border border-amber-500/50 bg-amber-500/5 p-3">
-      <p className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-amber-700 dark:text-amber-400">
+      <p className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-[var(--warning)]">
         <EyeOffIcon className="size-3.5" /> DM only
       </p>
       <div className={cn(long && !open && "relative max-h-48 overflow-hidden")}>
@@ -61,7 +61,7 @@ export function DmNotes({ text }: { text?: string | null }) {
         {long && !open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-background to-transparent" />}
       </div>
       {long && (
-        <Button size="sm" variant="ghost" className="mt-1 h-7 px-2 text-amber-700 dark:text-amber-400" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Button size="sm" variant="ghost" className="mt-1 h-7 px-2 text-[var(--warning)]" onClick={() => setOpen(!open)} aria-expanded={open}>
           {open ? "Fold the notes" : `Show all the notes (${Math.max(1, Math.round(text.split(/\s+/).length / 230))} min read)`}
         </Button>
       )}
@@ -402,9 +402,9 @@ export function EntryDialog({
                   </Button>
                 </div>
               ) : (
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
+                <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
                   <ImagePlusIcon className="size-4" /> {uploading ? "Uploading…" : "Add a picture"}
-                  <input type="file" accept="image/*" hidden onChange={(e) => pickImage(e.target.files?.[0])} />
+                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickImage(e.target.files?.[0])} />
                 </label>
               )}
             </div>
@@ -773,9 +773,9 @@ export function GiveDialog({
                     </Button>
                   </div>
                 ) : (
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-muted">
+                  <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
                     <ImagePlusIcon className="size-4" /> {uploading ? "Uploading…" : "Add a picture"}
-                    <input type="file" accept="image/*" hidden onChange={(e) => pickPicture(e.target.files?.[0])} />
+                    <input type="file" accept="image/*" className="sr-only" onChange={(e) => pickPicture(e.target.files?.[0])} />
                   </label>
                 )}
               </Field>

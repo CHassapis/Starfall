@@ -93,7 +93,8 @@ export function CharacterSheetPage() {
   const failed = pdf?.signature === signature ? pdf.error : undefined;
 
   return (
-    <div className="min-h-screen bg-neutral-300 py-6 print:bg-white print:py-0">
+    <main className="min-h-screen bg-neutral-300 py-6 print:bg-white print:py-0">
+      <h1 className="sr-only print:hidden">{data.name}: character sheet</h1>
       <style>{"@media print { @page { size: letter; margin: 0 } .sheet-page { break-after: page } .sheet-page:last-of-type { break-after: auto } }"}</style>
       {fields && (
         <pre id="sheet-fields" hidden>
@@ -133,6 +134,6 @@ export function CharacterSheetPage() {
           )}
         </div>
       )}
-    </div>
+    </main>
   );
 }

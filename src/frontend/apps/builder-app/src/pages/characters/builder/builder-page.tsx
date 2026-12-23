@@ -156,14 +156,17 @@ export function CharacterBuilderPage() {
         </div>
 
         <TabsContent value="abilities" className="mt-4">
+          <h2 className="sr-only">Abilities</h2>
           <AbilitiesTab characterId={id} />
         </TabsContent>
 
         <TabsContent value="magic" className="mt-4">
+          <h2 className="sr-only">Magic</h2>
           <MagicTab characterId={id} spellChoices={spellChoices} renderChoice={(choice) => <SpellChoice key={`${choice.registrationId}:${choice.ruleId}`} characterId={id} choice={choice} />} />
         </TabsContent>
 
         <TabsContent value="equipment" className="mt-4">
+          <h2 className="sr-only">Equipment</h2>
           <EquipmentTab
             characterId={id}
             itemChoices={sections.find(([section]) => section === "Equipment")?.[1] ?? []}
@@ -174,10 +177,12 @@ export function CharacterBuilderPage() {
         </TabsContent>
 
         <TabsContent value="story" className="mt-4">
+          <h2 className="sr-only">Story</h2>
           <StoryTab characterId={id} />
         </TabsContent>
 
         <TabsContent value="sources" className="mt-4 max-w-3xl">
+          <h2 className="sr-only">Sources</h2>
           <SourcesTab characterId={id} />
         </TabsContent>
 
@@ -538,7 +543,7 @@ function ToDoBar({ open, loading, tab, setTab }: { open: Record<BuilderTab, numb
   const parts = (["build", "magic", "equipment"] as BuilderTab[]).filter((t) => open[t] > 0).map((t) => `${TAB_NAMES[t]} ${open[t]}`);
   return (
     <div className="sticky top-16 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/60 bg-background/95 px-3 py-2 shadow-md backdrop-blur">
-      <CircleAlertIcon className="size-4 shrink-0 text-amber-500" />
+      <CircleAlertIcon className="size-4 shrink-0 text-[var(--warning)]" />
       <span className="min-w-0 flex-1 text-sm">
         <span className="font-semibold">
           {total} {total === 1 ? "choice" : "choices"} still to make
@@ -803,7 +808,7 @@ function PortraitEditor({ characterId, url }: { characterId: string; url?: strin
       )}
       {url && (
         // on a phone two icons a finger can hit (the words did not fit under the picture); on a computer on hover
-        <div className="absolute inset-x-0 bottom-0 flex justify-center gap-2 bg-black/70 py-0.5 text-xs text-white sm:py-1 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+        <div className="absolute inset-x-0 bottom-0 flex justify-center gap-2 bg-black/70 py-0.5 text-xs text-white transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-fine:opacity-0 sm:py-1">
           <button type="button" aria-label="Change the portrait" onClick={() => input.current?.click()} className="flex min-h-9 min-w-9 items-center justify-center hover:underline sm:min-h-0 sm:min-w-0">
             <ImageIcon className="size-4 sm:hidden" />
             <span className="max-sm:sr-only">Change</span>

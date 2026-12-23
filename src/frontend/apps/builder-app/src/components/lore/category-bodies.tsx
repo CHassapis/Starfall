@@ -5,6 +5,7 @@ import { alignmentText } from "@/lib/lore/monster-text";
 import { prerequisiteText } from "@/lib/lore/prereq";
 import type { LoreEntry } from "@/lib/lore/types";
 import { Entries, Entry, Picture, RichText } from "./render";
+import { HeadingLevel } from "./render-context";
 
 import { useUnits } from "@/components/units-provider";
 type Obj = Record<string, unknown>;
@@ -123,7 +124,9 @@ function Features({ features }: { features: Obj[] }) {
             <span className="text-muted-foreground">Level {String(f.level)}: </span>
             {String(f.name)}
           </h3>
-          <Entries entries={f.entries} depth={2} />
+          <HeadingLevel.Provider value={3}>
+            <Entries entries={f.entries} depth={2} />
+          </HeadingLevel.Provider>
         </section>
       ))}
     </div>
@@ -192,7 +195,7 @@ function Cards({ cards }: { cards: Obj[] }) {
     <div className="grid gap-3 @lg:grid-cols-2">
       {cards.map((c, i) => (
         <article key={i} className="space-y-1 rounded-md border p-3">
-          <h4 className="font-heading">{String(c.name)}</h4>
+          <h3 className="font-heading">{String(c.name)}</h3>
           {isObj(c.face) && <Picture image={c.face} small />}
           <Entries entries={c.entries} depth={3} />
         </article>

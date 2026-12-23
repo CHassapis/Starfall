@@ -5,8 +5,13 @@ import { firstImage, usePictureDrop, usePortraitUpload } from "@/lib/picture-dro
 import { cn } from "@/lib/utils";
 
 /**
- * Wraps a character card: drop a picture on the card to make it the portrait, or use the camera button in its
- * corner (always shown on phones, on hover otherwise).
+ * For a small button on a character card: with a mouse it shows while the pointer or the keyboard is on the card; on a
+ * touch screen, which has no hover, it is always there.
+ */
+export const ON_THE_CARD = "transition-opacity pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100";
+
+/**
+ * Wraps a character card: drop a picture on the card to make it the portrait, or use the camera button in its corner.
  */
 export function PortraitDrop({ characterId, name, hasPortrait, children }: { characterId: string; name: string; hasPortrait: boolean; children: ReactNode }) {
   const upload = usePortraitUpload(characterId);
@@ -26,7 +31,7 @@ export function PortraitDrop({ characterId, name, hasPortrait, children }: { cha
         type="button"
         title={`Change ${name}'s portrait`}
         onClick={() => input.current?.click()}
-        className="absolute start-3 top-3 flex size-7 items-center justify-center rounded-lg bg-black/60 text-white hover:bg-black/80 sm:hidden sm:group-hover:flex"
+        className={cn("absolute start-3 top-3 flex size-7 items-center justify-center rounded-lg bg-black/60 text-white hover:bg-black/80", ON_THE_CARD)}
       >
         {upload.isPending ? <Spinner className="size-3.5" /> : <CameraIcon className="size-3.5" />}
         <span className="sr-only">Change portrait</span>

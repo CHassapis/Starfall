@@ -32,6 +32,7 @@ export function ImageDrop({
     <div className="space-y-1">
       <button
         type="button"
+        aria-label={imageUrl ? "Change the picture" : undefined}
         disabled={busy}
         onClick={() => input.current?.click()}
         {...handlers}

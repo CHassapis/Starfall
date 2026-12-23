@@ -12,6 +12,7 @@ import { componentsText, durationText, levelSchoolText, rangeText, timeText } fr
 import type { LoreEntry, LoreMeta } from "@/lib/lore/types";
 import { cn } from "@/lib/utils";
 import { Entries, LoreRenderProvider, Picture, RichText } from "./render";
+import { HeadingLevel } from "./render-context";
 import { StatBlock } from "./stat-block";
 import { ItemBlock } from "./item-block";
 import { OtherBody } from "./category-bodies";
@@ -132,7 +133,9 @@ function Lore({ entry, compact, printStatBlockOnly }: { entry: LoreEntry; compac
       <h3 className="font-heading text-lg tracking-wide">Lore</h3>
       {cover && <Picture image={cover} />}
       <div className="text-[0.95rem]">
-        <Entries entries={fluff.entries} depth={2} />
+        <HeadingLevel.Provider value={3}>
+          <Entries entries={fluff.entries} depth={2} />
+        </HeadingLevel.Provider>
       </div>
       {images.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -169,7 +172,9 @@ export function EntryView({
           <SourceLine meta={meta} entry={entry} />
         </header>
         {compact && <Lore entry={entry} compact printStatBlockOnly={printStatBlockOnly} />}
-        <Body meta={meta} category={category} entry={entry} printStatBlockOnly={printStatBlockOnly} />
+        <HeadingLevel.Provider value={2}>
+          <Body meta={meta} category={category} entry={entry} printStatBlockOnly={printStatBlockOnly} />
+        </HeadingLevel.Provider>
         {!compact && <Lore entry={entry} compact={false} printStatBlockOnly={printStatBlockOnly} />}
       </article>
     </LoreRenderProvider>

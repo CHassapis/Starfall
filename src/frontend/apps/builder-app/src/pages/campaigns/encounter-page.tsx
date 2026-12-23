@@ -465,7 +465,7 @@ function OwnCreature({ onAdd }: { onAdd: (c: Combatant) => void }) {
   );
 }
 
-const HEALTH_TONE: Record<string, string> = { unhurt: "text-emerald-600", hurt: "text-amber-600", bloodied: "text-red-600", down: "text-muted-foreground line-through" };
+const HEALTH_TONE: Record<string, string> = { unhurt: "text-[var(--success)]", hurt: "text-[var(--warning)]", bloodied: "text-destructive", down: "text-muted-foreground line-through" };
 
 function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party, current, shareStats, selected, onSelect, update, remove, saves, onSaved }: { c: Combatant; stats?: HomebrewMonster; dm: boolean; defenses?: Defenses; onParty: (targets: PartyEffectTarget[]) => void; timers: FightTimer[]; addCondition: (name: string, timer: Omit<FightTimer, "id" | "target" | "condition"> | null) => void; log: (patch: Partial<Pick<Combatant, "hp" | "conditions">>, text: string) => void; party: Combatant[]; current: boolean; shareStats: boolean; selected: boolean; onSelect: (on: boolean) => void; update: (p: Partial<Combatant>) => void; remove: () => void; saves: FightTimer[]; onSaved: (condition: string) => void }) {
   const [amount, setAmount] = useState("");
@@ -476,7 +476,7 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party
   const looks = c.kind === "pc" ? null : dm && c.hp !== undefined && c.maxHp !== undefined ? health(c.hp, c.maxHp) : c.health;
   const n = Number(amount) || 0;
   return (
-    <li className={cn("rounded-lg border p-2.5", current && "border-amber-500 bg-amber-500/5 ring-1 ring-amber-500", c.hidden && "border-dashed opacity-70")}>
+    <li className={cn("rounded-lg border p-2.5", current && "border-amber-500 bg-amber-500/5 ring-1 ring-amber-500", c.hidden && "border-dashed bg-muted/60")}>
       <div className="flex flex-wrap items-center gap-2">
         {dm && (c.kind !== "pc" || c.characterId) && (
           <input type="checkbox" aria-label={`Select ${c.name} for damage to several`} checked={selected} onChange={(e) => onSelect(e.target.checked)} className="size-5 accent-amber-500" />
@@ -552,7 +552,7 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party
         {c.conditions.map((k) => (
           <span key={k.name} title={[timers.find((t) => t.condition === k.name) && timerLabel(timers.find((t) => t.condition === k.name)!, (id) => party.find((p) => p.id === id)?.name ?? "?"), MARKS.find((m) => m.name === k.name)?.note, k.fromSheet ? (k.name === "Concentrating" ? `concentrating ${k.by}` : "set by the player in their simulator") : k.by && `marked by ${k.by}`].filter(Boolean).join(" · ")} className={cn("inline-flex items-center gap-1 rounded-full border border-violet-400/50 bg-violet-500/10 px-2 py-0.5 text-xs", k.fromSheet && "border-dashed")}>
             {k.name}
-            {timers.some((t) => t.condition === k.name) && <TimerIcon className="size-3 text-violet-500" aria-label={timerLabel(timers.find((t) => t.condition === k.name)!, (id) => party.find((p) => p.id === id)?.name ?? "?")} />}
+            {timers.some((t) => t.condition === k.name) && <TimerIcon className="size-3 text-violet-600 dark:text-violet-300" aria-label={timerLabel(timers.find((t) => t.condition === k.name)!, (id) => party.find((p) => p.id === id)?.name ?? "?")} />}
             {dm && !k.fromSheet && (
               <button type="button" aria-label={`Take ${k.name} off ${c.name}`} onClick={() => log({ conditions: c.conditions.filter((x) => x.name !== k.name) }, `${k.name} off ${c.name}`)}>
                 <XIcon className="size-3" />
@@ -590,7 +590,7 @@ function Row({ c, stats, dm, defenses, onParty, timers, addCondition, log, party
       </div>
       {dm && saves.length > 0 && (
         <p role="status" className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-md bg-violet-500/10 px-2 py-1 text-xs">
-          <TimerIcon className="size-3.5 text-violet-500" /> Save at the end of this turn:
+          <TimerIcon className="size-3.5 text-violet-600 dark:text-violet-300" /> Save at the end of this turn:
           {saves.map((t) => (
             <Button key={t.id} size="sm" variant="outline" className="h-8 text-xs sm:h-6" onClick={() => onSaved(t.condition)}>
               {t.condition}: it saved

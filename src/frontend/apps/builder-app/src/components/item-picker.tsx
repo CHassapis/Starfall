@@ -416,17 +416,17 @@ function ItemRow({
 export function rarityColor(rarity: string | null): string {
   switch (rarity) {
     case "Uncommon":
-      return "text-green-600 dark:text-green-400";
+      return "text-green-800 dark:text-green-400";
     case "Rare":
-      return "text-sky-600 dark:text-sky-400";
+      return "text-sky-800 dark:text-sky-300";
     case "Very Rare":
-      return "text-purple-600 dark:text-purple-400";
+      return "text-purple-700 dark:text-purple-300";
     case "Legendary":
-      return "text-orange-600 dark:text-orange-400";
+      return "text-orange-800 dark:text-orange-300";
     case "Artifact":
-      return "text-red-600 dark:text-red-400";
+      return "text-red-700 dark:text-red-300";
     default:
-      return "text-amber-500";
+      return "text-[var(--warning)]";
   }
 }
 

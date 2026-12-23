@@ -174,7 +174,7 @@ function Job({ job }: { job: ContentSources["job"] }) {
   return (
     <section className="space-y-2 rounded-lg border p-4">
       <h2 className="flex items-center gap-2 font-medium">
-        {job.running ? <Spinner /> : job.succeeded ? <CheckCircle2Icon className="size-4 text-emerald-600" /> : <XCircleIcon className="size-4 text-destructive" />}
+        {job.running ? <Spinner /> : job.succeeded ? <CheckCircle2Icon className="size-4 text-[var(--success)]" /> : <XCircleIcon className="size-4 text-destructive" />}
         {job.running ? (job.step ?? "Working…") : job.succeeded ? "The content is up to date" : "The update stopped"}
       </h2>
       <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">{job.log.join("\n")}</pre>

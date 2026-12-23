@@ -156,7 +156,7 @@ export function CompendiumLinks({
     <ul className={cn("flex flex-wrap gap-1.5 text-xs", className)}>
       {links.map((l, i) => (
         <li key={i} className={cn("inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-0.5", l.dmOnly && "border-dashed border-amber-500/60")}>
-          {l.dmOnly && !onToggleDmOnly && <EyeOffIcon className="size-3 text-amber-600 dark:text-amber-400" aria-label="Only the DM sees this link" />}
+          {l.dmOnly && !onToggleDmOnly && <EyeOffIcon className="size-3 text-[var(--warning)]" aria-label="Only the DM sees this link" />}
           {l.category === "books" || l.category === "adventures" ? (
             <Link to={sectionHref(l)} className="inline-flex items-center gap-1 text-primary-text underline-offset-2 hover:underline">
               {l.ch != null && l.anchor == null ? <MapIcon className="size-3" /> : <BookOpenIcon className="size-3" />}
@@ -170,7 +170,7 @@ export function CompendiumLinks({
           {onToggleDmOnly && (
             <button
               type="button"
-              className={cn("hover:text-foreground", l.dmOnly ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}
+              className={cn("hover:text-foreground", l.dmOnly ? "text-[var(--warning)]" : "text-muted-foreground")}
               aria-pressed={!!l.dmOnly}
               aria-label={l.dmOnly ? `Show the link to ${l.name} to players` : `Keep the link to ${l.name} for the DM only`}
               title={l.dmOnly ? "Only the DM sees this link. Click to show it to players." : "Players see this link once the entry is revealed. Click to keep it for the DM only."}
