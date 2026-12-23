@@ -19,13 +19,15 @@ from `~/starlights` at whatever `aurora-server` points to. Nothing is tried on l
    - `STARLIGHTS_COMMIT=$(git -C ~/starlights rev-parse --short HEAD) docker compose build -q`, then
      `docker compose up -d --no-deps --force-recreate starlights-api starlights-web` (plain `up -d` may keep an old web
      image; without `--no-deps` it also recreates the database container, e.g. onto a newly pulled SQL Server image);
-   - importer changed → `--replace` imports (AuroraLegacy.index, pull-requests, homebrew, 5etools, starlights) +
-     `reprocess`, only with nobody playing (a replace during play broke a level-up);
+   - importer changed → `--update` imports (AuroraLegacy.index, pull-requests, homebrew, starlights, 5etools; only the
+     elements whose stored XML differs are made again) + `reprocess`, only with nobody playing (a full `--replace`
+     during play broke a level-up);
    - checks: version via `/api/admin/status`, character snapshot before/after (`starlights-snapshot.py`),
      a read-only Playwright pass over the sheets (the old `~/.cache/starlights-test/pw/` scripts were deleted
      2026-11-23), public door still 401, 0 `[ERR]` lines in `docker logs starlights-api`.
-3. **Publish**: run the checks from `~/homelab/scripts/starlights-publish.sh` (everything before `user=`) on the
-   commits you add, push your **feature branch** and open a pull request to `aurora-server`; CI ("Build & Test
+3. **Publish**: `~/homelab/scripts/starlights-publish.sh --check` (exit 0 = pass; it reads every object of every branch
+   and tag for passwords, private names, private kinds of file and complete fonts, so commit first), then push your
+   **feature branch** and open a pull request to `aurora-server`; CI ("Build & Test
    Solution") runs on it and must pass. `aurora-server` itself takes no direct, force or deleting pushes (repository
    rulesets, see docs/ai/CI.md): it changes only by merging a pull request, which the owner does. The repo is
    public: commit messages factual, no exploit recipes, no book text.

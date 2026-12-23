@@ -1,10 +1,10 @@
 # Commands
 
 ```bash
-# secrets, never printed
+# secrets: never printed, never on a command line (`ps` shows those to every process of the machine)
 ENV=~/homelab/compose/starlights/.env
 SA=$(grep -E '^STARLIGHTS_SA_PASSWORD=' $ENV | cut -d= -f2-); MASTER=$(grep -E '^STARLIGHTS_MASTER_PASSWORD=' $ENV | cut -d= -f2-)
-sql() { docker exec starlights-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA" -b -h -1 -W -Q "$1"; }
+sql() { SQLCMDPASSWORD="$SA" docker exec -e SQLCMDPASSWORD starlights-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -h -1 -W -Q "$1"; }
 
 # backup before a deploy
 bak="/var/opt/mssql/backup/starlights-$(date +%Y%m%d-%H%M%S)-pre-<what>.bak"
@@ -12,18 +12,17 @@ sql "BACKUP DATABASE starlights TO DISK = N'$bak' WITH COPY_ONLY, INIT, CHECKSUM
 docker tag starlights-web:latest starlights-web:rollback-<old>; docker tag starlights-backend:latest starlights-backend:rollback-<old>
 
 # admin token and status
-TOKEN=$(curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"password\":\"$MASTER\"}" http://127.0.0.1:8093/api/admin/unlock | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
-curl -fsS -H "X-Player-Token: $TOKEN" http://127.0.0.1:8093/api/admin/status   # commit, migrations, counts
+TOKEN=$(printf '{"password":"%s"}' "$MASTER" | curl -fsS -X POST -H 'Content-Type: application/json' -d @- http://127.0.0.1:8093/api/admin/unlock | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+curl -fsS -H @<(printf 'X-Player-Token: %s\n' "$TOKEN") http://127.0.0.1:8093/api/admin/status   # commit, migrations, counts
 
-# re-import (after an importer change)
-cd ~/homelab/scripts; for i in AuroraLegacy.index pull-requests homebrew 5etools starlights; do ./starlights-admin.sh import $i --replace; done; ./starlights-admin.sh reprocess
+# re-import (after an importer change): --update re-creates only the elements whose stored XML differs
+cd ~/homelab/scripts; for i in AuroraLegacy.index pull-requests homebrew starlights 5etools; do ./starlights-admin.sh import $i --update; done; ./starlights-admin.sh reprocess
 
 # character snapshot (before/after must match)
-python3 ~/homelab/scripts/starlights-snapshot.py http://localhost:8093/api "$MASTER" > before.json
+STARLIGHTS_MASTER_PASSWORD="$MASTER" python3 ~/homelab/scripts/starlights-snapshot.py http://localhost:8093/api > before.json
 
-# every sheet as a PDF through the web app (pw/ was deleted 2026-11-23: put sheet-pdfs.mjs back first)
-docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v ~/.cache/starlights-test/pw:/w -w /w \
-  mcr.microsoft.com/playwright:v1.55.0-noble node sheet-pdfs.mjs "$TOKEN" http://127.0.0.1:8093 /w/out
+# the printed sheets the test copy's web app makes, against the form values of Aurora's own PDFs
+~/homelab/scripts/starlights-test-copy.sh compare-sheet
 
 # web tests from a worktree $W (node_modules from the main checkout, read-only)
 M=~/starlights/src/frontend

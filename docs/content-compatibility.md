@@ -193,6 +193,11 @@ The cost of keeping them is a second entry of the same name in a picker, labelle
 Ten magic items were generated although Aurora has them in the same book as ordinary equipment (a "Barking Box"). They are
 no longer made; copies in a database that already has them stay, for the same reasons.
 
+**Entries upstream renames or drops** stay too: an import adds and updates, it never deletes. When upstream gives an entry
+another id, the database has the old one beside its successor. Measured on a real install on 2026-12-23: about 40 features,
+feats and items of books that were still being written when they were first imported. No character uses any of them. A
+database made today does not have them.
+
 ## Class and subclass features, feats and species traits
 
 These keep Aurora's rules; effects recognised from their text are **not** applied, and that was checked rather than
