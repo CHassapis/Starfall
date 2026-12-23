@@ -56,6 +56,10 @@ A pick takes about a second on a server in use; most of it is the wait for the r
 (`ProcessingEventHandler`; `GetElementsReferencedByRequirements`: a pick that something else may hang on costs a full pass)?
 Look at the database's disk reads before looking at the code.
 
+Every pick, of every character, stays "pending": changes are worked off one after the other
+(`DomainEventProcessingService`), and one that fails is tried again every second and holds up the rest, on purpose, so that
+no change is lost. The API's log says "event processing failed" and names the event; repair the cause, not the queue.
+
 ## Sheets differ (printed vs play sheet)
 
 Both read `useSheetData`; the printed sheet places values in `aurora-sheet.ts` (four attack rows, field names from the
@@ -77,3 +81,6 @@ Check the endpoint's `PlayerAccess` call, not the UI. Direct HTTP tests in
 Migrations run in the two migration containers before the API; their logs say which failed. Kit installs: run
 `deploy/maintenance/verify.sh`, then `update.sh --check`; `rollback.sh` returns to the kept image;
 `restore.sh` restores a verified backup. See `docs/maintenance.md`.
+
+The kit's content update ends in "The Compendium builder stopped": the lines above it are the builder's own error. A file
+it cannot find or read is missing from the image (`deploy/backend.Dockerfile`; `lore-ingest/image.test.ts` compares).

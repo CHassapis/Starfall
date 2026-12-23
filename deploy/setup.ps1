@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$Distribution = 'Ubuntu',
-    [string]$LinuxPath = '~/starlights/deploy',
+    [string]$LinuxPath = '~/starfall/deploy',
     [switch]$Check,
     [switch]$SkipContent,
     [ValidateRange(1024, 65535)][int]$Port = 8093
