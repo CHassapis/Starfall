@@ -6,6 +6,8 @@
  * Install Starfall button, never by itself; an iPhone gets Safari's steps and an Android phone Chrome's, from the
  * phone menu; the entry is gone inside the installed app; the title bar colour follows the theme; and on a plain http
  * address the dialog says installing needs https. SCREENSHOT_DIR, when set, gets the phone menu and dialogs.
+ * That last address has a made-up host name, which `vite preview` refuses unless the server is started with
+ * __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=starfall.invalid.
  */
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -125,7 +127,7 @@ try {
     const page = await context.newPage();
     watch(page);
     await page.goto(`${base}/`);
-    await page.getByRole("button", { name: "Open navigation" }).click();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
     const entry = page.getByRole("menuitem", { name: "Install Starfall" });
     ok(await entry.isVisible(), `${name}: Install Starfall in the menu`);
     await shot(page, `${name}-menu`);
@@ -149,7 +151,7 @@ try {
   const installed = await app.newPage();
   watch(installed);
   await installed.goto(`${base}/`);
-  await installed.getByRole("button", { name: "Open navigation" }).click();
+  await installed.getByRole("button", { name: "Menu", exact: true }).click();
   await installed.getByRole("menuitem").first().waitFor();
   ok((await installed.getByRole("menuitem", { name: "Install Starfall" }).count()) === 0, "installed app: no Install entry");
   await app.close();
@@ -162,7 +164,7 @@ try {
   watch(page);
   await page.goto(`http://starfall.invalid:${local.port}/`);
   ok(!(await page.evaluate(() => window.isSecureContext)), "http address is not secure");
-  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Install Starfall" }).click();
   ok(await page.getByRole("dialog").getByText(/secure https:\/\/ address/).isVisible(), "http: says installing needs https");
   await shot(page, "http-install");

@@ -16,7 +16,8 @@ import { readSources } from "./sources";
 const SRC = process.env.LORE_SRC ?? "";
 const present = !!SRC && existsSync(join(SRC, "data", "books.json"));
 
-describe.skipIf(!present)("the real 5etools data", () => {
+// (every adventure and book is read: longer than vitest's five seconds on a busy computer)
+describe.skipIf(!present)("the real 5etools data", { timeout: 120_000 }, () => {
   const report = new Report();
   const ctx: Context = { data: join(SRC, "data"), sources: present ? readSources(SRC).sources : {}, report };
 

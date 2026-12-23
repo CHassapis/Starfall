@@ -48,7 +48,7 @@ const hero = (page) => page.locator("header h1.starfall-brand").evaluate(async (
   const loaded = await new Promise((done) => { const img = new Image(); img.onload = () => done(img.naturalWidth > 0); img.onerror = () => done(false); img.src = url; });
   const box = h1.getBoundingClientRect();
   const intro = h1.nextElementSibling?.getBoundingClientRect();
-  const tiles = [...document.querySelectorAll("main a")].filter((a) => a.querySelector("h3")).map((a) => ({ href: a.getAttribute("href"), r: a.getBoundingClientRect() }));
+  const tiles = [...document.querySelectorAll("main a")].filter((a) => a.querySelector("h2")).map((a) => ({ href: a.getAttribute("href"), r: a.getBoundingClientRect() }));
   return {
     emblem: url ? new URL(url, location.href).pathname : "", loaded, name: h1.textContent.trim(), portraits: document.querySelectorAll('main img[src*="/branding/starfall/"]').length,
     box: [box.width, box.height], introBeside: !!intro && intro.left >= box.right - 1 && intro.top < box.bottom, left: box.left, right: box.right, vw: innerWidth,

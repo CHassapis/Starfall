@@ -2,7 +2,8 @@
  * Imperial / Metric. Run against a local server of the built app (VITE_API_BASE=""); every API request is answered by
  * the synthetic fixture. Imperial is the default; choosing Metric in the theme dialog changes the character sheet at
  * once (speed in metres), without saving the theme; the choice survives a reload and reaches another open tab; Imperial
- * again restores exactly the original text. The stored value is the only thing written (`starfall-units`).
+ * again restores exactly the original text. The stored value is the only thing written (`starfall-units`); an open
+ * sheet also keeps the figures of the DM's fight board current, whatever the units, and those stay in feet and pounds.
  */
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -18,9 +19,13 @@ try {
   await context.addInitScript(() => localStorage.setItem("starlights.player", "Test Player"));
   const data = fixture();
   const writes = [];
+  // the fight board's figures, and nothing else of the fight state changed
+  const figures = new Set(["maxHitPoints", "armorClass", "passivePerception", "revision"]);
+  const boardFigures = (req, path) => req.method() === "PUT" && path.endsWith("/combat") && Object.entries(req.postDataJSON()).every(([key, value]) => figures.has(key) || JSON.stringify(value) === JSON.stringify(data.combat[key] ?? value));
   await context.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const req = route.request();
-    if (req.method() !== "GET") writes.push(`${req.method()} ${new URL(req.url()).pathname}`);
+    const path = new URL(req.url()).pathname;
+    if (req.method() !== "GET" && !boardFigures(req, path)) writes.push(`${req.method()} ${path}`);
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(data.resolve(req.url(), req.method(), req.postDataJSON())) });
   });
   const errors = [];
