@@ -24,12 +24,14 @@ STARLIGHTS_MASTER_PASSWORD="$MASTER" python3 ~/homelab/scripts/starlights-snapsh
 # the printed sheets the test copy's web app makes, against the form values of Aurora's own PDFs
 ~/homelab/scripts/starlights-test-copy.sh compare-sheet
 
-# web tests from a worktree $W (node_modules from the main checkout, read-only)
-M=~/starlights/src/frontend
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -v "$W/src/frontend:/w" -v "$M/node_modules:/w/node_modules:ro" \
-  -v "$M/apps/builder-app/node_modules:/w/apps/builder-app/node_modules:ro" --tmpfs /w/apps/builder-app/node_modules/.vite:mode=1777 \
-  --tmpfs /w/apps/builder-app/node_modules/.vite-temp:mode=1777 -w /w/apps/builder-app node:22-slim npx vitest run
-# then remove the empty root-owned mount points: docker run --rm -v "$W/src/frontend:/f" alpine rmdir … node_modules dirs
+# web tests from a worktree $W (packages and the built API client from the main checkout, read-only)
+M=~/starlights/src/frontend; F=/w/src/frontend; A=apps/builder-app; C=packages/api-client
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -v "$W:/w" -v "$M/node_modules:$F/node_modules:ro" \
+  -v "$M/$A/node_modules:$F/$A/node_modules:ro" -v "$M/$C/node_modules:$F/$C/node_modules:ro" -v "$M/$C/dist:$F/$C/dist:ro" \
+  --tmpfs $F/$A/node_modules/.vite:mode=1777 --tmpfs $F/$A/node_modules/.vite-temp:mode=1777 --tmpfs $F/$A/.tmp:mode=1777 \
+  -w $F/$A node:22-slim npx vitest run   # one file: … vitest run src/lib/rules/battle.test.ts
+# then remove the empty mount points Docker made in the worktree
+docker run --rm -v "$W/src/frontend:/f" -w /f alpine rmdir $A/node_modules $A/.tmp node_modules $C/node_modules $C/dist
 
 # rollback (before cleanup)
 git -C ~/starlights checkout <old>; docker tag starlights-backend:rollback-<old> starlights-backend; docker tag starlights-web:rollback-<old> starlights-web

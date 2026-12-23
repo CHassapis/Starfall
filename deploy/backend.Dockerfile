@@ -20,8 +20,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 COPY --from=build /out/ /app/
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY src/frontend/apps/builder-app/lore-ingest/ /app/lore-ingest/lore-ingest/
-COPY src/frontend/apps/builder-app/src/lib/lore/categories.ts src/frontend/apps/builder-app/src/lib/lore/keys.ts src/frontend/apps/builder-app/src/lib/lore/monster-text.ts src/frontend/apps/builder-app/src/lib/lore/spell-text.ts src/frontend/apps/builder-app/src/lib/lore/tags.ts src/frontend/apps/builder-app/src/lib/lore/types.ts /app/lore-ingest/src/lib/lore/
-RUN rm -f /app/lore-ingest/lore-ingest/*.test.ts && echo '{"type":"module"}' > /app/lore-ingest/package.json \
+COPY src/frontend/apps/builder-app/src/lib/lore/ /app/lore-ingest/src/lib/lore/
+RUN rm -f /app/lore-ingest/lore-ingest/*.test.ts /app/lore-ingest/src/lib/lore/*.test.ts && echo '{"type":"module"}' > /app/lore-ingest/package.json \
  && chmod -R a+rX /app/lore-ingest
 ENV ASPNETCORE_HTTP_PORTS=8080
 # the git commit it was built from, for the admin's status (docker compose passes it in; "unknown" otherwise)
