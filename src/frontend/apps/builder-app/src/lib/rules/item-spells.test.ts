@@ -38,6 +38,21 @@ describe("itemSpells", () => {
     ]);
   });
 
+  it("reads a table without italics, with a note after a name; other tables stay tables", () => {
+    const rows = `<table><thead><tr><th>Spell</th><th>Charge Cost</th></tr></thead><tbody>
+      <tr><td>Fear</td><td>3</td></tr>
+      <tr>
+        <td>Blink (only in dim light)</td>
+        <td>2</td>
+      </tr>
+      <tr><td>Something Else</td><td>4</td></tr></tbody></table>`;
+    expect(brief(`<p>Holding the sundial, you can cast a spell on the following table from it (save DC 19).</p>${rows}`)).toEqual([
+      ["fear", 3, 3, false, null, 19],
+      ["blink", 2, 3, false, null, 19],
+    ]);
+    expect(brief(`<p>The lamp's flame shows a mood.</p>${rows}`)).toEqual([]);
+  });
+
   it("finds spells written without italics, and cantrips cast at will", () => {
     expect(brief("<p>Nine charges. As an action, cast one of these from it: banishment (4 charges) or blink (3 charges).</p>")).toEqual([
       ["banishment", 4, 4, false, null, null],
