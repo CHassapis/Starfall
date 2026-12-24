@@ -27,15 +27,21 @@ internal sealed partial class FiveEToolsContent
     private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _sourceNames;
     private readonly List<ImportDiagnostic>? _diagnostics;
+    private readonly Func<string, bool> _imported;
 
+    /// <param name="imported">
+    /// Whether an entry with this id was imported before. Such a copy is made again although Aurora has the entry by now:
+    /// it stays in the database, where a character may use it, and would otherwise never be corrected.
+    /// </param>
     public FiveEToolsContent(FiveEToolsJson json, FiveEToolsAuroraIndex aurora, IReadOnlyDictionary<string, (string Name, DateTime? Published)> books, ILogger logger,
-        List<ImportDiagnostic>? diagnostics = null)
+        List<ImportDiagnostic>? diagnostics = null, Func<string, bool>? imported = null)
     {
         _json = json;
         _aurora = aurora;
         _books = new Dictionary<string, (string, DateTime?)>(books, StringComparer.OrdinalIgnoreCase);
         _logger = logger;
         _diagnostics = diagnostics;
+        _imported = imported ?? (_ => false);
         _sourceNames = aurora.Sources.GroupBy(NormalizeBook).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
     }
 
@@ -52,11 +58,39 @@ internal sealed partial class FiveEToolsContent
         Classes();
         Subclasses();
         MagicItems();
+        _prerequisites.ForEach(write => write());
+        SourceBooks();
         ReportLeftOut();
 
         _logger.LogInformation("generated from 5etools what Aurora lacks: {Counts}",
             string.Join(", ", _counts.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Value} {c.Key}")));
         return new XDocument(new XElement("elements", _generated));
+    }
+
+    /// <summary>
+    /// A <c>Source</c> element, as Aurora has for its books, for each book something was generated from and Aurora has
+    /// none for: its release date says which rules it follows (<see cref="RevisedBooks"/>).
+    /// </summary>
+    private void SourceBooks()
+    {
+        var known = _aurora.Elements.Where(e => e.Type == "Source").Select(e => NormalizeBook(e.Name)).ToHashSet(StringComparer.Ordinal);
+        var used = _generated.Select(e => (string?)e.Attribute("source")).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        foreach (var name in used.Where(n => known.Add(NormalizeBook(n))).Order(StringComparer.Ordinal))
+        {
+            var book = _books.FirstOrDefault(b => NormalizeBook(b.Value.Name) == NormalizeBook(name));
+            if (book.Value.Published is not { } published)
+            {
+                continue;
+            }
+            _generated.Add(new XElement("element",
+                new XAttribute("name", name), new XAttribute("type", "Source"), new XAttribute("source", "Core"), new XAttribute("id", IdOf("SOURCE", book.Key)),
+                new XElement("description", new XElement("p", $"{name}, from the 5etools data.")),
+                new XElement("setters",
+                    new XElement("set", new XAttribute("name", "abbreviation"), book.Key),
+                    new XElement("set", new XAttribute("name", "official"), "true"),
+                    new XElement("set", new XAttribute("name", "release"), published.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)))));
+            _counts["source books"] = _counts.GetValueOrDefault("source books") + 1;
+        }
     }
 
     /// <summary>Something the data refers to and does not have, so part of an entry (or all of it) is left out.</summary>
@@ -90,7 +124,7 @@ internal sealed partial class FiveEToolsContent
         return reason is not null;
     }
 
-    private const string UnearthedArcana = "unearthed-arcana", Reprinted = "reprinted", NotForPlayers = "not-for-players", AuroraHasIt = "aurora-has-it";
+    private const string UnearthedArcana = "unearthed-arcana", Reprinted = "reprinted", NotForPlayers = "not-for-players", AuroraHasIt = "aurora-has-it", Reskin = "reskin";
 
     private static readonly Dictionary<string, string> WhyLeft = new(StringComparer.Ordinal)
     {
@@ -98,8 +132,10 @@ internal sealed partial class FiveEToolsContent
         [Reprinted] = "reprinted in a later book, whose printing is used instead",
         [NotForPlayers] = "not for player characters (sidekicks, NPC species)",
         [AuroraHasIt] = "already in the Aurora content, whose version is used",
-        [CopiedEntry] = "a copy of another entry with edits (not resolved; the original is used where Aurora or 5etools has it)",
+        [Reskin] = "a themed name for another class (World of Warcraft's Mage is the Wizard): that class is used, and features the theme changes are not translated",
+        [CopiedEntry] = "another entry with edits, which are not used; the original is, where Aurora or 5etools has it",
         [NotAMagicItem] = "not a magic item a character carries (mundane gear, treasure, vehicles)",
+        [GenericVariant] = "a magic version of any weapon or armor (\"Gambler's Blade\"), which the Compendium has; as homebrew it can be made from the one you want",
     };
 
     // why entries were left out, each once however often it is looked at (subraces are, twice): "family|name|source" → reason
@@ -126,26 +162,29 @@ internal sealed partial class FiveEToolsContent
 
     /// <summary>
     /// Whether Aurora has this entry: by name in any book, by a similar name in the same book, or (for a copy of
-    /// another entry with a few edits, 5etools' way of writing variants) has the entry it copies.
+    /// another entry with a few edits, 5etools' way of writing variants) has the entry it copies. Not for an entry
+    /// imported under this id before (see the constructor).
     /// </summary>
-    private bool AuroraHas(string family, JsonObject entry, params string[] otherNames)
+    private bool AuroraHas(string family, JsonObject entry, string id, params string[] otherNames)
     {
-        if (!AuroraHasEntry(family, entry, otherNames))
+        if (_imported(id))
         {
             return false;
         }
-        Leave(family, entry, AuroraHasIt);
-        return true;
-    }
-
-    private bool AuroraHasEntry(string family, JsonObject entry, string[] otherNames)
-    {
         var name = FiveEToolsJson.Str(entry, "name") ?? "";
-        if (_aurora.Has(family, [name, .. otherNames]) || _aurora.HasSimilar(family, name, SourceName(FiveEToolsJson.Str(entry, "source") ?? "")))
+        var book = SourceName(SourceOf(entry));
+        if (_aurora.Has(family, [name, .. otherNames]) || _aurora.HasSimilar(family, name, book) || family == "item" && _aurora.HasGear(name, book))
         {
+            Leave(family, entry, AuroraHasIt);
             return true;
         }
-        return FiveEToolsJson.Str(entry, "_copiedFrom")?.Split('|')[0] is { Length: > 0 } copied && _aurora.Has(family, copied);
+        // an item made from another ("Jakarion's Staff of Frost") is one of its own
+        if (family != "item" && FiveEToolsJson.Str(entry, "_copiedFrom")?.Split('|')[0] is { Length: > 0 } copied && _aurora.Has(family, copied))
+        {
+            Leave(family, entry, CopiedEntry);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>A 2024-rules entry: marked "one" edition, or from a book published after the 2024 Player's Handbook.</summary>
@@ -219,7 +258,7 @@ internal sealed partial class FiveEToolsContent
     /// <summary>The words for the character sheet: the entries as plain text.</summary>
     private static XElement Sheet(XElement description, string? alt = null)
     {
-        var text = string.Join(" ", description.Elements().Where(e => e.Name != "h5" && e.Value != Footer).Select(e => e.Value.Trim()).Where(t => t.Length > 0));
+        var text = FiveEToolsRenderer.LineOfText(description.Elements().Where(e => e.Value != Footer));
         var sheet = new XElement("sheet", new XElement("description", text));
         if (alt is not null)
         {
@@ -350,10 +389,11 @@ internal sealed partial class FiveEToolsContent
     private static string SubclassFeatureKey(JsonObject f) =>
         $"{FiveEToolsJson.Str(f, "name")}|{FiveEToolsJson.Str(f, "className")}|{FiveEToolsJson.Str(f, "classSource")}|{FiveEToolsJson.Str(f, "subclassShortName")}|{FiveEToolsJson.Str(f, "subclassSource")}|{FiveEToolsJson.Int(f, "level")}";
 
-    // a reference's parts with the defaults 5etools leaves out ("Name|Class||3" means the PHB)
+    // a reference's parts with the defaults 5etools leaves out ("Name|Class||3" means the PHB), up to the level: a later
+    // part ("…|3|EFA") says again which book it is in
     private static string NormalizeReference(string reference, int sourceIndex)
     {
-        var parts = reference.Split('|').ToList();
+        var parts = reference.Split('|').Take(sourceIndex + 2).ToList();
         for (var i = 0; i < parts.Count; i++)
         {
             if (parts[i].Length == 0 && (i == 2 || i == sourceIndex))

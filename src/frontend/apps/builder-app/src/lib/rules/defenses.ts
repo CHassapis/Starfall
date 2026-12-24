@@ -22,6 +22,16 @@ export interface Defenses {
   vulnerabilities: string[];
 }
 
+/** In words, as a sheet lists them: "Resists Cold, Fire", "Immune to Poison". */
+export function defenseWords(defenses: Defenses): string[] {
+  const words: [string, string[]][] = [
+    ["Resists", defenses.resistances],
+    ["Immune to", defenses.immunities],
+    ["Vulnerable to", defenses.vulnerabilities],
+  ];
+  return words.filter(([, types]) => types.length > 0).map(([word, types]) => `${word} ${types.join(", ")}`);
+}
+
 const has = (list: string[], type: string) => list.some((d) => d.toLowerCase() === type.toLowerCase() || d.toLowerCase().startsWith(`${type.toLowerCase()} `));
 
 /** How a damage type applies to a creature with these defenses; "full" when the type is not given. */

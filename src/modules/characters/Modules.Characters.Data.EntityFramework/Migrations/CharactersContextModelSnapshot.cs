@@ -419,6 +419,10 @@ namespace Starlights.Modules.Characters.Data.EntityFramework.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("character_id");
 
+                    b.Property<DateTimeOffset?>("ExceptionAllowedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("exception_allowed_at");
+
                     b.Property<bool>("IsProcessed")
                         .HasColumnType("bit");
 

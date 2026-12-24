@@ -4,9 +4,9 @@
 		<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
 	</PropertyGroup>
 	<PropertyGroup Label="Package Versions">
-		<MicrosoftExtensionsVersion>10.0.9</MicrosoftExtensionsVersion>
+		<MicrosoftExtensionsVersion>10.0.16</MicrosoftExtensionsVersion>
 		<EntityFrameworkCoreVersion>10.0.9</EntityFrameworkCoreVersion>
-		<AspireVersion>13.4.6</AspireVersion>
+		<AspireVersion>13.6.5</AspireVersion>
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageVersion Include="FastEndpoints" Version="7.1.1" />
@@ -25,14 +25,15 @@
 		<PackageVersion Include="Aspire.Hosting.SqlServer" Version="$(AspireVersion)" />
 		<PackageVersion Include="Aspire.Hosting.Javascript" Version="$(AspireVersion)" />
 		<PackageVersion Include="Aspire.Hosting.DevTunnels" Version="$(AspireVersion)" />
-		<PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.16.0" />
-		<PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.16.0" />
-		<PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.16.0" />
-		<PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.16.0" />
-		<PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.16.0" />
+		<PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.17.0" />
+		<PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.17.0" />
+		<PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.17.0" />
+		<PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.17.0" />
+		<PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.17.0" />
 	</ItemGroup>
 	<ItemGroup Label="Microsoft Extensions">
-		<PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="$(MicrosoftExtensionsVersion)" />
+		<!-- on its own: a newer one writes docs/api/openapi.json with a newer Microsoft.OpenApi; move it with that file -->
+		<PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
 		<PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="$(MicrosoftExtensionsVersion)" />
 		<PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(MicrosoftExtensionsVersion)" />
 		<PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(MicrosoftExtensionsVersion)" />
@@ -52,9 +53,12 @@
 	<ItemGroup Label="Patched transitive dependencies">
 		<!-- pinned (CentralPackageTransitivePinningEnabled) past known vulnerabilities in what other packages bring in:
 		     Pkcs GHSA-846f-f764-76mx (high) + GHSA-2fmv-rv2c-59x7 (9.0.4 via the SQL Server client, 10.0.8 in the AppHost);
-		     MessagePack GHSA-qhrr-8q5h-9q3h (2.5.302, AppHost only) -->
-		<PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
-		<PackageVersion Include="MessagePack" Version="2.5.303" />
+		     and, in the AppHost only, MessagePack GHSA-qhrr-8q5h-9q3h (2.5.302), YamlDotNet GHSA-r5w3-c3gf-w53h (18.1.0) and
+		     Microsoft.Bcl.Cryptography GHSA-jhxf-6qff-p2jg (10.0.14) -->
+		<PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+		<PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+		<PackageVersion Include="MessagePack" Version="2.5.307" />
+		<PackageVersion Include="YamlDotNet" Version="18.1.2" />
 	</ItemGroup>
 	<ItemGroup Label="Test Projects">
 		<PackageVersion Include="Moq" Version="4.20.72" />

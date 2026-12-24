@@ -3,7 +3,7 @@
  * charges each costs, the level it is cast at, whether more charges cast it at a higher level, and the save DC or
  * attack bonus the item fixes (else the holder's own). The books word this many ways:
  *   2014 lists:   "cast one of the following spells … : burning hands (1 charge), fireball (3 charges)"
- *   2024 tables:  <tr><td><i>Fireball (level 5 version)</i></td><td>5</td></tr>
+ *   2024 tables:  <tr><td><i>Fireball (level 5 version)</i></td><td>5</td></tr>, with or without the italics
  *   one spell:    "1 or more" charges for one spell, its level for 1 charge, a level higher per additional charge
  *   free spells:  spells cast "at will" or "without using any charges"
  * Items whose spells are random (a d100 table) or not named ("cast its spell") are left to their text.
@@ -73,9 +73,11 @@ export function itemSpells(html: string, find: FindSpell): ItemSpellRef[] {
       .filter((m) => !/\.\s*$/.test(m[2]) && !/<(?:b|strong)>\s*$/i.test(block.slice(0, m.index)))
       .map((m) => ({ start: m.index!, end: m.index! + m[0].length, raw: m[2] }))
       .filter((c) => find(spellName(c.raw)));
-    if (candidates.length === 0 && !isRow) {
+    if (candidates.length === 0) {
       source = plain;
-      candidates = plainCandidates(plain, find);
+      // a table whose names aren't in italics (5etools' items): the row's first cell is the spell
+      const cell = plain.split(" | ")[0];
+      candidates = !isRow ? plainCandidates(plain, find) : find(spellName(cell)) ? [{ start: 0, end: cell.length, raw: cell }] : [];
     }
     const lone = candidates.length === 1 && !isRow && !isItem;
     candidates.forEach((c, i) => {

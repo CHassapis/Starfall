@@ -97,6 +97,8 @@ internal class ElementsModuleQueries : IElementsModuleQueries
     // its own) is never judged by requirements read before or elsewhere. An in-memory database isn't cached.
     private static (string Scope, long Version, DateTime Loaded, IReadOnlySet<Guid> Ids)? s_referenced;
 
+    public long ContentVersion => ElementsContentVersion.Current;
+
     private string? CacheScope => _persistence.GetRepository<IElementsRepository>().CacheScope;
 
     private static bool Fresh(string? scope, string cachedScope, long version, DateTime loaded) =>
@@ -111,11 +113,14 @@ internal class ElementsModuleQueries : IElementsModuleQueries
         }
 
         var version = ElementsContentVersion.Current;
-        var requirements = await _persistence.GetRepository<IElementsRepository>().GetRuleRequirementsAsync();
+        var repository = _persistence.GetRepository<IElementsRepository>();
+        var requirements = await repository.GetRuleRequirementsAsync();
         // an element's own requirements too: gaining a subclass's "… Feature Replacement" switches off the class
-        // feature that requires its absence
-        var own = await GetElementRequirements();
-        var ids = requirements.Concat(own.Values)
+        // feature that requires its absence. Only those of what a rule grants: what a player picks is judged when it is
+        // picked, and stays (a damaging cantrip opens Agonizing Blast, and changes nothing the character has)
+        var granted = await repository.GetIncludedElementsAsync();
+        var own = (await GetElementRequirements()).Where(r => granted.Contains(r.Key)).Select(r => r.Value);
+        var ids = requirements.Concat(own)
             .SelectMany(r => r.Split([',', '|', '!', '(', ')', ' '], StringSplitOptions.RemoveEmptyEntries))
             .Select(term => Guid.TryParse(term, out var id) ? id : Guid.Empty)
             .Where(id => id != Guid.Empty)
@@ -188,6 +193,24 @@ internal class ElementsModuleQueries : IElementsModuleQueries
         if (scope is not null)
         {
             s_referencedStatistics = (scope, version, DateTime.UtcNow, names);
+        }
+        return names;
+    }
+
+    private static (string Scope, long Version, DateTime Loaded, IReadOnlySet<string> Names)? s_revisedBooks;
+
+    public async Task<IReadOnlySet<string>> GetRevisedBooks()
+    {
+        var scope = CacheScope;
+        if (s_revisedBooks is { } cached && Fresh(scope, cached.Scope, cached.Version, cached.Loaded))
+        {
+            return cached.Names;
+        }
+        var version = ElementsContentVersion.Current;
+        var names = await RevisedBooks.NamesAsync(_persistence.GetRepository<IElementsRepository>());
+        if (scope is not null)
+        {
+            s_revisedBooks = (scope, version, DateTime.UtcNow, names);
         }
         return names;
     }

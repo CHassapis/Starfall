@@ -1,0 +1,133 @@
+{
+  "id": "new-book-sage",
+  "title": "A sage from a book Starfall has never seen",
+  "edition": "2024",
+  "covers": ["a magic weapon's bonus stated only in words", "AC that depends on wearing no armor", "an item that sets a score, stated only in words", "a feat with expertise", "a species' spell with a use of its own", "a subclass's always prepared spells", "a resource that grows with the class", "a condition only the words state (left out)", "text and rule that disagree (the rule stands)", "an unknown mechanic (left out)", "an item both Aurora and 5etools have (once)", "an item only 5etools has"],
+  "steps": [
+    { "abilities": { "Strength": 10, "Dexterity": 14, "Constitution": 12, "Intelligence": 16, "Wisdom": 13, "Charisma": 8 } },
+    { "pick": "Class", "option": "Ref Sage" },
+    { "pick": "Species", "option": "Ref Almanac Folk" },
+    { "pick": "Ref Almanac Feat", "option": "Ref Almanac Adept" },
+    { "level": "Ref Sage", "to": 5 },
+    { "pick": "Ref Sage Circle", "option": "Ref Circle of Embers" },
+    { "inventory": [
+      { "id": "blade", "item": "ID_NEW_MAGIC_BLADE", "base": "ID_REF_WEAPON_LONGSWORD", "equipped": "Main Hand", "attack": 1 },
+      { "id": "bracers", "item": "ID_NEW_MAGIC_BRACERS", "equipped": "Worn", "attuned": true },
+      { "id": "belt", "item": "ID_NEW_MAGIC_BELT", "equipped": "Worn", "attuned": true },
+      { "id": "ring", "item": "ID_5ETOOLS_MAGIC_ITEM_RAL_REF_ALMANAC_RING", "equipped": "Worn", "attuned": true },
+      { "id": "cloak", "item": "ID_NEW_MAGIC_CLOAK", "equipped": "Worn" },
+      { "id": "mantle", "item": "ID_NEW_MAGIC_MANTLE", "equipped": "Worn" },
+      { "id": "brooch", "item": "ID_NEW_MAGIC_BROOCH", "equipped": "Worn" },
+      { "id": "hourglass", "item": "ID_NEW_MAGIC_HOURGLASS", "equipped": "Worn" }
+    ] }
+  ],
+  "expected": {
+    "level": 5,
+    "proficiencyBonus": { "value": 3, "why": "level 5: +3" },
+    "abilities": {
+      "STR": { "score": 21, "modifier": 5, "why": "10 base; Ref Almanac Belt sets it to 21, which is higher" },
+      "DEX": { "score": 14, "modifier": 2, "why": "14 base" },
+      "CON": { "score": 12, "modifier": 1, "why": "12 base" },
+      "INT": { "score": 16, "modifier": 3, "why": "16 base" },
+      "WIS": { "score": 13, "modifier": 1, "why": "13 base" },
+      "CHA": { "score": 8, "modifier": -1, "why": "8 base" }
+    },
+    "saves": {
+      "STR": { "value": 5, "why": "Str +5" },
+      "DEX": { "value": 2, "why": "Dex +2" },
+      "CON": { "value": 1, "why": "Con +1" },
+      "INT": { "value": 6, "why": "Int +3 + proficiency 3" },
+      "WIS": { "value": 4, "why": "Wis +1 + proficiency 3" },
+      "CHA": { "value": -1, "why": "Cha -1" }
+    },
+    "skills": {
+      "Perception": { "value": 7, "why": "Wis +1 + proficiency 3, doubled by Ref Almanac Adept: 1 + 6" },
+      "Athletics": { "value": 5, "why": "Str +5 (set by the belt)" }
+    },
+    "statistics": {
+      "ac:misc": { "value": 5, "why": "Ref Almanac Bracers 2 (no armor, no shield) + Mantle 1 (its rule and its words are one bonus) + Brooch 1 (its rule, not the 2 of its words) + Ring 1; nothing from the Cloak, whose +1 is only against ranged attacks" },
+      "innate-speed": { "value": 30, "why": "Ref Almanac Folk" },
+      "ref-reserve:points": { "value": 5, "why": "as many as Ref Sage levels" }
+    },
+    "registered": ["ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS", "ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS"],
+    "classes": [{ "name": "Ref Sage", "level": 5, "hitDie": 8 }],
+    "spellcasting": {
+      "Ref Sage": { "ability": "Intelligence", "attack": 6, "dc": 14, "multiclass": "Full", "classLevel": 5, "edition": "2024", "slots": { "1": 4, "2": 3, "3": 2 },
+        "why": "attack 3 + 3; DC 8 + 3 + 3; slots 2 + 1 + 1, 2 + 1 and 2; the 2024 rules because the book came out after them" }
+    },
+    "spellSlots": { "value": { "1": 4, "2": 3, "3": 2 }, "why": "one spellcasting: its own table" },
+    "armorClass": { "value": 17, "why": "10 + Dex +2 (no armor) + 5 other bonuses (ac:misc)" },
+    "hitPoints": { "value": 33, "why": "8 + 4 x 5 (d8 average) + Con +1 x 5 = 8 + 20 + 5" },
+    "initiative": { "value": 2, "why": "Dex +2" },
+    "speed": { "walk": 30, "why": "Ref Almanac Folk" },
+    "passivePerception": { "value": 17, "why": "10 + Perception +7" },
+    "attacks": [
+      { "name": "Ref Almanac Blade (Ref Longsword)", "attack": "+10 vs AC", "damage": "1d8+7 slashing", "why": "Str +5 + proficiency 3 + 2 (the blade's words); one hand: 1d8 + Str 5 + 2" }
+    ],
+    "attacksPerAction": 1,
+    "traces": [
+      { "value": "ability-score:strength", "final": 21, "excluded": [], "operations": ["replace"] },
+      { "value": "statistic:ac:misc", "final": 5, "excluded": [] },
+      { "value": "skill:perception", "final": 7, "excluded": [] }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "in-armor",
+      "title": "Armor on: the bracers' bonus goes, the others stay",
+      "steps": [{ "inventory": [
+        { "id": "blade", "item": "ID_NEW_MAGIC_BLADE", "base": "ID_REF_WEAPON_LONGSWORD", "equipped": "Main Hand", "attack": 1 },
+        { "id": "armor", "item": "ID_REF_ARMOR_CHAIN_MAIL", "equipped": "Armor" },
+        { "id": "bracers", "item": "ID_NEW_MAGIC_BRACERS", "equipped": "Worn", "attuned": true },
+        { "id": "belt", "item": "ID_NEW_MAGIC_BELT", "equipped": "Worn", "attuned": true },
+        { "id": "ring", "item": "ID_5ETOOLS_MAGIC_ITEM_RAL_REF_ALMANAC_RING", "equipped": "Worn", "attuned": true },
+        { "id": "cloak", "item": "ID_NEW_MAGIC_CLOAK", "equipped": "Worn" },
+        { "id": "mantle", "item": "ID_NEW_MAGIC_MANTLE", "equipped": "Worn" },
+        { "id": "brooch", "item": "ID_NEW_MAGIC_BROOCH", "equipped": "Worn" },
+        { "id": "hourglass", "item": "ID_NEW_MAGIC_HOURGLASS", "equipped": "Worn" }
+      ] }],
+      "expected": {
+        "statistics": { "ac:misc": { "value": 3, "why": "Mantle 1 + Brooch 1 + Ring 1; the bracers want no armor" } },
+        "armorClass": { "value": 19, "why": "16 Ref Chain Mail + 3 other bonuses" },
+        "traces": [{ "value": "statistic:ac:misc", "final": 3, "excluded": [] }]
+      }
+    },
+    {
+      "id": "belt-put-away",
+      "title": "The belt no longer worn: Strength is the character's own again",
+      "steps": [{ "inventory": [
+        { "id": "blade", "item": "ID_NEW_MAGIC_BLADE", "base": "ID_REF_WEAPON_LONGSWORD", "equipped": "Main Hand", "attack": 1 },
+        { "id": "belt", "item": "ID_NEW_MAGIC_BELT" },
+        { "id": "mantle", "item": "ID_NEW_MAGIC_MANTLE", "equipped": "Worn" }
+      ] }],
+      "expected": {
+        "abilities": { "STR": { "score": 10, "modifier": 0, "why": "10 base" } },
+        "saves": { "STR": { "value": 0, "why": "Str +0" } },
+        "skills": { "Athletics": { "value": 0, "why": "Str +0" } },
+        "statistics": { "ac:misc": { "value": 1, "why": "Mantle 1" } },
+        "armorClass": { "value": 13, "why": "10 + Dex +2 + 1 Ref Almanac Mantle" },
+        "attacks": [
+          { "name": "Ref Almanac Blade (Ref Longsword)", "attack": "+5 vs AC", "damage": "1d8+2 slashing", "why": "Str +0 + proficiency 3 + 2; 1d8 + 2" }
+        ],
+        "traces": [{ "value": "ability-score:strength", "final": 10, "excluded": [] }]
+      }
+    },
+    {
+      "id": "level-6",
+      "title": "One level more: the resource grows, and so do the slots",
+      "steps": [{ "level": "Ref Sage", "to": 6 }],
+      "expected": {
+        "level": 6,
+        "statistics": { "ref-reserve:points": { "value": 6, "why": "as many as Ref Sage levels" } },
+        "classes": [{ "name": "Ref Sage", "level": 6, "hitDie": 8 }],
+        "spellcasting": {
+          "Ref Sage": { "ability": "Intelligence", "attack": 6, "dc": 14, "multiclass": "Full", "classLevel": 6, "edition": "2024", "slots": { "1": 4, "2": 3, "3": 3 },
+            "why": "level 6 adds a third slot of 3rd level" }
+        },
+        "spellSlots": { "value": { "1": 4, "2": 3, "3": 3 }, "why": "one spellcasting: its own table" },
+        "hitPoints": { "value": 39, "why": "8 + 5 x 5 + Con +1 x 6 = 8 + 25 + 6" },
+        "traces": []
+      }
+    }
+  ]
+}

@@ -76,7 +76,7 @@ nothing twice; deleting both files restores the element byte for byte; 14 other 
 | Character Builder | PASS | imports, builder API journey, page in 3 themes × 2 widths |
 | Interactive Character Sheet | PASS | all characters render; matches PDF |
 | PDF Export | PASS | values compared with Aurora; files generated for all characters |
-| Battle Simulator | PASS (readout + load) | readout (`?model`) for all 19 characters (14 imported + 5 test), every tab opens; Fedra's includes the imported Mace; page in 3 themes × 2 widths |
+| Battle Simulator | PASS (readout + load) | readout (`?model`) for all 19 characters (14 imported + 5 test), every tab opens; one includes its imported Mace; page in 3 themes × 2 widths |
 | Campaign Management | PASS (load + backend tests) | no campaign created or edited in the browser |
 | Compendium | PASS | phone overflow fixed (PR E); page in all themes/widths |
 | Homebrew | PASS | uploads/replace/delete on SQL Server; page in all themes/widths |

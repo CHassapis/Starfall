@@ -11,8 +11,11 @@ const SECTIONS: [keyof HomebrewMonster, string][] = [
   ["legendary", "Legendary actions"],
 ];
 
-export function HomebrewStatBlock({ monster: m }: { monster: HomebrewMonster }) {
+/** `level`: the heading level of the creature's name, on a page where the block is an article of its own. */
+export function HomebrewStatBlock({ monster: m, level }: { monster: HomebrewMonster; level?: 2 | 3 }) {
   const u = useUnits();
+  const Name = level ? (`h${level}` as const) : "div";
+  const Label = level ? (`h${level + 1}` as "h3" | "h4") : "h4";
   const lines: [string, string | undefined][] = [
     ["Saves", m.saves],
     ["Skills", m.skills],
@@ -23,7 +26,7 @@ export function HomebrewStatBlock({ monster: m }: { monster: HomebrewMonster }) 
   return (
     <div className="space-y-2 text-sm">
       <div>
-        <div className="font-heading text-lg">{m.name}</div>
+        <Name className="font-heading text-lg">{m.name}</Name>
         <div className="italic text-muted-foreground">
           {m.kind} · CR {m.cr}
         </div>
@@ -60,7 +63,7 @@ export function HomebrewStatBlock({ monster: m }: { monster: HomebrewMonster }) 
         ))}
       {SECTIONS.filter(([key]) => (m[key] as string | undefined)?.trim()).map(([key, label]) => (
         <section key={key}>
-          <h4 className="mb-1 border-b pb-0.5 text-xs font-semibold uppercase tracking-wider">{label}</h4>
+          <Label className="mb-1 border-b pb-0.5 text-xs font-semibold uppercase tracking-wider">{label}</Label>
           <RichText text={m[key] as string} />
         </section>
       ))}

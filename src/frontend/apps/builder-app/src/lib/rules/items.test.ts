@@ -6,6 +6,7 @@ import {
   attacks,
   attunementMax,
   auroraAttackList,
+  carryingMultiplier,
   sheetAttacks,
   displayName,
   equipProblems,
@@ -111,6 +112,34 @@ describe("weight", () => {
     expect(weight(inv(entry("i", "ingot", { quantity: 151 })), catalog, 10).encumbered).toBe(true);
   });
 
+  it("has a capacity by the creature's size: half for Tiny, the same for Small and Medium, doubled for each size above", () => {
+    const of = (...marks: string[]) => carryingMultiplier(new Set(marks));
+    expect([of("ID_SIZE_TINY"), of("ID_SIZE_SMALL"), of("ID_SIZE_MEDIUM"), of("ID_SIZE_LARGE"), of("ID_SIZE_HUGE"), of("ID_SIZE_GARGANTUAN")]).toEqual([0.5, 1, 1, 2, 4, 8]);
+    // a species whose content names no size counts as Medium
+    expect(of()).toBe(1);
+  });
+
+  it("counts Powerful Build as one size larger, which gives a Small creature nothing, and doubles it for the Totem Warrior's bear", () => {
+    const larger = "ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_COUNTS_AS_LARGER", doubled = "ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_DOUBLED";
+    expect(carryingMultiplier(new Set(["ID_SIZE_MEDIUM", larger]))).toBe(2);
+    expect(carryingMultiplier(new Set(["ID_SIZE_SMALL", larger]))).toBe(1);
+    expect(carryingMultiplier(new Set(["ID_SIZE_TINY", larger]))).toBe(1);
+    expect(carryingMultiplier(new Set(["ID_SIZE_MEDIUM", doubled]))).toBe(2);
+    expect(carryingMultiplier(new Set(["ID_SIZE_MEDIUM", larger, doubled]))).toBe(4);
+    // a goliath with Strength 16: 16 × 15 × 2
+    const w = weight(inv(), catalog, 16, carryingMultiplier(new Set(["ID_SIZE_MEDIUM", larger])));
+    expect([w.capacity, w.pushDragLift]).toEqual([480, 960]);
+  });
+
+  it("weighs a magic item by its own weight, or as what it is made from when it has none", () => {
+    const staff: ItemInfo = { id: "staff", name: "Test Staff", elementType: "Magic Item", auroraId: "ID_TEST_STAFF", categories: ["Staffs"], weight: 4, magic: { rarity: "Rare" }, base: { kind: "Weapon", rule: "Longsword" } };
+    const blade: ItemInfo = { ...staff, id: "blade", name: "Test Blade", auroraId: "ID_TEST_BLADE", weight: 0 };
+    const both = new Map([...catalog, ["staff", staff], ["blade", blade]] as [string, ItemInfo][]);
+    expect(weight(inv(entry("s", "staff")), both, 10).carried).toBe(4);
+    expect(weight(inv(entry("s", "staff", { baseElementId: "longsword" })), both, 10).carried).toBe(4);
+    expect(weight(inv(entry("b", "blade", { baseElementId: "longsword" })), both, 10).carried).toBe(3);
+  });
+
   it("uses a homebrew item's own weight", () => {
     const w = weight(inv({ id: "h", name: "Anvil", quantity: 1, custom: { weight: 100 } }), catalog, 10);
     expect(w.carried).toBe(100);
@@ -119,9 +148,9 @@ describe("weight", () => {
 
 describe("magic weapons with dice of their own", () => {
   it("take their damage from the item and everything else from the base weapon", () => {
-    const unbodied: ItemInfo = { id: "unbodied", name: "Dagger of the Unbodied", elementType: "Magic Item", auroraId: "ID_UNBODIED", categories: ["Magic Weapons"], magic: { rarity: "Uncommon" } as ItemInfo["magic"], weapon: { damage: "1d6" } };
-    const withIt = new Map(catalog).set("unbodied", unbodied);
-    const r = resolve(entry("u", "unbodied", { baseElementId: "dagger" }), withIt);
+    const dagger1d6: ItemInfo = { id: "dawndagger", name: "Dagger of Dawn", elementType: "Magic Item", auroraId: "ID_DAWN_DAGGER", categories: ["Magic Weapons"], magic: { rarity: "Uncommon" } as ItemInfo["magic"], weapon: { damage: "1d6" } };
+    const withIt = new Map(catalog).set("dawndagger", dagger1d6);
+    const r = resolve(entry("u", "dawndagger", { baseElementId: "dagger" }), withIt);
     expect(r.weapon?.damage).toBe("1d6");
     expect(r.weapon?.damageType).toBe("piercing");
     expect(r.weapon?.properties).toEqual(["Finesse", "Light", "Thrown"]);
@@ -129,20 +158,36 @@ describe("magic weapons with dice of their own", () => {
   });
 
   it("are the weapon they name when the DM gave them without picking one (no base on the entry)", () => {
-    const unbodied: ItemInfo = {
-      id: "unbodied", name: "Dagger of the Unbodied", elementType: "Magic Item", auroraId: "ID_UNBODIED", categories: ["Magic Weapons"],
+    const dagger1d6: ItemInfo = {
+      id: "dawndagger", name: "Dagger of Dawn", elementType: "Magic Item", auroraId: "ID_DAWN_DAGGER", categories: ["Magic Weapons"],
       magic: { rarity: "Uncommon" } as ItemInfo["magic"], weapon: { damage: "1d6" }, base: { kind: "Weapon", rule: "Dagger" },
     };
     const dagger2024: ItemInfo = { ...catalog.get("dagger")!, id: "dagger24", source: "Player’s Handbook (2024)", weapon: { ...catalog.get("dagger")!.weapon!, mastery: "Nick" } };
-    const withIt = new Map(catalog).set("unbodied", unbodied).set("dagger24", dagger2024);
-    const r = resolve(entry("u", "unbodied"), withIt);
+    const withIt = new Map(catalog).set("dawndagger", dagger1d6).set("dagger24", dagger2024);
+    const r = resolve(entry("u", "dawndagger"), withIt);
     expect(r.weapon).toMatchObject({ damage: "1d6", damageType: "piercing", range: "20/60", properties: ["Finesse", "Light", "Thrown"], mastery: "Nick" });
     expect(r.base?.id).toBe("dagger24");
     expect(r.baseImplied).toBe(true);
-    expect(r.name).toBe("Dagger of the Unbodied");
+    expect(r.name).toBe("Dagger of Dawn");
     // finesse: Dexterity for its attack and damage, like any dagger
-    const lines = sheetAttacks(inv(entry("u", "unbodied", { equipped: "Main Hand" })), withIt, facts({ STR: 8, DEX: 18 }, {}, ["ID_PROFICIENCY_WEAPON_PROFICIENCY_DAGGER"]));
-    expect(lines[0]).toMatchObject({ name: "Dagger of the Unbodied", attack: "+7 vs AC", damage: "1d6+4 piercing" });
+    const lines = sheetAttacks(inv(entry("u", "dawndagger", { equipped: "Main Hand" })), withIt, facts({ STR: 8, DEX: 18 }, {}, ["ID_PROFICIENCY_WEAPON_PROFICIENCY_DAGGER"]));
+    expect(lines[0]).toMatchObject({ name: "Dagger of Dawn", attack: "+7 vs AC", damage: "1d6+4 piercing" });
+  });
+
+  it("add the range and the properties they have of their own to their weapon's", () => {
+    // as the server sends them: a figure the item does not say is null
+    const own = (id: string, name: string, rule: string, weapon: ItemInfo["weapon"]): [string, ItemInfo] =>
+      [id, { id, name, elementType: "Magic Item", auroraId: `ID_${id}`, categories: ["Magic Weapons"], magic: { rarity: "Rare" }, base: { kind: "Weapon", rule }, weapon }];
+    const withThem = new Map([
+      ...catalog,
+      own("dart", "Far Dagger", "Dagger", { damage: "1d4", damageType: "piercing", versatile: null, range: "60/150", properties: ["Thrown"] }),
+      own("twin", "Twin Blade", "Longsword", { damage: "1d8", damageType: "slashing", versatile: "1d10", range: null, properties: ["Finesse", "Light", "Versatile"] }),
+    ]);
+    expect(resolve(entry("a", "dart"), withThem).weapon).toMatchObject({ range: "60/150", properties: ["Finesse", "Light", "Thrown"] });
+    expect(resolve(entry("b", "twin"), withThem).weapon).toMatchObject({ versatile: "1d10", properties: ["Versatile", "Finesse", "Light"], martial: true });
+    // finesse of its own: Dexterity counts, which no other longsword allows
+    const lines = sheetAttacks(inv(entry("b", "twin", { equipped: "Main Hand" })), withThem, facts({ STR: 8, DEX: 18 }, {}, ["ID_PROFICIENCY_WEAPON_PROFICIENCY_LONGSWORD"]));
+    expect(lines[0]).toMatchObject({ name: "Twin Blade", attack: "+7 vs AC", damage: "1d8+4 slashing" });
   });
 
   it("imply no base when their rule is a category of weapons (+1 Weapon)", () => {
@@ -361,6 +406,11 @@ describe("armor class", () => {
     expect(heavy.stealthDisadvantage).toBe(true);
   });
 
+  it("has no Stealth disadvantage in armor that is mithral (its mark), and keeps the rest of the armor", () => {
+    const heavy = armorClass(inv(entry("a", "chain", { equipped: "Armor" })), catalog, facts({ DEX: 18 }, {}, ["ID_INTERNAL_GRANTS_IGNORE_STEALTH_DISADVANTAGE"]));
+    expect([heavy.total, heavy.stealthDisadvantage]).toEqual([16, false]);
+  });
+
   it("does not count armor that is only carried", () => {
     expect(armorClass(inv(entry("a", "chain")), catalog, facts({ DEX: 12 })).total).toBe(11);
   });
@@ -521,16 +571,16 @@ describe("attacks", () => {
   // Homebrew page items with a "Magic bonus", as the server catalogs them (HomebrewItemXml + ItemClassifier): a weapon
   // made from a named base, a whole shield whose rules put its own +2 and its +N in ac:shield, armor made from a base
   const homebrew = new Map(catalog);
-  homebrew.set("firstwound", { id: "firstwound", name: "The First Wound", elementType: "Magic Item", auroraId: "ID_HB_FIRST_WOUND", categories: ["Magic Weapons", "Weapons"],
+  homebrew.set("hbblade", { id: "hbblade", name: "Blade of Dawn", elementType: "Magic Item", auroraId: "ID_HB_BLADE", categories: ["Magic Weapons", "Weapons"],
     magic: { rarity: "Artifact", attunement: true, enhancement: 3 }, base: { kind: "Weapon", rule: "Longsword" } });
   homebrew.set("hbshield", { id: "hbshield", name: "Shield of Dawn", elementType: "Magic Item", auroraId: "ID_HB_SHIELD", categories: ["Magic Armor", "Armor"],
     magic: { rarity: "Rare", enhancement: 2 }, armor: { kind: "Shield", armorClass: 2 }, hasRules: true });
   homebrew.set("hbshirt", { id: "hbshirt", name: "Mail of Dusk", elementType: "Magic Item", auroraId: "ID_HB_SHIRT", categories: ["Magic Armor", "Armor"],
     magic: { rarity: "Rare", enhancement: 1 }, base: { kind: "Armor", rule: "Chain Shirt" }, hasRules: true });
 
-  it("adds a homebrew weapon's magic bonus (The First Wound +3) to attack and damage", () => {
+  it("adds a homebrew weapon's magic bonus (Blade of Dawn +3) to attack and damage", () => {
     // it needs attunement: its +3 counts once attuned
-    const [sword] = attacks(inv(entry("m", "firstwound", { equipped: "Main Hand", attuned: true })), homebrew, facts({ STR: 16 }, {}, proficient));
+    const [sword] = attacks(inv(entry("m", "hbblade", { equipped: "Main Hand", attuned: true })), homebrew, facts({ STR: 16 }, {}, proficient));
     expect(sword).toMatchObject({ attack: "+9 vs AC", damage: "1d8+6 slashing" });
   });
 

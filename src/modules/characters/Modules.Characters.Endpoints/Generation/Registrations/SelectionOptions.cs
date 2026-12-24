@@ -11,8 +11,12 @@ using Starlights.Platform.Data;
 
 namespace Starlights.Modules.Characters.Endpoints.Generation.Registrations;
 
-/// <summary>An option of a choice: the element, and whether the character may take it now (its own requirements).</summary>
-public sealed record SelectionOption(ElementDataModel Element, bool Eligible);
+/// <summary>An option of a choice: the element, and whether the character meets what it asks for (its own requirements).</summary>
+public sealed record SelectionOption(ElementDataModel Element, RequirementJudgement Requirements)
+{
+    /// <summary>The character may take it now; one whose requirements Starfall cannot check is for the DM to allow.</summary>
+    public bool Eligible => Requirements.Met;
+}
 
 /// <summary>
 /// The options of one choice slot, worked out once for the options list and for registering a pick, so a pick the
@@ -32,7 +36,7 @@ public sealed class SelectionOptions
         _statistics = statistics;
     }
 
-    /// <summary>The slot's options in the list's order (the current pick first, then the eligible ones).</summary>
+    /// <summary>The slot's options in the list's order (what the character may take, or the DM decides about, before the rest).</summary>
     public async Task<List<SelectionOption>> ForAsync(Character character, IReadOnlyCollection<Registration> characterRegistrations, RegistrationSelectionRule selectionRule, CancellationToken ct)
     {
         // narrow the options by the rule's supports expression, which lives on the rule definition of the owning element
@@ -61,27 +65,23 @@ public sealed class SelectionOptions
 
         // like Aurora: an option's own requirements ("[level:artificer:6]" on a magic item plan, a feat's Strength 13)
         // decide whether the character can take it now; the others are listed after it, marked, so the player sees
-        // what a later level brings. An option never counts against itself ("not if you have Quickened Spell" is
-        // about taking it twice), and of the repeatable copies the one the character can take now is offered
-        StatisticValuesGroupCollection? statistics = null;
-        var values = CharacterRequirementValues.For(character, () => characterRegistrations, () => statistics ??= _statistics.Calculate(character, [.. characterRegistrations]).Statistics);
-        bool Eligible(ElementDataModel e) =>
-            string.IsNullOrWhiteSpace(e.PrerequisiteRequirements)
-            || RequirementsExpression.Evaluate(e.PrerequisiteRequirements, id => id != e.Id && owned.Contains(id), values);
+        // what a later level brings. Of the repeatable copies the one the character can take now is offered
+        var pick = characterRegistrations.FirstOrDefault(r => r.Id == selectionRule.SelectionRegistrationId);
+        var judge = new PickRequirements(character, characterRegistrations, _statistics).For(owner, supports, pick);
+
+        // 2: may be taken, 1: the DM decides, 0: not available
+        static int Rank(SelectionOption o) => o.Eligible ? 2 : o.Requirements.Unknown ? 1 : 0;
 
         var seen = new HashSet<(string, string?)>();
-        var options = allowed
-            .Select(e => (Element: e, Eligible: Eligible(e)))
+        return allowed
+            .Select(e => new SelectionOption(e, judge(e)))
             .OrderByDescending(o => o.Element.Id == current)
-            .ThenByDescending(o => o.Eligible)
+            .ThenByDescending(Rank)
             .Where(o => seen.Add((o.Element.Name, o.Element.Source)))
-            .OrderByDescending(o => o.Eligible)
+            .OrderByDescending(o => Rank(o) > 0)
             .ThenBy(o => o.Element.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(o => o.Element.Source)
             .ToList();
-
-
-        return options.ConvertAll(o => new SelectionOption(o.Element, o.Eligible));
     }
 
     /// <summary>

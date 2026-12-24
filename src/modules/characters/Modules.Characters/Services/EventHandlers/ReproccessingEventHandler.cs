@@ -24,7 +24,7 @@ public sealed class ReproccessingEventHandler : IDomainEventHandler<Registration
 
         try
         {
-            await _registrationProcessor.ReproccessRegistrations(new(domainEvent.CharacterId));
+            await _registrationProcessor.ReprocessIfChanged(new(domainEvent.CharacterId));
         }
         catch (Exception ex)
         {
@@ -39,7 +39,7 @@ public sealed class ReproccessingEventHandler : IDomainEventHandler<Registration
 
         try
         {
-            await _registrationProcessor.ReproccessRegistrations(new(domainEvent.CharacterId));
+            await _registrationProcessor.ReprocessIfChanged(new(domainEvent.CharacterId));
         }
         catch (Exception ex)
         {

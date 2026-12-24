@@ -137,7 +137,7 @@ public class CharacterPortableDataTests
     [TestMethod]
     public void Summarize_ReadsNameLevelClassesSpeciesBackgroundAndSources()
     {
-        var summary = CharacterPortableData.Summarize(JsonDocument.Parse(Capture()).RootElement, Dependencies());
+        var summary = CharacterPortableData.Summarize(JsonDocument.Parse(Capture()).RootElement, Dependencies(), new HashSet<string>());
 
         summary.Name.Should().Be("Ilyra");
         summary.Level.Should().Be(5);
@@ -149,11 +149,12 @@ public class CharacterPortableDataTests
     }
 
     [TestMethod]
-    [DataRow("Player's Handbook 2024", "Player's Handbook 2024", "2024")]
-    [DataRow("Player's Handbook", "Player's Handbook 2024", "mixed")]
+    [DataRow("Player's Handbook (2024)", "Player's Handbook (2024)", "2024")]
+    [DataRow("Player's Handbook (2024)", "Later Book", "2024")]
+    [DataRow("Player's Handbook", "Player's Handbook (2024)", "mixed")]
     public void Summarize_TellsTheEditionFromTheClassesBooks(string fighter, string wizard, string edition)
     {
-        CharacterPortableData.Summarize(JsonDocument.Parse(Capture()).RootElement, Dependencies(fighter, wizard)).Edition.Should().Be(edition);
+        CharacterPortableData.Summarize(JsonDocument.Parse(Capture()).RootElement, Dependencies(fighter, wizard), new HashSet<string> { "Later Book" }).Edition.Should().Be(edition);
     }
 
     [TestMethod]

@@ -107,7 +107,7 @@ function SizeIndicatorBadge({ className, ...props }: React.HTMLAttributes<HTMLDi
 export function MainNavigation() {
   return (
     <>
-      <nav className="flex items-center justify-between h-16 ">
+      <nav aria-label="Starfall" className="flex items-center justify-between h-16 ">
         <div className="flex min-w-0 items-center justify-start gap-2 ">
           {/* the home button never gives up its room: the links shrink to icons first */}
           <Link to="/" aria-label="Starfall home" className="flex shrink-0 items-center gap-2.5 font-heading relative">
@@ -171,7 +171,7 @@ function MobileNavigation() {
   return (
     <div className="lg:hidden">
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="outline" aria-label="Open navigation"><MenuIcon /><span className="hidden min-[390px]:inline">Menu</span></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button variant="outline" aria-label="Menu"><MenuIcon /><span className="hidden min-[390px]:inline">Menu</span></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {links.map(({ to, label, icon: Icon }) => <DropdownMenuItem key={to} asChild><Link to={to} className="min-h-11"><Icon />{label}</Link></DropdownMenuItem>)}
           <DropdownMenuSeparator />

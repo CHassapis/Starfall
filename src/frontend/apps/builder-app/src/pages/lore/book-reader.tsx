@@ -201,7 +201,8 @@ function Reader({ meta }: { meta: LoreMeta }) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-4">
-      <nav className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground print:hidden">
+      <h1 className="sr-only">{book.name}</h1>
+      <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground print:hidden">
         <Link to="/lore" className="hover:text-foreground">
           Compendium of Lore
         </Link>
@@ -219,7 +220,7 @@ function Reader({ meta }: { meta: LoreMeta }) {
             <Contents toc={book} kind={kind} id={id} chapter={chapter} />
           </div>
         </aside>
-        <main className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className="flex gap-2 lg:hidden print:hidden">
             <Button variant="outline" onClick={() => setContentsOpen(true)}>
               <ListIcon /> Contents
@@ -241,7 +242,7 @@ function Reader({ meta }: { meta: LoreMeta }) {
             )}
           </article>
           {pager}
-        </main>
+        </div>
       </div>
       <Sheet open={contentsOpen} onOpenChange={setContentsOpen}>
         <SheetContent side="left" className="w-80 overflow-y-auto">

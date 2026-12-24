@@ -6,9 +6,14 @@ using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Starlights.Modules.Characters.Data;
 using Starlights.Modules.Characters.Data.EntityFramework;
+using Starlights.Modules.Characters.Domain.Characters;
 using Starlights.Modules.Characters.Services.Calculation;
+using Starlights.Modules.Characters.Services.Processing;
 using Starlights.Modules.Elements.Data.EntityFramework;
+using Starlights.Platform.Data;
 
 namespace Starlights.Integration.Tests.Calculation;
 
@@ -51,6 +56,7 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
         var expected = (JsonObject)spec["expected"]!.DeepClone();
         var failures = await CheckAsync(builder, expected, "built");
         failures.AddRange(await CheckTracesAsync(builder, api, expected, "built"));
+        failures.AddRange(await CheckSettledAsync(host, builder, "built"));
 
         foreach (var scenario in spec["scenarios"]?.AsArray() ?? [])
         {
@@ -61,6 +67,7 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
             expected = Merge(expected, (JsonObject)scenario["expected"]!);
             failures.AddRange(await CheckAsync(builder, expected, scenario["id"]!.GetValue<string>()));
             failures.AddRange(await CheckTracesAsync(builder, api, expected, scenario["id"]!.GetValue<string>()));
+            failures.AddRange(await CheckSettledAsync(host, builder, scenario["id"]!.GetValue<string>()));
         }
 
         failures.Should().BeEmpty();
@@ -70,20 +77,29 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
     [Timeout(300_000, CooperativeCancellation = true)]
     public async Task TheItemCatalog_DescribesTheReferenceItemsAsTheWebTestsDo()
     {
-        var catalog = JsonNode.Parse(await File.ReadAllTextAsync(ReferenceFile("catalog.json"), TestContext.CancellationToken))!["items"]!.AsArray();
         await using var host = await StartAsync();
         using var api = host.Integration.CreateClient();
+        (await CatalogDifferencesAsync(api, "catalog.json", id => id.StartsWith("ID_REF_", StringComparison.Ordinal))).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// Where the served item catalog differs from a catalog file written by hand (the web tests' catalog): in a field the
+    /// calculations read, or in which of the items (those <paramref name="listed"/> picks) there are.
+    /// </summary>
+    private async Task<List<string>> CatalogDifferencesAsync(HttpClient api, string file, Func<string, bool> listed)
+    {
+        var catalog = JsonNode.Parse(await File.ReadAllTextAsync(ReferenceFile(file), TestContext.CancellationToken))!["items"]!.AsArray();
         var served = JsonNode.Parse(await api.GetStringAsync("/api/elements/items", TestContext.CancellationToken))!["items"]!.AsArray()
-            .Where(i => i!["auroraId"]?.GetValue<string>().StartsWith("ID_REF_", StringComparison.Ordinal) == true)
+            .Where(i => i!["auroraId"]?.GetValue<string>() is { } id && listed(id))
             .ToDictionary(i => i!["auroraId"]!.GetValue<string>(), i => i!);
 
-        var failures = new List<string>();
+        var differences = new List<string>();
         foreach (var item in catalog)
         {
             var auroraId = item!["auroraId"]!.GetValue<string>();
             if (!served.TryGetValue(auroraId, out var server))
             {
-                failures.Add($"{auroraId} is not in the item catalog");
+                differences.Add($"{auroraId} is not in the item catalog");
                 continue;
             }
             foreach (var field in new[] { "name", "elementType", "slot", "hasRules", "weapon", "armor", "magic", "base" })
@@ -92,17 +108,17 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
                 var have = Comparable(server[field]);
                 if (want != have)
                 {
-                    failures.Add($"{auroraId} {field}: catalog.json has {want}, the server {have}");
+                    differences.Add($"{auroraId} {field}: {file} has {want}, the server {have}");
                 }
             }
         }
-        served.Keys.Except(catalog.Select(i => i!["auroraId"]!.GetValue<string>())).Should().BeEmpty("catalog.json lists every reference item");
-        failures.Should().BeEmpty();
+        differences.AddRange(served.Keys.Except(catalog.Select(i => i!["auroraId"]!.GetValue<string>())).Select(id => $"{id} is not in {file}, which lists every item of the test's own"));
+        return differences;
     }
 
     // character legality: the server refuses a pick its choice does not offer, and one whose requirements are not met
     // (a feat needing Strength 13 on a Strength 10 character); a replayed pick may be taken anyway (allowIneligible),
-    // and the choices list then marks it as not legal, with what it needs
+    // and the choices list then marks it as not legal, with what it needs (a DM's exceptions: ReferenceCharacterTests.Legality)
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
     public async Task APick_IsRefusedWhenNotOfferedOrNotEligible_AndAnAllowedExceptionIsMarked()
@@ -113,7 +129,11 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
             <elements>
               <element name="Legality Test Class" type="Class" source="Legality Test" id="ID_TEST_LEGALITY_CLASS">
                 <setters><set name="hd">d8</set></setters>
-                <rules><select type="Feat" name="Legality Feat" supports="Legality Test Feat" /></rules>
+                <rules>
+                  <select type="Feat" name="Legality Feat" supports="Legality Test Feat" />
+                  <select type="Feat" name="Mark Feat" supports="Legality Test Mark" />
+                  <select type="Feat" name="Another Mark Feat" supports="Legality Test Mark" />
+                </rules>
               </element>
               <element name="Open Feat" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_OPEN_FEAT">
                 <supports>Legality Test Feat</supports>
@@ -125,6 +145,16 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
                 <supports>Legality Test Feat</supports>
                 <prerequisite>Strength 13 or higher</prerequisite>
                 <requirements>[str:13]</requirements>
+              </element>
+              <element name="Mark of Doors" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_MARK_DOORS">
+                <supports>Legality Test Mark</supports>
+                <prerequisite>No other mark</prerequisite>
+                <requirements>!ID_TEST_LEGALITY_MARK_STORMS</requirements>
+              </element>
+              <element name="Mark of Storms" type="Feat" source="Legality Test" id="ID_TEST_LEGALITY_MARK_STORMS">
+                <supports>Legality Test Mark</supports>
+                <prerequisite>No other mark</prerequisite>
+                <requirements>!ID_TEST_LEGALITY_MARK_DOORS</requirements>
               </element>
             </elements>
             """, TestContext.CancellationToken);
@@ -174,12 +204,33 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
         picked["name"]!.GetValue<string>().Should().Be("Open Feat");
         picked["warning"]?.GetValue<string>().Should().BeNull();
 
-        // a replayed pick: allowed explicitly, and marked
+        // a replayed pick (an Aurora file's): taken as it is, and marked
         (await Register(Option("Strong Feat"), allowIneligible: true)).StatusCode.Should().Be(HttpStatusCode.OK);
         await builder.SettleAsync();
         var marked = (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == "Legality Feat")!["selected"]!;
         marked["name"]!.GetValue<string>().Should().Be("Strong Feat");
         marked["warning"]!.GetValue<string>().Should().Contain("Strength 13 or higher");
+
+        // two feats that rule each other out: the second choice refuses the other one, the first may change to it
+        async Task<JsonNode> Choice(string name) => (await Get("/builder/choices"))["choices"]!.AsArray().Single(c => c!["name"]!.GetValue<string>() == name)!;
+        async Task<JsonNode> MarkOption(JsonNode slot, string name) =>
+            (await Get($"/builder/selection-rules/{slot["ruleId"]}/options"))["options"]!.AsArray().Single(o => o!["name"]!.GetValue<string>() == name)!;
+        async Task<HttpResponseMessage> Take(JsonNode slot, JsonNode option) =>
+            await api.PostAsJsonAsync($"/api/characters/{builder.CharacterId}/builder/selection-rules/{slot["ruleId"]}/register",
+                new { ParentRegistration = slot["registrationId"]!.GetValue<Guid>(), ElementId = option["elementId"]!.GetValue<Guid>(), AllowIneligible = false }, TestContext.CancellationToken);
+        var (first, second) = (await Choice("Mark Feat"), await Choice("Another Mark Feat"));
+        (await Take(first, await MarkOption(first, "Mark of Doors"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var refused = await MarkOption(second, "Mark of Storms");
+        refused["eligible"]!.GetValue<bool>().Should().BeFalse();
+        (await Take(second, refused)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var other = await MarkOption(first, "Mark of Storms");
+        other["eligible"]!.GetValue<bool>().Should().BeTrue("the current pick is given back first");
+        (await Take(first, other)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await builder.SettleAsync();
+        var changed = (await Choice("Mark Feat"))["selected"]!;
+        changed["name"]!.GetValue<string>().Should().Be("Mark of Storms");
+        changed["warning"]?.GetValue<string>().Should().BeNull();
     }
 
     [TestMethod]
@@ -214,6 +265,21 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
     }
 
     // ---- checks
+
+    /// <summary>
+    /// The background work leaves out a run of the character's rules that would change nothing. So once a character has
+    /// settled, a run asked for on purpose changes nothing either: one left out too early would show here.
+    /// </summary>
+    private static async Task<List<string>> CheckSettledAsync(ReferenceHost host, ReferenceCharacterBuilder builder, string stage)
+    {
+        using var scope = host.Integration.Services.CreateScope();
+        var snapshots = scope.ServiceProvider.GetRequiredService<IPersistence>().GetRepository<ICharacterSnapshotsRepository>();
+        var before = await snapshots.FingerprintAsync(builder.CharacterId);
+        before.Should().NotBeNull();
+        var result = await scope.ServiceProvider.GetRequiredService<IRegistrationProcessor>().ReproccessRegistrations(new CharacterId(builder.CharacterId));
+        result.HasError.Should().BeFalse();
+        return await snapshots.FingerprintAsync(builder.CharacterId) == before ? [] : [$"[{stage}] running the settled character's rules again changed {result.AffectedRows} row(s)"];
+    }
 
     private static async Task<List<string>> CheckAsync(ReferenceCharacterBuilder builder, JsonObject expected, string stage)
     {
@@ -540,7 +606,8 @@ public sealed partial class ReferenceCharacterTests : IntegrationTestBase
                 o.Settings["Aurora:ContentPath"] = content;
                 o.Settings["Aurora:HomebrewPath"] = Path.Combine(root, "homebrew");
                 o.Settings["Aurora:PullRequestsPath"] = Path.Combine(root, "no-pull-requests");
-                o.Settings["FiveETools:Path"] = Path.Combine(root, "no-5etools");
+                // not there, unless a test puts 5etools data of its own in it
+                o.Settings["FiveETools:Path"] = Path.Combine(root, "5etools");
             })
             .Build();
         var host = new ReferenceHost(integration, connection, root);

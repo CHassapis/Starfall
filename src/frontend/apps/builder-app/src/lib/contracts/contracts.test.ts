@@ -60,7 +60,7 @@ describe("the import diagnostics contract", () => {
     expect(values("ImportDiagnosticCode")).toEqual([
       "unreadable-file", "index-entry-missing", "append-target-missing", "grant-unresolved", "class-feature-missing", "subclass-class-missing",
       "element-missing", "choice-unmatched", "invalid-value", "replaces-existing", "stale-revision",
-      "duplicate-id", "element-incomplete", "requirement-unsupported", "text-only", "entries-skipped", "mechanic-recognised", "mechanic-conflict",
+      "duplicate-id", "element-incomplete", "requirement-unsupported", "rule-unsupported", "text-only", "entries-skipped", "mechanic-recognised", "mechanic-conflict",
     ]);
   });
 
@@ -78,6 +78,7 @@ describe("the import diagnostics contract", () => {
     expect(property("ContentJobStatus", "diagnostics")?.items?.$ref).toBe("#/components/schemas/ImportDiagnostic");
     expect(property("AuroraImportResult", "diagnostics")?.items?.$ref).toBe("#/components/schemas/ImportDiagnostic");
     expect(property("ContentJobStatus", "log")?.items?.type).toBe("string");
+    expect(JSON.stringify(property("ContentJobStatus", "characters"))).toContain("#/components/schemas/ContentCharacterReport");
     expect(property("UploadHomebrewResponse", "warnings")?.items?.type).toBe("string");
     expect(checkShape(document, "ImportDiagnostic", { severity: "warning", code: "grant-unresolved", importer: "aurora", message: "x", omitted: null })).toEqual([]);
     expect(checkShape(document, "ImportDiagnostic", { severity: "fatal", code: "grant-unresolved", importer: "aurora" })).toEqual([

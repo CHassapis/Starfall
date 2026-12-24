@@ -60,10 +60,8 @@ export function ingestClasses(ctx: Context) {
       }
       return { type: "entries", name: f.name, entries: inline(f.entries, depth + 1) };
     }
-    if (e.type === "refOptionalfeature") {
-      const [name, source] = String(e.optionalfeature ?? "").split("|");
-      return `{@optfeature ${name}${source ? `|${source}` : ""}}`;
-    }
+    if (e.type === "refOptionalfeature") return `{@optfeature ${String(e.optionalfeature ?? "")}}`;
+    if (e.type === "refFeat") return `{@feat ${String(e.feat ?? "")}}`;
     return Object.fromEntries(Object.entries(e).map(([k, v]) => [k, k === "entries" || k === "items" ? inline(v, depth) : v]));
   };
 

@@ -259,7 +259,18 @@ public static class FightView
             target["conditions"] = conditions;
         }
         var existing = conditions.OfType<JsonObject>().FirstOrDefault(c => string.Equals(c["name"]?.ToString(), name, StringComparison.OrdinalIgnoreCase));
-        if (on && existing is null && whileConcentrating is not null)
+        if (on == existing is not null)
+        {
+            return true; // already as asked: nothing changes, nothing to keep in the history
+        }
+        var before = conditions.DeepClone();
+        // how long a condition taken off had left goes into the history with it, for an undo
+        var lasted = on
+            ? []
+            : (fight["timers"] as JsonArray ?? []).OfType<JsonObject>()
+                .Where(t => t["target"]?.ToString() == combatantId && string.Equals(t["condition"]?.ToString(), name, StringComparison.OrdinalIgnoreCase))
+                .Select(t => t.DeepClone()).ToArray();
+        if (on && whileConcentrating is not null)
         {
             // it lasts while the marker concentrates (a spell they cast): the DM's page ends it with the concentration
             if (fight["timers"] is not JsonArray timers)
@@ -275,15 +286,51 @@ public static class FightView
                 ["concentration"] = whileConcentrating,
             });
         }
-        if (on && existing is null)
+        if (existing is null)
         {
             conditions.Add(new JsonObject { ["name"] = name, ["by"] = by });
         }
-        else if (!on && existing is not null)
+        else
         {
             conditions.Remove(existing);
         }
+        var change = new JsonObject
+        {
+            ["target"] = combatantId,
+            ["before"] = new JsonObject { ["conditions"] = before },
+            ["after"] = new JsonObject { ["conditions"] = conditions.DeepClone() },
+        };
+        if (lasted.Length > 0)
+        {
+            change["timers"] = new JsonArray(lasted);
+        }
+        AddHistory(fight, $"{name} {(on ? "on" : "off")} {target["name"]}", by, change);
         return true;
+    }
+
+    /// <summary>How many history entries a fight keeps (the page's HISTORY_KEPT, lib/rules/encounter.ts).</summary>
+    public const int HistoryKept = 30;
+
+    // one entry of the DM's history, in the page's format (FightHistoryEntry in lib/rules/encounter.ts): the DM can take it back
+    private static void AddHistory(JsonObject fight, string text, string by, JsonObject change)
+    {
+        if (fight["history"] is not JsonArray history)
+        {
+            history = [];
+            fight["history"] = history;
+        }
+        history.Add(new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString("N")[..12],
+            ["at"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["text"] = text,
+            ["by"] = by,
+            ["creatures"] = new JsonArray(change),
+        });
+        while (history.Count > HistoryKept)
+        {
+            history.RemoveAt(0);
+        }
     }
 
     private static int? Number(JsonNode? node) =>

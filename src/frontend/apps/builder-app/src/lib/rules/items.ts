@@ -184,15 +184,27 @@ export function isRangedWeapon(w: WeaponInfo): boolean {
 
 const withRanged = (w: WeaponInfo | null | undefined) => (w && !w.ranged && isRangedWeapon(w) ? { ...w, ranged: true } : w);
 
+/** A magic weapon with figures of its own (a homebrew dagger doing 1d6, a javelin that flies 60/150 ft., a longsword that is light) has its base's others. */
+const ownFigures = (own: WeaponInfo, base: WeaponInfo): WeaponInfo => ({
+  ...base,
+  damage: own.damage,
+  damageType: own.damageType ?? base.damageType,
+  versatile: own.versatile ?? base.versatile,
+  range: own.range ?? base.range,
+  properties: [...new Set([...(base.properties ?? []), ...(own.properties ?? [])])],
+});
+
 export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
   const item = entry.elementId ? catalog.get(entry.elementId) : undefined;
   const chosen = entry.baseElementId ? catalog.get(entry.baseElementId) : undefined;
-  // a magic item that names its weapon or armor outright (the Dagger of the Unbodied's "Dagger") is that weapon even
+  // a magic item that names its weapon or armor outright (a homebrew dagger's "Dagger") is that weapon even
   // when no base was picked for it (the DM gave it, a trade): its finesse, damage type, range and proficiency
   const implied = chosen ? undefined : namedBase(item, catalog);
   const base = chosen ?? implied;
   const custom = entry.custom ?? undefined;
-  const weight = custom?.weight ?? (base ? (base.weight ?? 0) + (item?.weight ?? 0) : (item?.weight ?? 0));
+  // a magic item's own weight is all of it (a Staff of Fire weighs 4 lb., quarterstaff and all); without one it weighs
+  // what it is made from does ("Weapon, +1")
+  const weight = custom?.weight ?? (item?.weight || base?.weight || 0);
   const container = item?.container
     ? { capacity: item.container.capacityLb ?? null, weightless: !!item.container.weightless, detached: !!item.container.detached }
     : custom?.container
@@ -208,8 +220,7 @@ export function resolve(entry: InventoryEntry, catalog: Catalog): Resolved {
     categories: item ? [...new Set([...item.categories, ...(base?.categories ?? [])])] : custom?.category ? [custom.category] : ["Adventuring Gear"],
     magic: !!item?.magic || !!custom?.magic,
     requiresAttunement: !!item?.magic?.attunement || !!custom?.attunement,
-    // a magic weapon with dice of its own (a homebrew "Dagger of the Unbodied" doing 1d6) keeps its base's other figures
-    weapon: withRanged(base?.weapon && item?.weapon ? { ...base.weapon, damage: item.weapon.damage, damageType: item.weapon.damageType ?? base.weapon.damageType } : (base?.weapon ?? item?.weapon)),
+    weapon: withRanged(base?.weapon && item?.weapon ? ownFigures(item.weapon, base.weapon) : (base?.weapon ?? item?.weapon)),
     armor: base?.armor ?? item?.armor,
     container,
   };
@@ -306,8 +317,25 @@ export interface WeightSummary {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** Carried weight (items that count, plus coins at 50 to the pound) against a carrying capacity of STR × 15. */
-export function weight(inventory: Inventory, catalog: Catalog, strength: number, sizeMultiplier = 1): WeightSummary {
+const SIZES = ["TINY", "SMALL", "MEDIUM", "LARGE", "HUGE", "GARGANTUAN", "COLOSSAL"].map((s) => `ID_SIZE_${s}`);
+const MEDIUM = SIZES.indexOf("ID_SIZE_MEDIUM");
+
+/**
+ * What a creature's size makes of its carrying capacity: Tiny halves it, Small and Medium leave it, each size above
+ * doubles it. Powerful Build and its like count one size larger (nothing for a Small creature); the Totem Warrior's bear
+ * doubles it.
+ */
+export function carryingMultiplier(has: ReadonlySet<string>): number {
+  const size = SIZES.findIndex((s) => has.has(s));
+  const counted = (size < 0 ? MEDIUM : size) + (has.has("ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_COUNTS_AS_LARGER") ? 1 : 0);
+  return (counted === 0 ? 0.5 : 2 ** Math.max(0, counted - MEDIUM)) * (has.has("ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_DOUBLED") ? 2 : 1);
+}
+
+/**
+ * Carried weight (items that count, plus coins at 50 to the pound) against a carrying capacity of STR × 15, times what
+ * the creature's size makes of it (carryingMultiplier).
+ */
+export function weight(inventory: Inventory, catalog: Catalog, strength: number, multiplier = 1): WeightSummary {
   const entries = new Map(inventory.items.map((e) => [e.id, resolve(e, catalog)]));
   let carried = 0;
   const contents = new Map<string, number>();
@@ -317,7 +345,7 @@ export function weight(inventory: Inventory, catalog: Catalog, strength: number,
     if (r.entry.containerId) contents.set(r.entry.containerId, (contents.get(r.entry.containerId) ?? 0) + total);
   }
   const coins = COINS.reduce((n, k) => n + (inventory.coins[k] ?? 0), 0) / 50;
-  const capacity = strength * 15 * sizeMultiplier;
+  const capacity = strength * 15 * multiplier;
   const overfull = [...contents.entries()]
     .filter(([id, lb]) => {
       const capacity = entries.get(id)?.container?.capacity;
@@ -515,7 +543,8 @@ export function armorClass(inventory: Inventory, catalog: Catalog, c: CharacterF
     parts,
     armor,
     shield,
-    stealthDisadvantage: !!armor?.armor?.stealthDisadvantage,
+    // mithral armor, an Infiltrator's armor: none, whatever armor it is
+    stealthDisadvantage: !!armor?.armor?.stealthDisadvantage && !c.has.has("ID_INTERNAL_GRANTS_IGNORE_STEALTH_DISADVANTAGE"),
     calculation,
     calculationSource,
   };

@@ -14,8 +14,10 @@ export type SelectionRuleOptionDataModel = {
   source?: string | null;
   /** What it asks of the character, in words ("Artificer Level 6+"). */
   prerequisite?: string | null;
-  /** False when the character does not meet its requirements yet (a plan for a higher level). */
+  /** False when the character does not meet its requirements (a plan for a higher level), or Starfall cannot tell. */
   eligible?: boolean;
+  /** What it asks for that Starfall cannot check, in words ("Planescape Campaign"): taken when the DM agrees. */
+  askDm?: string | null;
   /** For a spell: its level (0 = cantrip), school and casting figures. */
   spell?: SpellOptionDataModel | null;
 };
@@ -76,6 +78,8 @@ export type StatisticGroupDataModel = {
 export type RegisterSelectionRequest = {
   parentRegistration: string;
   elementId: string;
+  /** The player's DM agreed to it, although its requirements are not (known to be) met: kept on record. */
+  dmAgreed?: boolean;
 };
 
 export type RegisterSelectionResponse = {

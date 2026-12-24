@@ -4,6 +4,7 @@ import { describeRoll, parseDice, roll } from "./dice";
 import { entryKey, keyFromParam } from "./keys";
 import { filterRows, matchScore, normalize, selectionFromParams, selectionToParams } from "./search";
 import { componentsText, durationText, levelSchoolText, rangeText, timeText } from "./spell-text";
+import cases from "./tag-cases.json";
 import { displayText, parseTags, plainTagText, splitArgs, stripTags, type TagNode } from "./tags";
 import type { IndexRow } from "./types";
 
@@ -35,6 +36,13 @@ describe("tags", () => {
     expect(plainTagText({ tag: "atkr", args: ["m,r"], text: "m,r" })).toBe("Melee or Ranged Attack Roll:");
     expect(plainTagText({ tag: "actSave", args: ["wis"], text: "wis" })).toBe("Wisdom Saving Throw:");
     expect(plainTagText({ tag: "scaledamage", args: ["2d6", "1-9", "1d6"], text: "" })).toBe("1d6");
+  });
+});
+
+describe("what a tag shows", () => {
+  // the server's importer reads the same file (FiveEToolsTextTests)
+  it.each(cases.cases)("reads $text", ({ text, reads }) => {
+    expect(stripTags(text)).toBe(reads);
   });
 });
 
@@ -80,6 +88,8 @@ describe("spell wording", () => {
     expect(levelSchoolText(3, "N")).toBe("Level 3 Necromancy");
     expect(timeText([{ number: 1, unit: "reaction", condition: "which you take when hit" }], true)).toBe("1 reaction, which you take when hit");
     expect(timeText([{ number: 10, unit: "minute" }])).toBe("10 minutes");
+    // a spell with two uses says which casting time is whose
+    expect(timeText([{ number: 1, unit: "action", note: "Growing" }, { number: 8, unit: "hour", note: "Resting" }], true)).toBe("1 action (Growing) or 8 hours (Resting)");
     expect(rangeText({ type: "cone", distance: { type: "feet", amount: 15 } })).toBe("Self (15-foot cone)");
     expect(rangeText({ type: "point", distance: { type: "touch" } })).toBe("Touch");
     expect(componentsText({ v: true, s: true, m: { text: "a pinch of salt", cost: 10 } }, true)).toBe("V, S, M (a pinch of salt)");

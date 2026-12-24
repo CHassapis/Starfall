@@ -46,13 +46,13 @@ public sealed class ProcessingEventHandler : IDomainEventHandler<RegistrationCre
             var registration = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationAsync(new(raisedEvent.RegistrationId));
             if (registration is not null && (await _elements.GetElementsReferencedByRequirements()).Contains(registration.AssociatedElementId.Value))
             {
-                await _registrationProcessor.ReproccessRegistrations(registration.CharacterId);
+                await _registrationProcessor.ReprocessIfChanged(registration.CharacterId);
             }
             // likewise an element with a rule for a statistic that requirements test: a species' walking speed
             // decides Fast Movement's "[innate speed:1]", whichever of the two the character gained first
             else if (registration is not null && await ChangesTestedStatistic(registration.AssociatedElementId.Value))
             {
-                await _registrationProcessor.ReproccessRegistrations(registration.CharacterId);
+                await _registrationProcessor.ReprocessIfChanged(registration.CharacterId);
             }
         }
         catch (Exception ex)

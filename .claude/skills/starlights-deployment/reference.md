@@ -1,10 +1,10 @@
 # Commands
 
 ```bash
-# secrets, never printed
+# secrets: never printed, never on a command line (`ps` shows those to every process of the machine)
 ENV=~/homelab/compose/starlights/.env
 SA=$(grep -E '^STARLIGHTS_SA_PASSWORD=' $ENV | cut -d= -f2-); MASTER=$(grep -E '^STARLIGHTS_MASTER_PASSWORD=' $ENV | cut -d= -f2-)
-sql() { docker exec starlights-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA" -b -h -1 -W -Q "$1"; }
+sql() { SQLCMDPASSWORD="$SA" docker exec -e SQLCMDPASSWORD starlights-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -h -1 -W -Q "$1"; }
 
 # backup before a deploy
 bak="/var/opt/mssql/backup/starlights-$(date +%Y%m%d-%H%M%S)-pre-<what>.bak"
@@ -12,25 +12,26 @@ sql "BACKUP DATABASE starlights TO DISK = N'$bak' WITH COPY_ONLY, INIT, CHECKSUM
 docker tag starlights-web:latest starlights-web:rollback-<old>; docker tag starlights-backend:latest starlights-backend:rollback-<old>
 
 # admin token and status
-TOKEN=$(curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"password\":\"$MASTER\"}" http://127.0.0.1:8093/api/admin/unlock | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
-curl -fsS -H "X-Player-Token: $TOKEN" http://127.0.0.1:8093/api/admin/status   # commit, migrations, counts
+TOKEN=$(printf '{"password":"%s"}' "$MASTER" | curl -fsS -X POST -H 'Content-Type: application/json' -d @- http://127.0.0.1:8093/api/admin/unlock | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+curl -fsS -H @<(printf 'X-Player-Token: %s\n' "$TOKEN") http://127.0.0.1:8093/api/admin/status   # commit, migrations, counts
 
-# re-import (after an importer change)
-cd ~/homelab/scripts; for i in AuroraLegacy.index pull-requests homebrew 5etools starlights; do ./starlights-admin.sh import $i --replace; done; ./starlights-admin.sh reprocess
+# re-import (after an importer change): --update re-creates only the elements whose stored XML differs
+cd ~/homelab/scripts; for i in AuroraLegacy.index pull-requests homebrew starlights 5etools; do ./starlights-admin.sh import $i --update; done; ./starlights-admin.sh reprocess
 
 # character snapshot (before/after must match)
-python3 ~/homelab/scripts/starlights-snapshot.py http://localhost:8093/api "$MASTER" > before.json
+STARLIGHTS_MASTER_PASSWORD="$MASTER" python3 ~/homelab/scripts/starlights-snapshot.py http://localhost:8093/api > before.json
 
-# every sheet as a PDF through the web app (pw/ was deleted 2026-11-23: put sheet-pdfs.mjs back first)
-docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v ~/.cache/starlights-test/pw:/w -w /w \
-  mcr.microsoft.com/playwright:v1.55.0-noble node sheet-pdfs.mjs "$TOKEN" http://127.0.0.1:8093 /w/out
+# the printed sheets the test copy's web app makes, against the form values of Aurora's own PDFs
+~/homelab/scripts/starlights-test-copy.sh compare-sheet
 
-# web tests from a worktree $W (node_modules from the main checkout, read-only)
-M=~/starlights/src/frontend
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -v "$W/src/frontend:/w" -v "$M/node_modules:/w/node_modules:ro" \
-  -v "$M/apps/builder-app/node_modules:/w/apps/builder-app/node_modules:ro" --tmpfs /w/apps/builder-app/node_modules/.vite:mode=1777 \
-  --tmpfs /w/apps/builder-app/node_modules/.vite-temp:mode=1777 -w /w/apps/builder-app node:22-slim npx vitest run
-# then remove the empty root-owned mount points: docker run --rm -v "$W/src/frontend:/f" alpine rmdir … node_modules dirs
+# web tests from a worktree $W (packages and the built API client from the main checkout, read-only)
+M=~/starlights/src/frontend; F=/w/src/frontend; A=apps/builder-app; C=packages/api-client
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -v "$W:/w" -v "$M/node_modules:$F/node_modules:ro" \
+  -v "$M/$A/node_modules:$F/$A/node_modules:ro" -v "$M/$C/node_modules:$F/$C/node_modules:ro" -v "$M/$C/dist:$F/$C/dist:ro" \
+  --tmpfs $F/$A/node_modules/.vite:mode=1777 --tmpfs $F/$A/node_modules/.vite-temp:mode=1777 --tmpfs $F/$A/.tmp:mode=1777 \
+  -w $F/$A node:22-slim npx vitest run   # one file: … vitest run src/lib/rules/battle.test.ts
+# then remove the empty mount points Docker made in the worktree
+docker run --rm -v "$W/src/frontend:/f" -w /f alpine rmdir $A/node_modules $A/.tmp node_modules $C/node_modules $C/dist
 
 # rollback (before cleanup)
 git -C ~/starlights checkout <old>; docker tag starlights-backend:rollback-<old> starlights-backend; docker tag starlights-web:rollback-<old> starlights-web

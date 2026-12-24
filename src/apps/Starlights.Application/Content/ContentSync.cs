@@ -22,7 +22,16 @@ public sealed record ContentJobStatus(bool Running, string? Step, IReadOnlyList<
 
     /// <summary>The run's imports' elements in full, in part or as text only, and what they skipped, added up.</summary>
     public ImportEntryCounts Entries { get; init; } = ImportEntryCounts.None;
+
+    /// <summary>What the run did to the characters: null until it has run them through the rules again.</summary>
+    public ContentCharacterReport? Characters { get; init; }
 }
+
+/// <summary>
+/// The characters after a content update: how many were run through the rules again, those that could not be (still as
+/// they were), and what changed for whom (nothing listed: no character's figures, features or spells moved).
+/// </summary>
+public sealed record ContentCharacterReport(int Updated, IReadOnlyList<string> Failed, IReadOnlyList<CharacterChange> Changed);
 
 /// <summary>One content source as this server has it: the commit or release in use, when it last changed and was checked.</summary>
 public sealed record ContentSourceStatus(string Name, string Link, string? Commit, string? Version, string? VersionDate, DateTimeOffset? ChangedAt, DateTimeOffset? CheckedAt);
@@ -66,8 +75,8 @@ public sealed record ContentCheckResponse(DateTimeOffset CheckedAt, bool Cached,
 /// Brings in the content from the two GitHub links an admin gives (Aurora Legacy's elements and the 5etools data),
 /// when the install manages its own content (Content:SelfManaged, the self-hosting kit): downloads each repository at
 /// its newest commit (skipped when nothing changed), sets up the base rules on an empty database, imports Aurora
-/// Legacy, the 5etools deities and the built-in extras, builds the Compendium of Lore, and runs every character
-/// through the rules again. One run at a time, in the background; the Content page shows its steps.
+/// Legacy, what only 5etools has, the built-in extras and the group's homebrew, builds the Compendium of Lore, and runs
+/// every character through the rules again. One run at a time, in the background; the Content page shows its steps.
 /// </summary>
 public sealed partial class ContentSync
 {
@@ -83,6 +92,7 @@ public sealed partial class ContentSync
     private readonly List<string> _log = [];
     private readonly List<ImportDiagnostic> _diagnostics = [];
     private ImportEntryCounts _entries = ImportEntryCounts.None;
+    private ContentCharacterReport? _characters;
     private bool _running;
     private string? _step;
     private DateTimeOffset? _started, _finished;
@@ -157,7 +167,7 @@ public sealed partial class ContentSync
     {
         lock (_gate)
         {
-            return new ContentJobStatus(_running, _step, [.. _log], _started, _finished, _succeeded) { Diagnostics = [.. _diagnostics], Entries = _entries };
+            return new ContentJobStatus(_running, _step, [.. _log], _started, _finished, _succeeded) { Diagnostics = [.. _diagnostics], Entries = _entries, Characters = _characters };
         }
     }
 
@@ -353,6 +363,7 @@ public sealed partial class ContentSync
             _log.Clear();
             _diagnostics.Clear();
             _entries = ImportEntryCounts.None;
+            _characters = null;
             _started = DateTimeOffset.UtcNow;
             _finished = null;
             _succeeded = null;
@@ -447,8 +458,25 @@ public sealed partial class ContentSync
             }
         }
 
+        // every character as it is before the new content, to say afterwards what the update changed for whom
+        IReadOnlyDictionary<Guid, CharacterState> before = new Dictionary<Guid, CharacterState>();
+        if (auroraChanged || fiveEChanged)
+        {
+            Step("Noting every character as it is now");
+            using var scope = _scopes.CreateScope();
+            before = await scope.ServiceProvider.GetRequiredService<CharacterReprocessing>().StatesAsync();
+        }
+
+        // the homebrew last: it may name what the books only just brought. Its files have not changed, so its entries are made
+        // again only where this version of Starfall reads them another way
         var imported = 0;
-        foreach (var (index, changed, what) in new[] { ("AuroraLegacy.index", auroraChanged, "Aurora Legacy"), ("5etools", auroraChanged || fiveEChanged, "what 5etools has and Aurora Legacy lacks"), ("starlights", auroraChanged || fiveEChanged, "the built-in extras") })
+        foreach (var (index, changed, what) in new[]
+        {
+            ("AuroraLegacy.index", auroraChanged, "Aurora Legacy"),
+            ("5etools", auroraChanged || fiveEChanged, "what 5etools has and Aurora Legacy lacks"),
+            ("starlights", auroraChanged || fiveEChanged, "the built-in extras"),
+            (AuroraImporterIndex.Homebrew, auroraChanged || fiveEChanged, "your homebrew"),
+        })
         {
             if (!changed)
             {
@@ -474,19 +502,20 @@ public sealed partial class ContentSync
 
         if (imported > 0)
         {
-            Step("Bringing new choices to every character");
+            Step("Bringing the new content to every character");
             using var scope = _scopes.CreateScope();
-            var characters = await scope.ServiceProvider.GetRequiredService<IPersistence>().GetRepository<ICharactersRepository>().GetCharactersAsync();
-            var processor = scope.ServiceProvider.GetRequiredService<IRegistrationProcessor>();
-            var count = 0;
-            foreach (var character in characters.ToList())
+            var reprocessing = scope.ServiceProvider.GetRequiredService<CharacterReprocessing>();
+            var result = await reprocessing.RunAsync();
+            var changed = CharacterReprocessing.Compare(before, await reprocessing.StatesAsync());
+            lock (_gate)
             {
-                if (!(await processor.ReproccessRegistrations(character.Id)).HasError)
-                {
-                    count++;
-                }
+                _characters = new ContentCharacterReport(result.Characters, result.Failed, changed);
             }
-            Write($"{count} characters updated");
+            Write($"{result.Characters} characters updated; the figures, features or spells of {changed.Count} changed");
+            foreach (var name in result.Failed)
+            {
+                Write($"NOT updated: {name} (still as before; see the server's log)");
+            }
         }
 
         Save(Settings() with { AuroraCommit = auroraCommit, FiveEToolsCommit = fiveECommit, UpdatedAt = DateTimeOffset.UtcNow });

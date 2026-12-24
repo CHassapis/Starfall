@@ -26,6 +26,9 @@ internal sealed partial class FiveEToolsAuroraIndex
         ["item"] = ["Magic Item"],
     };
 
+    // equipment to Aurora, though 5etools lists some of it as magic ("Barking Box", "Whistle-Stick")
+    private static readonly string[] Gear = ["Item", "Weapon", "Armor"];
+
     private readonly Dictionary<string, AuroraCatalogElement> _byId;
     private readonly Dictionary<string, HashSet<string>> _namesByFamily = [];
     private readonly Dictionary<string, List<(string Source, string Words)>> _wordsByFamily = [];
@@ -63,15 +66,46 @@ internal sealed partial class FiveEToolsAuroraIndex
         _namesByFamily.TryGetValue(family, out var known) && names.Any(n => Variants(n).Any(known.Contains));
 
     /// <summary>
-    /// Whether the book has an entry of this kind whose name holds this one's words, or the other way round: the same
-    /// thing named a little differently ("Unbroken Air" is Aurora's "Fist of Unbroken Air").
+    /// Whether the book has the same thing under a slightly different name: one that holds the other's words ("Unbroken
+    /// Air" is Aurora's "Fist of Unbroken Air"), the same words in another order ("+1 Moon Sickle" is its "Moon Sickle,
+    /// +1"), or a name one letter off (its "Quadrix Primer" is the Quandrix Primer).
     /// </summary>
     public bool HasSimilar(string family, string name, string book)
     {
-        var words = $" {Words(name)} ";
-        return words.Trim().Length > 0 && _wordsByFamily.TryGetValue(family, out var known) && known.Any(k =>
-            string.Equals(k.Source, book, StringComparison.OrdinalIgnoreCase) && ($" {k.Words} ".Contains(words, StringComparison.Ordinal) || words.Contains($" {k.Words} ", StringComparison.Ordinal)));
+        var own = Words(name);
+        if (own.Length == 0 || !_wordsByFamily.TryGetValue(family, out var known))
+        {
+            return false;
+        }
+        var (words, sorted) = ($" {own} ", Sorted(own));
+        return known.Any(k => string.Equals(k.Source, book, StringComparison.OrdinalIgnoreCase)
+            && ($" {k.Words} ".Contains(words, StringComparison.Ordinal) || words.Contains($" {k.Words} ", StringComparison.Ordinal) || OneLetterApart(Sorted(k.Words), sorted)));
     }
+
+    private static string Sorted(string words) => string.Join(' ', words.Split(' ').Order(StringComparer.Ordinal));
+
+    // the same, or one letter changed, missing or extra in a name long enough for that to be a slip; "+1" and "+2" are two things
+    private static bool OneLetterApart(string a, string b)
+    {
+        if (a == b)
+        {
+            return true;
+        }
+        if (Math.Min(a.Length, b.Length) < 10 || Math.Abs(a.Length - b.Length) > 1 || !a.Where(char.IsDigit).SequenceEqual(b.Where(char.IsDigit)))
+        {
+            return false;
+        }
+        var start = a.Zip(b).TakeWhile(p => p.First == p.Second).Count();
+        var end = a.Reverse().Zip(b.Reverse()).TakeWhile(p => p.First == p.Second).Count();
+        return start + end >= Math.Max(a.Length, b.Length) - 1;
+    }
+
+    /// <summary>
+    /// Whether Aurora has this item of this book as ordinary equipment. Only of this book: a setting's "Powered Armor"
+    /// says nothing about another's.
+    /// </summary>
+    public bool HasGear(string name, string book) =>
+        Gear.Any(type => _byTypeAndName[Key(type, Words(name))].Any(e => string.Equals(e.Source, book, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>The Aurora elements of a type by name; the ones of the given book (or edition) first.</summary>
     public IEnumerable<AuroraCatalogElement> Find(string type, string name, string? source = null, bool? edition2024 = null) =>

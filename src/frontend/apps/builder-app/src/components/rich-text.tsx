@@ -24,7 +24,9 @@ function Line({ parts }: { parts: Inline[] }) {
   );
 }
 
-export function RichText({ text, className }: { text: string; className?: string }) {
+/** `level`: the level of the text's headings on its page, one below the heading the text stands under. */
+export function RichText({ text, className, level = 4 }: { text: string; className?: string; level?: 2 | 3 | 4 }) {
+  const Heading = `h${level}` as const;
   const blocks = useMemo(() => parseRichText(text), [text]);
   const prefix = useId().replace(/:/g, "");
   const headings = blocks.filter((b) => b.kind === "heading");
@@ -32,21 +34,21 @@ export function RichText({ text, className }: { text: string; className?: string
   return (
     <div className={cn("space-y-2 text-sm leading-relaxed", className)}>
       {contents && (
-        <nav aria-label="Sections" className="flex flex-wrap gap-x-3 gap-y-1 rounded-md border bg-muted/30 px-3 py-2 text-xs">
+        <div role="group" aria-label="Sections" className="flex flex-wrap gap-x-3 gap-y-1 rounded-md border bg-muted/30 px-3 py-2 text-xs">
           {headings.map((h) => (
             <a key={h.id} href={`#${prefix}-${h.id}`} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
               {h.text.length > 40 ? `${h.text.slice(0, 38)}…` : h.text}
             </a>
           ))}
-        </nav>
+        </div>
       )}
       {blocks.map((b, i) => {
         switch (b.kind) {
           case "heading":
             return (
-              <h4 key={i} id={`${prefix}-${b.id}`} className="scroll-mt-20 pt-2 text-xs font-semibold uppercase tracking-wider text-foreground/80 first:pt-0">
+              <Heading key={i} id={`${prefix}-${b.id}`} className="scroll-mt-20 pt-2 text-xs font-semibold uppercase tracking-wider text-foreground/80 first:pt-0">
                 {b.text}
-              </h4>
+              </Heading>
             );
           case "list": {
             const List = b.ordered ? "ol" : "ul";

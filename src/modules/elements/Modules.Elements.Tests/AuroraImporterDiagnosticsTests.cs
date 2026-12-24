@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Starlights.Modules.Elements.Data;
 using Starlights.Modules.Elements.Domain;
+using Starlights.Modules.Elements.Domain.Components;
 using Starlights.Modules.Elements.Integration;
 using Starlights.Modules.Elements.Services;
 using Starlights.Modules.Elements.Services.FiveETools;
@@ -14,6 +15,7 @@ namespace Starlights.Modules.Elements.Tests;
 public class AuroraImporterDiagnosticsTests
 {
     private string _root = null!;
+    private readonly List<Element> _added = [];
 
     [TestInitialize]
     public void Setup()
@@ -52,6 +54,7 @@ public class AuroraImporterDiagnosticsTests
     {
         var repository = new Mock<IElementsRepository>();
         repository.Setup(x => x.GetElementSummariesAsync()).ReturnsAsync([]);
+        repository.Setup(x => x.Add(It.IsAny<Element>())).Callback<Element>(_added.Add);
         var persistence = new Mock<IPersistence>();
         persistence.Setup(x => x.GetRepository<IElementsRepository>()).Returns(repository.Object);
         var importer = new AuroraImporter(
@@ -166,7 +169,7 @@ public class AuroraImporterDiagnosticsTests
         result.Diagnostics.Where(d => d.Code == ImportDiagnosticCode.TextOnly).Should().NotContain(d => d.ElementId == "ID_5ETOOLS_CLASS_TST_TESTER", "a class is not a feature");
         result.Diagnostics.Where(d => d.Severity != ImportDiagnosticSeverity.Info).Should().OnlyContain(d => d.Severity == ImportDiagnosticSeverity.Warning);
         result.Diagnostics.Single(d => d.Code == ImportDiagnosticCode.SubclassClassMissing).Message
-            .Should().Be("Lost Path is a subclass of Nobody (Test Book), a class neither Aurora nor 5etools has here; it was left out.");
+            .Should().Be("Lost Path is a subclass of Nobody (Test Book), a class Starfall does not have; it was left out.");
     }
 
     [TestMethod]
@@ -226,6 +229,56 @@ public class AuroraImporterDiagnosticsTests
     }
 
     [TestMethod]
+    public async Task ARuleThatCannotBeApplied_IsLeftOutAndReported_AndTheRestOfTheElementWorks()
+    {
+        Homebrew("odd.xml", """
+            <elements>
+              <element name="Brew Odd" type="Feat" source="Brew" id="ID_BREW_ODD">
+                <rules>
+                  <stat name="strength" value="1" />
+                  <replace id="ID_BREW_SOMETHING" />
+                  <stat name="wisdom" />
+                  <stat name="charisma" value="1" level="fifth" />
+                  <select name="Brew Untyped" supports="Brew" />
+                </rules>
+              </element>
+              <element name="Brew Whole" type="Feat" source="Brew" id="ID_BREW_WHOLE"><rules><stat name="dexterity" value="1" level="" /></rules></element>
+            </elements>
+            """);
+
+        var result = await ImportAsync(AuroraImporterIndex.Homebrew);
+
+        result.Entries.Should().Be(new ImportEntryCounts(Complete: 1, Partial: 1, TextOnly: 0, Skipped: 0));
+        result.Diagnostics.Should().OnlyContain(d => d.Severity == ImportDiagnosticSeverity.Warning && d.Code == ImportDiagnosticCode.RuleUnsupported && d.ElementId == "ID_BREW_ODD" && d.File == "homebrew/odd.xml");
+        result.Diagnostics.Select(d => d.Message).Should().BeEquivalentTo(
+            "Brew Odd has a rule that was left out: <replace> is not a kind of rule Starfall knows.",
+            "Brew Odd has a rule that was left out: a statistic needs a name and a value.",
+            "Brew Odd has a rule that was left out: its level \"fifth\" is not a number.",
+            "Brew Odd has a rule that was left out: a choice needs a type.");
+        result.Diagnostics.Select(d => d.Detail).Should().Contain("""<stat name="charisma" value="1" level="fifth" />""", "the rule as written is what someone fixing the file looks for");
+    }
+
+    [TestMethod]
+    public async Task AChoiceWithoutAName_GoesByItsElements()
+    {
+        // Aurora's content has one (a skill proficiency of a playtest subclass): the choice was left out without a word
+        Homebrew("nameless.xml", """
+            <elements>
+              <element name="Brew Studies" type="Feat" source="Brew" id="ID_BREW_STUDIES"><rules><select type="Feat" supports="Brew Study" /></rules></element>
+              <element name="Brew Listed" type="Feat" source="Brew" id="ID_BREW_LISTED"><rules><select type="List"><item id="1">One</item><item id="2">Two</item></select></rules></element>
+              <element name="Brew Study One" type="Feat" source="Brew" id="ID_BREW_STUDY_ONE"><supports>Brew Study</supports><rules><stat name="strength" value="1" /></rules></element>
+            </elements>
+            """);
+
+        var result = await ImportAsync(AuroraImporterIndex.Homebrew);
+
+        result.Diagnostics.Should().BeEmpty();
+        _added.SelectMany(e => e.GetComponents<SelectionRuleComponent>().Select(c => (e.Name, Choice: c.Name))).Should().BeEquivalentTo(
+            [("Brew Studies", "Brew Studies"), ("Brew Listed", "Brew Listed")]);
+        result.ImportedByType["List"].Should().Be(2, "its listed answers are options too");
+    }
+
+    [TestMethod]
     public async Task StarfallsOwnContent_RepeatsNoId_OfTheContent()
     {
         (await ImportAsync(AuroraImporterOptions.BuiltInIndex)).Diagnostics.Should().NotContain(d => d.Code == ImportDiagnosticCode.DuplicateId);
@@ -244,12 +297,18 @@ public class AuroraImporterDiagnosticsTests
               "class": [
                 { "name": "Lab Rat", "source": "UATest", "hd": { "faces": 8 } },
                 { "name": "Old Tester", "source": "TST", "reprintedAs": ["Tester|XTST"], "hd": { "faces": 8 } },
-                { "name": "Sidekick", "source": "TST", "isSidekick": true, "hd": { "faces": 8 } }
+                { "name": "Sidekick", "source": "TST", "isSidekick": true, "hd": { "faces": 8 } },
+                { "name": "Themed Tester", "source": "TST", "reskinOf": ["Tester|TST"], "hd": { "faces": 8 } }
               ]
             }
             """);
-        // Aurora's core content has a Test Feat
-        File.WriteAllText(Path.Combine(data, "feats.json"), """{"feat": [{ "name": "Test Feat", "source": "TST", "entries": ["The same feat."] }]}""");
+        // Aurora's core content has a Test Feat; another book makes a feat of its own of it
+        File.WriteAllText(Path.Combine(data, "feats.json"), """
+            {"feat": [
+              { "name": "Test Feat", "source": "TST", "entries": ["The same feat."] },
+              { "name": "Edited Feat", "source": "TST", "_copy": { "name": "Test Feat", "source": "TST" } }
+            ]}
+            """);
         // an Unearthed Arcana subrace of a 5etools species: looked at for the species and again for subraces of Aurora's
         File.WriteAllText(Path.Combine(data, "races.json"), """
             {
@@ -262,11 +321,13 @@ public class AuroraImporterDiagnosticsTests
 
         result.Diagnostics.Where(d => d.Code == ImportDiagnosticCode.EntriesSkipped).Select(d => (d.Severity, d.Detail, d.Count, d.Message)).Should().Equal(
             (ImportDiagnosticSeverity.Info, "aurora-has-it", 1, "1 5etools entry left out: already in the Aurora content, whose version is used."),
+            (ImportDiagnosticSeverity.Info, "copied-entry", 1, "1 5etools entry left out: another entry with edits, which are not used; the original is, where Aurora or 5etools has it."),
             (ImportDiagnosticSeverity.Info, "not-for-players", 1, "1 5etools entry left out: not for player characters (sidekicks, NPC species)."),
             (ImportDiagnosticSeverity.Info, "reprinted", 1, "1 5etools entry left out: reprinted in a later book, whose printing is used instead."),
+            (ImportDiagnosticSeverity.Info, "reskin", 1, "1 5etools entry left out: a themed name for another class (World of Warcraft's Mage is the Wizard): that class is used, and features the theme changes are not translated."),
             (ImportDiagnosticSeverity.Info, "unearthed-arcana", 2, "2 5etools entries left out: Unearthed Arcana or Plane Shift, which Starfall leaves out like the Aurora import."));
         result.Diagnostics.Where(d => d.Code == ImportDiagnosticCode.EntriesSkipped).Should().OnlyContain(d => d.Importer == ImportDiagnosticImporter.FiveETools && d.File == "5etools/content.xml");
-        result.Entries.Skipped.Should().Be(5);
+        result.Entries.Skipped.Should().Be(7);
         (await ImportAsync(AuroraImporterIndex.Homebrew, "5etools-skips")).Diagnostics.Should().NotContain(d => d.Code == ImportDiagnosticCode.EntriesSkipped);
     }
 

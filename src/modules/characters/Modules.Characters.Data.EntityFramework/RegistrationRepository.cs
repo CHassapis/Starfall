@@ -33,18 +33,6 @@ internal class RegistrationRepository : RepositoryBase<Registration>, IRegistrat
         return Task.FromResult(false);
     }
 
-    public Task<bool> DeleteRegistrationsAsync(CharacterId id)
-    {
-        var toRemove = Entities.Where(r => r.CharacterId == id);
-        if (toRemove.Any())
-        {
-            Entities.RemoveRange(toRemove);
-            return Task.FromResult(true);
-        }
-
-        return Task.FromResult(false);
-    }
-
     public async Task<Registration?> GetRegistrationAsync(RegistrationId id)
     {
         var registration = await Entities

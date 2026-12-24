@@ -23,11 +23,6 @@ public interface ICharactersRepository : IRepository
     Task<IEnumerable<Character>> GetCharactersAsync();
 
     /// <summary>
-    /// Deletes a character by its identifier.
-    /// </summary>
-    Task<bool> DeleteCharacterAsync(CharacterId identifier);
-
-    /// <summary>
     /// Holds the characters' rows until the lock is committed or disposed, in one transaction: a request that reads
     /// a character, checks it (a revision, a purse) and writes it waits while another does the same, and then reads
     /// what that one saved, so neither overwrites the other. Take it before loading those characters.

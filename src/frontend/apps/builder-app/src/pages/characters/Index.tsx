@@ -36,7 +36,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 
 import { CardWrapper } from "./components/card-wrapper";
-import { PortraitDrop } from "./components/portrait-drop";
+import { ON_THE_CARD, PortraitDrop } from "./components/portrait-drop";
+import { cn } from "@/lib/utils";
 
 function CharacterItem({
   title,
@@ -80,12 +81,12 @@ function CharacterItem({
           >
             {isLarge ? (
               <>
-                <h3 className="text-lg! sm:text-3xl! text-white mb-0">{title}</h3>
+                <h2 className="text-lg! sm:text-3xl! font-semibold text-white mb-0">{title}</h2>
                 <p className="text-sm sm:text-base">{description}</p>
               </>
             ) : (
               <>
-                <h3 className="text-base sm:text-base! text-white mb-0 leading-5">{title}</h3>
+                <h2 className="text-base sm:text-base! font-semibold text-white mb-0 leading-5">{title}</h2>
                 <p className="text-xs opacity-60 uppercase">{description}</p>
               </>
             )}
@@ -117,11 +118,10 @@ function CharacterDetailsDrawer({ card }: { card: CharacterCard }) {
   return (
     <>
       <Drawer>
-        <DrawerTrigger>
+        <DrawerTrigger asChild>
           <Button size="icon" variant={"ghost"} className="absolute inset-e-1 top-1 rounded-lg ">
-            {/* <MoreVerticalIcon /> */}
             <MenuIcon />
-            <span className="sr-only">Like</span>
+            <span className="sr-only">{card.name}: more</span>
           </Button>
         </DrawerTrigger>
         <DrawerContent>
@@ -140,13 +140,17 @@ function CharacterDetailsDrawer({ card }: { card: CharacterCard }) {
               <Separator className="my-4" />
               <div className="flex flex-col gap-4">
                 <div className="flex items-center gap-4">
-                  <Button variant={"outline"} className="flex-1 border-none">
-                    <AnvilIcon />
-                    <span className="text-xs text-center">Build</span>
+                  <Button variant={"outline"} className="flex-1 border-none" asChild>
+                    <Link to={`/characters/${card.characterId}`}>
+                      <AnvilIcon />
+                      <span className="text-xs text-center">Build</span>
+                    </Link>
                   </Button>
-                  <Button variant={"outline"} className="flex-1 border-none">
-                    <FileSpreadsheetIcon />
-                    <span className="text-xs text-center">Sheet</span>
+                  <Button variant={"outline"} className="flex-1 border-none" asChild>
+                    <Link to={`/characters/${card.characterId}/play`}>
+                      <FileSpreadsheetIcon />
+                      <span className="text-xs text-center">Sheet</span>
+                    </Link>
                   </Button>
                   <Button variant={"outline"} className="flex-1 border-none" onClick={() => exportCard(card)}>
                     <DownloadIcon />
@@ -156,9 +160,7 @@ function CharacterDetailsDrawer({ card }: { card: CharacterCard }) {
                     <AlertDialogTrigger asChild>
                       <Button variant={"destructive"} size={"icon"} disabled={deleteCharacter.isPending} className="">
                         <Trash2Icon />
-                        {/* Delete
-                        <span className="sr-only">Delete</span> */}
-                        {/* <span className="text-xs text-center">Delete</span> */}
+                        <span className="sr-only">Delete</span>
                       </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
@@ -278,10 +280,10 @@ function CharactersCollection({ showAll }: { showAll: boolean }) {
                   variant={"secondary"}
                   title="Export character (for another Starfall server)"
                   onClick={() => exportCard(card)}
-                  className="absolute inset-e-11 top-3 rounded-lg size-6 hidden group-hover:flex opacity-100 hover:opacity-100"
+                  className={cn("absolute inset-e-11 top-3 rounded-lg size-6", ON_THE_CARD)}
                 >
                   <DownloadIcon className="size-3.5" />
-                  <span className="sr-only">Export character</span>
+                  <span className="sr-only">Export {card.name}</span>
                 </Button>
               )}
 
@@ -291,10 +293,10 @@ function CharactersCollection({ showAll }: { showAll: boolean }) {
                     <Button
                       variant={"destructive"}
                       disabled={deleteCharacter.isPending}
-                      className="absolute inset-e-3 top-3 rounded-lg size-6 hidden group-hover:flex opacity-100 hover:opacity-100"
+                      className={cn("absolute inset-e-3 top-3 rounded-lg size-6", ON_THE_CARD)}
                     >
                       <Trash2Icon className="size-3.5" />
-                      <span className="sr-only">Delete</span>
+                      <span className="sr-only">Delete {card.name}</span>
                     </Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
@@ -347,7 +349,9 @@ function CharactersPageContent() {
           <Card data-ornament="restrained" className="rounded-lg shadow-none">
             {/* phones: the actions go under the title and wrap, instead of running off the screen */}
             <CardHeader className="border-b max-md:flex max-md:flex-col">
-              <CardTitle className="mb-3">{showAll ? "Everyone's Characters" : `${player}'s Characters`}</CardTitle>
+              <CardTitle role="heading" aria-level={1} className="mb-3">
+                {showAll ? "Everyone's Characters" : `${player}'s Characters`}
+              </CardTitle>
               <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span>Playing as {player}.</span>
                 <button type="button" className="underline" onClick={() => setPlayer(null)}>
@@ -367,8 +371,8 @@ function CharactersPageContent() {
                 <ButtonGroup className="max-sm:flex-wrap max-sm:gap-2 max-sm:[&>*]:rounded-md! max-sm:[&>*]:border-l!">
                   {player && <AuroraImportDialog player={player} />}
                   {player && <StarlightsImportDialog player={player} />}
-                  <Button variant="outline">
-                    <Link to="/characters/create" className="flex items-center gap-2">
+                  <Button variant="outline" asChild>
+                    <Link to="/characters/create">
                       <PlusIcon size={16} />
                       New Character
                     </Link>

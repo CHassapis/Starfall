@@ -263,7 +263,7 @@ export function HomebrewMonsters({ startNew }: { startNew?: boolean } = {}) {
                 </Button>
               </div>
             )}
-            <HomebrewStatBlock monster={m} />
+            <HomebrewStatBlock monster={m} level={2} />
           </article>
         ))}
       </div>

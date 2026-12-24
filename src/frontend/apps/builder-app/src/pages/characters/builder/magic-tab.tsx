@@ -182,7 +182,7 @@ function SpellPicks({ choices, renderChoice }: { choices: BuilderChoice[]; rende
           <div key={g.title} className="space-y-2">
             <h4 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               {g.title}
-              {g.open > 0 && <span className="text-xs text-amber-700 dark:text-amber-300">{g.open} open</span>}
+              {g.open > 0 && <span className="text-xs text-[var(--warning)]">{g.open} open</span>}
             </h4>
             {g.choices.map((c) => renderChoice(c))}
           </div>
@@ -358,14 +358,14 @@ function CasterCard({
         )}
         {stale.size > 0 && (
           <p className="flex items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-sm">
-            <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" />
+            <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" />
             {stale.size === 1 ? "A prepared spell no longer fits" : `${stale.size} prepared spells no longer fit`} (a lower level or a book switched off). Unprepare{" "}
             {stale.size === 1 ? "it" : "them"} to free the place.
           </p>
         )}
         {c.prepares && max !== null && count > max && (
           <p className="flex items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-sm">
-            <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" /> More spells prepared than you can: unprepare {count - max}.
+            <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" /> More spells prepared than you can: unprepare {count - max}.
           </p>
         )}
 
@@ -391,10 +391,11 @@ function CasterCard({
           </div>
         )}
 
-        <SpellBrowser label={`${c.name} spells`} entries={visible.map((r) => {
+        <SpellBrowser label={`${c.name} spells`} rules={{ edition: c.edition }} entries={visible.map((r) => {
           const problem = r.preparable && !r.prepared ? prepareProblem(c, magic, r.spell.elementId) : null;
           return { id: r.spell.elementId, name: r.spell.name, figures: { ...figures?.get(r.spell.elementId), level: r.spell.level }, source: figures?.get(r.spell.elementId)?.source,
             status: r.spell.kind === "always" ? "Always prepared · does not count toward your limit" : r.spell.level === 0 ? "Cantrip · no slot needed" : r.prepared ? "Prepared" : r.preparable ? "Not prepared" : "Known",
+            picked: r.prepared || !r.preparable,
             requirement: r.stale ? "No longer available with your current level or enabled sources. Remove it to free a selection." : problem,
             action: r.preparable ? <Button variant={r.prepared ? "outline" : "default"} disabled={busy || !!problem} onClick={() => { onChange((m) => togglePrepared(c, m, r.spell.elementId)); toast(`${r.spell.name} ${r.prepared ? "unprepared" : "prepared"}`); }}>{r.prepared ? "Unprepare" : "Prepare"}</Button> : undefined };
         })} />

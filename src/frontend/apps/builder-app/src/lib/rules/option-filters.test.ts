@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpellOptionDataModel } from "@starlights/api-client";
-import { castingKind, facetValues, filterOptions, pickerOptions, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount, rulesOf, sourceFacets, SOURCE_FACETS } from "./option-filters";
+import { castingKind, facetValues, filterOptions, notMet, pickerOptions, requirementHint, SPELL_FACETS, spellDetails, spellFacets, spellHint, spellKind, toggleFacet, unavailableCount, rulesOf, sourceFacets, SOURCE_FACETS } from "./option-filters";
 
 const fireball: SpellOptionDataModel = { level: 3, school: "Evocation", castingTime: "1 action", range: "150 feet", duration: "Instantaneous", components: "V, S, M", lists: ["Wizard", "Sorcerer", "Damaging Spell", "Spell Saving Throw", "UA Wizard"] };
 const shield: SpellOptionDataModel = { level: 1, school: "Abjuration", castingTime: "1 reaction", range: "Self", duration: "1 round" };
@@ -73,6 +73,21 @@ describe("filtering a list", () => {
     });
   });
 
+  // the server tells three apart: met, not met, and what only the DM can tell
+  it("hides what is not met, and lists what only the DM can tell with the question", () => {
+    const met = { eligible: true, prerequisite: "Strength 13" };
+    const unmet = { eligible: false, prerequisite: "Level 8+, Planescape Campaign", askDm: null };
+    const unknown = { eligible: false, prerequisite: "Level 4+, Planescape Campaign", askDm: "Planescape Campaign" };
+    expect([met, unmet, unknown, {}].map(notMet)).toEqual([false, true, false, false]);
+    expect([met, unmet, unknown, {}, { eligible: false }].map(requirementHint)).toEqual([
+      "Strength 13",
+      "Needs Level 8+, Planescape Campaign",
+      "Ask your DM: Planescape Campaign",
+      null,
+      "Needs something you don't have yet",
+    ]);
+  });
+
   it("offers chips only for groups that tell the options apart, in their own order", () => {
     const level = SPELL_FACETS.find((f) => f.key === "level")!;
     const tags = SPELL_FACETS.find((f) => f.key === "tags")!;
@@ -96,6 +111,8 @@ describe("rules and book filters", () => {
     expect(rulesOf("Monster Manual (2025)")).toBe("2024");
     expect(rulesOf("Player's Handbook")).toBe("2014");
     expect(rulesOf("Tasha's Cauldron of Everything")).toBe("2014");
+    // the server knows the later books by their release: its answer goes before the name
+    expect(sourceFacets("Eberron: Forge of the Artificer", "2024")).toEqual({ rules: ["2024"], source: ["Eberron: Forge of the Artificer"] });
     expect(rulesOf(null)).toBe("2014");
     // Unearthed Arcana for the 2024 rules names its books so
     expect(rulesOf("Unearthed Arcana 2026: Villainous Options (2024 rules)")).toBe("2024");

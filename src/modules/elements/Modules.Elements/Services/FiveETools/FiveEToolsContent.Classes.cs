@@ -15,15 +15,25 @@ internal sealed partial class FiveEToolsContent
         foreach (var cls in Ordered(_json.Load("class/class-*.json", "class")))
         {
             var (name, source) = (Name(cls), SourceOf(cls));
-            if (Skip(cls, "class") || name.Length == 0 || AuroraHas("class", cls))
+            if (Skip(cls, "class") || name.Length == 0)
+            {
+                continue;
+            }
+            // "Mage" is the Wizard under another name (5etools' reskinOf): a class of its own would only repeat it
+            if (cls["reskinOf"] is not null)
+            {
+                Leave("class", cls, Reskin);
+                continue;
+            }
+            var id = IdOf("CLASS", source, name);
+            if (AuroraHas("class", cls, id))
             {
                 continue;
             }
             var modern = IsModern(cls);
-            var id = IdOf("CLASS", source, name);
             var multiclassId = IdOf("MULTICLASS", source, name);
             var notMulticlass = $"!{multiclassId}";
-            var subclassSupport = $"{name} Subclass";
+            var subclassSupport = Token($"{name} Subclass");
             _classes[$"{name}|{source}"] = (id, subclassSupport);
 
             var element = NewElement("classes", name, "Class", source, id, modern, Description(ClassIntroduction(cls)));
@@ -48,7 +58,9 @@ internal sealed partial class FiveEToolsContent
             }
 
             ClassFeatures(element, cls, name, source, modern, subclassSupport);
-            element.Add(Multiclass(cls, multiclassId, name, modern));
+            Progressions(rules, cls, name, modern);
+            ClassSpells(element, cls, name, name, modern);
+            Multiclass(element, cls, multiclassId, name, modern);
         }
     }
 
@@ -69,25 +81,26 @@ internal sealed partial class FiveEToolsContent
         }
         Proficiencies(rules, entry, owner, modern, requirements);
 
-        foreach (var armor in Items(starting["armor"]))
+        Named("armor", "armor training", _aurora.Armor);
+        Named("weapons", "weapon proficiency", _aurora.Weapon);
+        // the same tools in words, where the data has them as a list too
+        if (starting["toolProficiencies"] is null)
         {
-            if (_aurora.Armor(armor) is { } id)
-            {
-                rules.Add(Grant("Proficiency", id, requirements: requirements));
-            }
+            Named("tools", "tool proficiency", tool => _aurora.Tool(tool) ?? _aurora.Tool(Title(tool)));
         }
-        foreach (var weapon in Items(starting["weapons"]))
+
+        void Named(string field, string kind, Func<string, string?> idOf)
         {
-            if (_aurora.Weapon(weapon) is { } id)
+            foreach (var name in Items(starting[field]))
             {
-                rules.Add(Grant("Proficiency", id, requirements: requirements));
-            }
-        }
-        foreach (var tool in Items(starting["tools"]))
-        {
-            if ((_aurora.Tool(tool) ?? _aurora.Tool(Title(tool))) is { } id)
-            {
-                rules.Add(Grant("Proficiency", id, requirements: requirements));
+                if (idOf(name) is { } id)
+                {
+                    rules.Add(Grant("Proficiency", id, requirements: requirements));
+                }
+                else
+                {
+                    NotFound(rules, owner, kind, name);
+                }
             }
         }
 
@@ -158,19 +171,39 @@ internal sealed partial class FiveEToolsContent
             Tidy(featureElement);
             rules.Add(Grant("Class Feature", featureId, level));
         }
+    }
 
-        // invocations, metamagic, maneuvers…: a choice of the class options Aurora (or this translation) has
-        foreach (var progression in cls["optionalfeatureProgression"] is JsonArray p ? p.OfType<JsonObject>() : [])
+    /// <summary>
+    /// What a class or subclass chooses more of as it goes up: invocations, metamagic, maneuvers, of the class options
+    /// Aurora (or this translation) has, and feats of a kind (a Fighting Style).
+    /// </summary>
+    private void Progressions(XElement rules, JsonObject data, string owner, bool modern)
+    {
+        foreach (var progression in Each(data["optionalfeatureProgression"]).OfType<JsonObject>())
         {
-            var kinds = progression["featureType"] is JsonArray k ? k.Select(x => x?.ToString()).OfType<string>().ToList() : [];
-            var supports = kinds.Select(kind => OptionSupport(kind, modern)).OfType<string>().Distinct().ToList();
+            Growing("Class Feature", progression, Each(progression["featureType"]).Select(kind => OptionSupport(kind?.ToString() ?? string.Empty, modern)));
+        }
+        // the Epic Boon is a feature of the class, which has its choice
+        foreach (var progression in Each(data["featProgression"]).OfType<JsonObject>().Where(p => !(FiveEToolsJson.Str(p, "name") == "Epic Boon" && data["classFeatures"] is not null)))
+        {
+            Growing("Feat", progression, Each(progression["category"]).Select(category => FeatCategories.GetValueOrDefault(category?.ToString() ?? string.Empty)));
+        }
+
+        void Growing(string type, JsonObject progression, IEnumerable<string?> kinds)
+        {
             var label = FiveEToolsJson.Str(progression, "name") ?? "Option";
+            var supports = kinds.OfType<string>().Distinct().ToList();
+            if (supports.Count == 0)
+            {
+                NotMade(rules, owner, $"a choice ({label}) of something Starfall has none of", progression);
+                return;
+            }
             var previous = 0;
             foreach (var (level, count) in Progression(progression["progression"]))
             {
-                if (count > previous && supports.Count > 0)
+                if (count > previous)
                 {
-                    rules.Add(Select("Class Feature", $"{label} ({name})", string.Join("||", supports), count - previous, level));
+                    rules.Add(Select(type, $"{label} ({owner})", string.Join("||", supports), count - previous, level));
                 }
                 previous = Math.Max(previous, count);
             }
@@ -328,9 +361,10 @@ internal sealed partial class FiveEToolsContent
     }
 
     /// <summary>Taking the class as an additional class: its ability score requirement and the proficiencies it gives.</summary>
-    private XElement Multiclass(JsonObject cls, string multiclassId, string name, bool modern)
+    private void Multiclass(XElement element, JsonObject cls, string multiclassId, string name, bool modern)
     {
         var multiclass = new XElement("multiclass", new XAttribute("id", multiclassId));
+        element.Add(multiclass);
         var requirements = cls["multiclassing"]?["requirements"] as JsonObject;
         // the 2024 rule: 13 in the class's primary ability (one of them, when it has a choice)
         if (requirements is null && cls["primaryAbility"] is JsonArray primary && primary.Count > 0)
@@ -361,7 +395,7 @@ internal sealed partial class FiveEToolsContent
         }
 
         var gained = cls["multiclassing"]?["proficienciesGained"] as JsonObject;
-        var rules = new XElement("rules");
+        var rules = RulesOf(multiclass);
         if (_aurora.Exists("ID_INTERNAL_GRANT_MULTICLASS"))
         {
             rules.Add(Grant("Grants", "ID_INTERNAL_GRANT_MULTICLASS"));
@@ -370,10 +404,10 @@ internal sealed partial class FiveEToolsContent
         {
             StartingProficiencies(rules, gained, $"{name} Multiclass", modern, null);
         }
-        multiclass.Add(new XElement("setters", new XElement("set", new XAttribute("name", "multiclass proficiencies"),
-            gained is null ? "—" : string.Join(", ", gained.Select(p => p.Key)))));
-        multiclass.Add(rules);
-        return multiclass;
+        // "Light Armor, Shields, Martial Weapons", as Aurora's own multiclass entries list them
+        var given = rules.Elements("grant").Select(g => _aurora.Get((string)g.Attribute("id")!)).OfType<AuroraCatalogElement>().Where(e => e.Type == "Proficiency").Select(e => e.Name)
+            .Concat(rules.Elements("select").Select(s => (string)s.Attribute("name")!)).ToList();
+        rules.AddBeforeSelf(new XElement("setters", new XElement("set", new XAttribute("name", "multiclass proficiencies"), given.Count == 0 ? "—" : string.Join(", ", given))));
     }
 
     private void Subclasses()
@@ -382,32 +416,37 @@ internal sealed partial class FiveEToolsContent
         {
             var (name, source) = (Name(subclass), SourceOf(subclass));
             var shortName = FiveEToolsJson.Str(subclass, "shortName") ?? name;
-            // 5etools' copies of the 2014 subclasses onto the 2024 classes: Aurora's subclass choices offer those already
-            if (Skip(subclass, "subclass") || name.Length == 0 || subclass["_copiedFrom"] is not null || AuroraHas("subclass", subclass, shortName))
+            if (Skip(subclass, "subclass") || name.Length == 0)
             {
                 continue;
             }
+            // 5etools' copies of the 2014 subclasses onto the 2024 classes: Aurora's subclass choices offer those already
+            if (subclass["_copiedFrom"] is not null)
+            {
+                Leave("subclass", subclass, CopiedEntry);
+                continue;
+            }
             var (className, classSource) = (FiveEToolsJson.Str(subclass, "className") ?? "", FiveEToolsJson.Str(subclass, "classSource") ?? "PHB");
+            var id = IdOf("SUBCLASS", source, className, name);
+            if (AuroraHas("subclass", subclass, id, shortName))
+            {
+                continue;
+            }
             var modern = IsModern(subclass);
             var support = SubclassSupport(className, classSource);
             if (support is null)
             {
-                Report(ImportDiagnosticCode.SubclassClassMissing, $"{name} is a subclass of {className} ({BookName(classSource)}), a class neither Aurora nor 5etools has here; it was left out.",
+                Report(ImportDiagnosticCode.SubclassClassMissing, $"{name} is a subclass of {className} ({BookName(classSource)}), a class Starfall does not have; it was left out.",
                     null, name, $"{className}|{classSource}");
                 continue;
             }
 
-            var id = IdOf("SUBCLASS", source, className, name);
             var features = new List<JsonObject>();
-            foreach (var reference in (subclass["subclassFeatures"] is JsonArray list ? list : []).Select(r => r?.ToString()).OfType<string>())
+            foreach (var reference in Each(subclass["subclassFeatures"]).Select(r => r?.ToString()).OfType<string>())
             {
-                if (SubclassFeature(reference) is { } found)
+                if (Listed(reference) is { } found)
                 {
                     features.Add(found);
-                }
-                else
-                {
-                    Report(ImportDiagnosticCode.ClassFeatureMissing, $"{name} lists the feature {reference}, which is not in the 5etools data; it was left out.", id, name, reference);
                 }
             }
             // the first feature, named like the subclass, is its introduction
@@ -422,7 +461,7 @@ internal sealed partial class FiveEToolsContent
             {
                 var level = FiveEToolsJson.Int(feature, "level") ?? 1;
                 // the introduction's text is the subclass's; what it lists are features of their own
-                List<JsonObject> parts = feature == introduction ? [.. References(feature)] : [feature, .. References(feature)];
+                List<JsonObject> parts = feature == introduction ? [.. Named(feature)] : [feature, .. Named(feature)];
                 foreach (var part in parts)
                 {
                     var partName = Name(part);
@@ -434,6 +473,7 @@ internal sealed partial class FiveEToolsContent
                 }
             }
 
+            Progressions(rules, subclass, name, modern);
             SubclassSpells(element, subclass, className, name, source, modern);
             if (FiveEToolsJson.Str(subclass, "spellcastingAbility") is { } ability && FiveEToolsJson.Str(subclass, "casterProgression") is not null)
             {
@@ -445,18 +485,28 @@ internal sealed partial class FiveEToolsContent
                 rules.Add(Grant("Archetype Feature", castingId, features.Select(f => FiveEToolsJson.Int(f, "level") ?? 3).DefaultIfEmpty(3).Min()));
             }
             Tidy(element);
+
+            JsonObject? Listed(string reference)
+            {
+                var found = SubclassFeature(reference);
+                if (found is null)
+                {
+                    Report(ImportDiagnosticCode.ClassFeatureMissing, $"{name} lists the feature {reference}, which is not in the 5etools data; it was left out.", id, name, reference);
+                }
+                return found;
+            }
+
+            // the features a feature is made of ("Channel Divinity": "Sacred Weapon" and "Turn the Unholy"), and what those are made of
+            IEnumerable<JsonObject> Named(JsonObject feature, int depth = 0) => depth > 4 ? [] : Each(feature["entries"])
+                .Where(e => FiveEToolsJson.Str(e, "type") == "refSubclassFeature")
+                .Select(e => Listed(FiveEToolsJson.Str(e, "subclassFeature") ?? string.Empty)).OfType<JsonObject>()
+                .SelectMany(found => Named(found, depth + 1).Prepend(found));
         }
 
-        // the entries of a feature without the features it refers to, and those referred to
+        // the entries of a feature without the features it is made of
         static IEnumerable<JsonNode?> Plain(JsonObject feature) =>
-            (feature["entries"] as JsonArray ?? []).Where(e => FiveEToolsJson.Str(e, "type") is not ("refSubclassFeature" or "refClassFeature")).Select(e => e?.DeepClone());
+            Each(feature["entries"]).Where(e => FiveEToolsJson.Str(e, "type") is not "refSubclassFeature").Select(e => e?.DeepClone());
     }
-
-    private IEnumerable<JsonObject> References(JsonObject feature) =>
-        (feature["entries"] as JsonArray ?? []).OfType<JsonObject>()
-            .Where(e => FiveEToolsJson.Str(e, "type") == "refSubclassFeature")
-            .Select(e => SubclassFeature(FiveEToolsJson.Str(e, "subclassFeature") ?? ""))
-            .OfType<JsonObject>();
 
     /// <summary>
     /// What the class's subclass choice asks for: "Cleric Subclass" for the 2024 Cleric, "Arcane Tradition" for the
@@ -482,47 +532,66 @@ internal sealed partial class FiveEToolsContent
         return SupportToken((string?)select?.Attribute("supports"));
     }
 
-    /// <summary>
-    /// Spells a subclass always has prepared (Domain Spells, Oath Spells) as grants, the way Aurora's 2024 subclasses
-    /// write them; spells it adds to the class's list (a 2014 patron's expanded list) as an extension of that list.
-    /// </summary>
+    /// <summary>The spells of a subclass, as a feature of its own at the first level it gives any.</summary>
     private void SubclassSpells(XElement subclass, JsonObject data, string className, string name, string source, bool modern)
     {
-        if (data["additionalSpells"] is not JsonArray alternatives || alternatives.FirstOrDefault() is not JsonObject set)
+        var sets = Each(data["additionalSpells"]).OfType<JsonObject>().ToList();
+        if (sets.Count == 0)
         {
             return;
         }
-        var prepared = Levels(set["prepared"]).ToList();
-        var expanded = set["expanded"] is JsonObject e ? e.Select(p => p.Value).OfType<JsonArray>().SelectMany(a => a).ToList() : [];
-        if (prepared.Count == 0 && expanded.Count == 0)
-        {
-            return;
-        }
-        var first = prepared.Select(p => p.Level).DefaultIfEmpty(1).Min();
+        // what a list only opens up ("expanded") is there from the start
+        var first = sets.SelectMany(s => new[] { "prepared", "known", "innate" }.SelectMany(part => Levels(s[part]))).Select(l => l.Level).DefaultIfEmpty(1).Min();
         var id = IdOf("SUBCLASS_FEATURE", source, className, name, "Spells");
         var feature = NewElement("subclass features", $"Level {first}: {name} Spells", "Archetype Feature", source, id, modern, Description(null));
         feature.Element("description")!.AddFirst(new XElement("p", $"The spells of the {name}; see the subclass's description."));
         feature.Add(new XElement("sheet", new XAttribute("display", "false")));
-        var rules = RulesOf(feature);
-        foreach (var (level, spells) in prepared)
+        ClassSpells(feature, data, className, name, modern);
+        Tidy(feature);
+        RulesOf(subclass).Add(Grant("Archetype Feature", id, first));
+    }
+
+    /// <summary>
+    /// Spells a class or subclass gives: those always prepared (Domain Spells, Oath Spells) as Aurora's 2024 subclasses write
+    /// them, others (a barbarian's rituals) as spells of the character's; and those it adds to the class's list (a 2014
+    /// patron's expanded list) as an extension of that list.
+    /// </summary>
+    private void ClassSpells(XElement feature, JsonObject data, string className, string owner, bool modern)
+    {
+        if (data["additionalSpells"] is not JsonArray { Count: > 0 } alternatives)
         {
-            foreach (var spell in spells.OfType<JsonValue>().Select(s => s.ToString()))
+            return;
+        }
+        var rules = RulesOf(feature);
+        if (alternatives.Count > 1 || alternatives[0] is not JsonObject set)
+        {
+            NotMade(rules, owner, "a choice between several sets of spells that Starfall cannot offer as one", alternatives);
+            return;
+        }
+        KnownSpells(rules, set, ["prepared"], owner, modern, new XAttribute("spellcasting", className), new XAttribute("prepared", "true"));
+        KnownSpells(rules, set, ["known", "innate"], owner, modern);
+
+        var extends = new List<string>();
+        foreach (var spell in (set["expanded"] as JsonObject ?? []).SelectMany(p => Each(p.Value)))
+        {
+            if (spell is not JsonValue)
             {
-                if (SpellId(spell, modern) is { } spellId)
-                {
-                    rules.Add(new XElement("grant", new XAttribute("type", "Spell"), new XAttribute("id", spellId), new XAttribute("level", level),
-                        new XAttribute("spellcasting", className), new XAttribute("prepared", "true")));
-                }
+                NotMade(rules, owner, "a whole list of spells it adds to the class's", spell);
+            }
+            else if (SpellId(spell.ToString(), modern) is { } id)
+            {
+                extends.Add(id);
+            }
+            else
+            {
+                NotFound(rules, owner, "spell", Title(spell.ToString().Split('|', '#')[0]));
             }
         }
-        var extends = expanded.OfType<JsonValue>().Select(s => SpellId(s.ToString(), modern)).OfType<string>().Distinct().ToList();
         if (extends.Count > 0)
         {
             feature.Add(new XElement("spellcasting", new XAttribute("name", className), new XAttribute("extend", "true"),
-                extends.Select(s => new XElement("extend", s))));
+                extends.Distinct().Select(s => new XElement("extend", s))));
         }
-        Tidy(feature);
-        RulesOf(subclass).Add(Grant("Archetype Feature", id, first));
     }
 }
 

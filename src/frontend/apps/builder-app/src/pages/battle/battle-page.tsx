@@ -432,7 +432,7 @@ export function CharacterBattlePage() {
         </pre>
       )}
       <KeepFightFigures maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
-      <ConcentrationPrompt state={state} conSave={data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON")} update={updateCombat} />
+      <ConcentrationPrompt state={state} conSave={data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON")} features={data.features} update={updateCombat} />
       <Header id={id} data={data} model={model} onRest={setRest} />
       <Hud hp={hp} maxHp={maxHp} temp={state.temporaryHitPoints} ac={ac.total} speed={speed} turn={turn} setTurn={setTurn} incapacitated={incapacitated} noReactions={noReactions} onNextTurn={nextTurn} conditions={state.conditions} />
       <Vitals data={data} model={model} state={state} hp={hp} maxHp={maxHp} speed={speed} ac={ac} onDamage={damage} onHeal={(n) => updateCombat((c) => heal(c, n, maxHp))} onTemp={(n) => updateCombat((c) => gainTemporary(c, n))} />
@@ -700,7 +700,7 @@ export function Vitals({
       {/* four to a row on a phone too: two rows instead of three before the actions */}
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
         <Stat label="Armor class" value={ac.total} sub={ac.changes.length ? ac.changes.join(" · ") : data.armor.label + (data.armor.shield ? ` + ${data.armor.shield}` : "")} className={ac.total !== data.armorClass ? "border-sky-300/50" : undefined} />
-        <Stat label="Initiative" value={signed(data.initiative)} />
+        <Stat label="Initiative" value={signed(data.initiative)} sub={data.initiativeAdvantage ? "advantage" : undefined} />
         <Stat label="Speed" value={u.units === "metric" ? <>{u.distanceNumber(speed)} <span className="normal-case">m</span></> : u.distance(speed)} sub={[data.speeds.fly && `fly ${u.distanceNumber(data.speeds.fly)}`, data.speeds.climb && `climb ${u.distanceNumber(data.speeds.climb)}`, data.speeds.swim && `swim ${u.distanceNumber(data.speeds.swim)}`].filter(Boolean).join(" · ") || undefined} />
         <Stat label="Proficiency" value={signed(data.proficiencyBonus)} />
         <Stat label="Passive Perception" value={data.passivePerception} sub={data.vision.join(", ") || undefined} className={extra} />
@@ -1335,7 +1335,7 @@ function Choices({ ctx, speed }: { ctx: Ctx; speed: number }) {
       </TabsContent>
 
       <TabsContent value="companions">
-        <Companions edition={model.edition} state={ctx.state} featureTitles={model.features.map((f) => f.title)} spellNames={model.spells.map((s) => s.name)} update={ctx.updateCombat} />
+        <Companions edition={model.edition} state={ctx.state} featureTitles={model.features.map((f) => f.title)} spellNames={model.spells.map((s) => s.name)} own={data.companions} update={ctx.updateCombat} />
       </TabsContent>
 
       <TabsContent value="move" className="space-y-3">
@@ -1732,7 +1732,7 @@ function SpellCard({ ctx, spell }: { ctx: Ctx; spell: BattleSpell }) {
   const attackRollOf = ctx.rollFor(effect.attack === "melee");
   const save = effect.save ? ctx.targetSaveFor(effect.save) : null;
   return (
-    <div className={cn("rounded-lg border bg-muted p-3", ready ? "border-border" : "border-dashed border-border opacity-60")}>
+    <div className={cn("rounded-lg border bg-muted p-3", ready ? "border-border" : "border-dashed border-input")}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="font-semibold text-foreground">

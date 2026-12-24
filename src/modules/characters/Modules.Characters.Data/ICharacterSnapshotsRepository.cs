@@ -15,6 +15,12 @@ public interface ICharacterSnapshotsRepository : IRepository
     /// <summary>The character as it is now, as JSON (the same for the same character: rows in id order).</summary>
     Task<string> CaptureAsync(Guid characterId);
 
+    /// <summary>
+    /// A digest of everything <see cref="CaptureAsync"/> captures, to tell whether anything about the character changed;
+    /// null when the store cannot say (the in-memory one). A registration being marked as handled is no change.
+    /// </summary>
+    Task<string?> FingerprintAsync(Guid characterId);
+
     /// <summary>Puts the character back as the captured JSON describes it (in one transaction).</summary>
     Task RestoreAsync(Guid characterId, string data);
 
@@ -30,7 +36,10 @@ public interface ICharacterSnapshotsRepository : IRepository
     /// <summary>Puts a portable capture (<see cref="CapturePortableAsync"/>) into an existing character, play state too.</summary>
     Task RestorePortableAsync(Guid characterId, string data);
 
-    /// <summary>Deletes a character and every row it spans directly in the database (for undoing a failed import).</summary>
+    /// <summary>
+    /// Deletes a character and every row it spans directly in the database: whatever rows there are at that moment, not
+    /// the ones read before. What the request's context has read of the character is out of date afterwards.
+    /// </summary>
     Task DeleteRowsAsync(Guid characterId);
 
     /// <summary>The columns of the tables a capture spans (table → column names), to compare captures across versions.</summary>

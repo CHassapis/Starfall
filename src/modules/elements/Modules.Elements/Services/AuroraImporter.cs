@@ -41,7 +41,7 @@ public sealed record AuroraImporterOptions(string ContentPath, IReadOnlyList<str
 /// Maps Aurora XML elements onto Starlights elements: grant → include rule, stat → statistic rule,
 /// select → selection rule. A rule's requirements expression and its equipped condition ("[armor:none]") become
 /// the rule's requirements, which the character processor evaluates (equipment terms against what the character
-/// has equipped); conditions that always hold while the builder lacks the feature are dropped (see AlwaysMet).
+/// has equipped).
 /// </summary>
 internal sealed class AuroraImporter : IAuroraImporter
 {
@@ -53,12 +53,15 @@ internal sealed class AuroraImporter : IAuroraImporter
         ["Archetype"] = ElementTypeConstants.SubClass,
     };
 
-    // namespace for the deterministic (UUIDv5) element ids derived from Aurora ids, so grants
-    // across files resolve to the same element and re-running an import does not duplicate anything
     // written on every element's stored XML: an update re-creates an element whose XML changed, so raising this when
-    // the importer makes something new of the same XML (2: appends and every element's prerequisites) re-creates them
-    // all once, with no --replace needed
-    private const string ImportVersion = "2";
+    // the importer makes something new of the same XML (2: appends and every element's prerequisites; 3: Aurora's
+    // built-in marks as elements; 4: optional rules and prerequisites in words) re-creates them all once, with no
+    // --replace needed
+    private const string ImportVersion = "4";
+
+    // the ids an element names and the content does not have, kept on its stored XML: when one arrives later (its book is
+    // added, upstream mends it) that XML differs, so an update re-creates the element and the grant or requirement works
+    private const string MissingMarker = "starlights-missing";
 
     // Persisted with raw XML so removed/retargeted patches can refresh their former targets.
     private const string HomebrewAppendMarker = "starlights-homebrew-append";
@@ -81,8 +84,10 @@ internal sealed class AuroraImporter : IAuroraImporter
         using var _ = ElementsInstrumentation.StartActivity();
 
         var root = Path.GetFullPath(_options.ContentPath);
-        var (byId, byFile, warnings, catalogDiagnostics) = BuildCatalog(root);
         var repository = _persistence.GetRepository<IElementsRepository>();
+        // a copy made from the 5etools data that Aurora has by now is still kept up to date where it was imported before
+        var before = _fiveETools.Available ? (await repository.GetElementSummariesAsync()).Select(e => e.Id).ToHashSet() : [];
+        var (byId, byFile, warnings, catalogDiagnostics) = BuildCatalog(root, id => before.Contains(ToElementId(id).Value));
         var homebrewImport = string.Equals(indexPath, AuroraImporterOptions.HomebrewIndex, StringComparison.OrdinalIgnoreCase);
         var storedXml = homebrewImport && (update || replace) ? await repository.GetAuroraXmlAsync() : null;
 
@@ -228,17 +233,30 @@ internal sealed class AuroraImporter : IAuroraImporter
         var importedByType = new SortedDictionary<string, int>();
         var made = new List<(string Id, bool TextOnly)>();
 
-        // a requirement term no character can meet (an id that is not in the content, a term of no known kind)
-        void Unsupported(AuroraElement aurora, string? requirements)
+        // what a requirement asks for that Starfall cannot check: an id that is not in the content (nobody has it), a term of
+        // no known kind, a condition for the DM. A rule's never holds then; of what an element itself asks for, the builder
+        // leaves the last two to the DM
+        void Unchecked(AuroraElement aurora, string? requirements, bool ofRule = false)
         {
-            foreach (var term in RequirementTerms.Unknown(requirements))
+            foreach (var term in RequirementTerms.Unchecked(requirements).Where(t => !BuiltIn.BuiltInContent.IsReadDirectly(t)))
             {
-                diagnostics.Add(new ImportDiagnostic(ImportDiagnosticSeverity.Warning, ImportDiagnosticCode.RequirementUnsupported, ImportDiagnostic.ImporterOf(aurora.File),
-                    AuroraId.IsMatch(term)
-                        ? $"{aurora.Name}'s requirements name {term}, which is not in the content: it counts as something no character has."
-                        : $"{aurora.Name}'s requirements use {term}, which Starfall cannot check: it counts as never true.")
+                var kind = RequirementTerms.Classify(term);
+                diagnostics.Add(new ImportDiagnostic(kind == RequirementTermKind.Dm && !ofRule ? ImportDiagnosticSeverity.Info : ImportDiagnosticSeverity.Warning,
+                    ImportDiagnosticCode.RequirementUnsupported, ImportDiagnostic.ImporterOf(aurora.File),
+                    kind == RequirementTermKind.Missing ? $"{aurora.Name}'s requirements name {term}, which is not in the content: it counts as something no character has."
+                    : ofRule ? $"{aurora.Name}'s requirements use {term}, which Starfall cannot check: it counts as never true."
+                    : $"{aurora.Name} asks for something Starfall cannot check ({RequirementTerms.Words(term)}): the builder offers it when the DM agrees.")
                 { File = aurora.File, ElementId = aurora.Id, ElementName = aurora.Name, Detail = term });
             }
+        }
+
+        // a rule that cannot be applied as it is written is left out and said so, never applied some other way
+        void LeftOut(AuroraElement aurora, XElement rule, string why)
+        {
+            var written = rule.ToString(SaveOptions.DisableFormatting);
+            diagnostics.Add(new ImportDiagnostic(ImportDiagnosticSeverity.Warning, ImportDiagnosticCode.RuleUnsupported, ImportDiagnostic.ImporterOf(aurora.File),
+                $"{aurora.Name} has a rule that was left out: {why}.")
+            { File = aurora.File, ElementId = aurora.Id, ElementName = aurora.Name, Detail = written.Length > 200 ? written[..200] + "…" : written });
         }
 
         foreach (var aurora in toImport.Values)
@@ -299,8 +317,8 @@ internal sealed class AuroraImporter : IAuroraImporter
             {
                 ownRequirements = AnyEdition(ownRequirements, byId, sameName ??= SameName(byId));
             }
-            var check = Convert(ownRequirements, byId);
-            Unsupported(aurora, check);
+            var check = Convert(OptionalRules(ownRequirements, byId), byId);
+            Unchecked(aurora, check);
             if (!string.IsNullOrEmpty(prerequisite) || check is not null)
             {
                 Attach("prerequisites", id =>
@@ -314,8 +332,13 @@ internal sealed class AuroraImporter : IAuroraImporter
             foreach (var rule in aurora.Rules)
             {
                 var requirements = RequirementsOf(rule, byId);
-                Unsupported(aurora, requirements);
+                Unchecked(aurora, requirements, ofRule: true);
 
+                if (ParseInt(rule.Attribute("level")) is null && !string.IsNullOrWhiteSpace((string?)rule.Attribute("level")))
+                {
+                    LeftOut(aurora, rule, $"its level \"{(string?)rule.Attribute("level")}\" is not a number");
+                    continue;
+                }
                 var level = Math.Max(0, ParseInt(rule.Attribute("level")) ?? 0);
 
                 switch (rule.Name.LocalName)
@@ -324,6 +347,10 @@ internal sealed class AuroraImporter : IAuroraImporter
                         var grantId = (string?)rule.Attribute("id");
                         if (grantId is null || !(toImport.ContainsKey(grantId) || existing.Contains(ToElementId(grantId).Value)))
                         {
+                            if (grantId is not null && BuiltIn.BuiltInContent.IsReadDirectly(grantId))
+                            {
+                                break; // nothing is left out: Starfall has its rule without it
+                            }
                             skippedUnresolved++;
                             diagnostics.Add(new ImportDiagnostic(ImportDiagnosticSeverity.Warning, ImportDiagnosticCode.GrantUnresolved, ImportDiagnostic.ImporterOf(aurora.File),
                                 grantId is null ? $"{aurora.Name} has a grant without an id; it was left out." : $"{aurora.Name} grants {grantId}, which is not in the content; that grant was left out.")
@@ -338,6 +365,7 @@ internal sealed class AuroraImporter : IAuroraImporter
                         var statValue = (string?)rule.Attribute("value");
                         if (string.IsNullOrWhiteSpace(statName) || string.IsNullOrWhiteSpace(statValue))
                         {
+                            LeftOut(aurora, rule, "a statistic needs a name and a value");
                             break;
                         }
                         var stat = Attach($"stat:{statName}:{statValue}:{level}", id => new StatisticRuleComponent(id, ToStatisticName(statName), ToStatisticName(statValue), level));
@@ -348,9 +376,10 @@ internal sealed class AuroraImporter : IAuroraImporter
 
                     case "select":
                         var selectType = (string?)rule.Attribute("type");
-                        var selectName = (string?)rule.Attribute("name");
-                        if (string.IsNullOrWhiteSpace(selectType) || string.IsNullOrWhiteSpace(selectName))
+                        var selectName = (string?)rule.Attribute("name") ?? aurora.Name;
+                        if (string.IsNullOrWhiteSpace(selectType))
                         {
+                            LeftOut(aurora, rule, "a choice needs a type");
                             break;
                         }
                         var select = Attach($"select:{selectType}:{selectName}:{level}", id => new SelectionRuleComponent(id, MapType(selectType), selectName, level));
@@ -358,6 +387,10 @@ internal sealed class AuroraImporter : IAuroraImporter
                         select.UpdateQuantity(Math.Max(1, ParseInt(rule.Attribute("number")) ?? 1));
                         select.UpdateIsOptional(string.Equals((string?)rule.Attribute("optional"), "true", StringComparison.OrdinalIgnoreCase));
                         select.UpdateRequirements(requirements);
+                        break;
+
+                    default:
+                        LeftOut(aurora, rule, $"<{rule.Name.LocalName}> is not a kind of rule Starfall knows");
                         break;
                 }
             }
@@ -425,7 +458,7 @@ internal sealed class AuroraImporter : IAuroraImporter
     /// Every element of the content repository and of the homebrew folder (under "homebrew/"), so grants and
     /// choices resolve across both.
     /// </summary>
-    private (Dictionary<string, AuroraElement> ById, Dictionary<string, List<AuroraElement>> ByFile, List<string> Warnings, List<ImportDiagnostic> Diagnostics) BuildCatalog(string root)
+    private (Dictionary<string, AuroraElement> ById, Dictionary<string, List<AuroraElement>> ByFile, List<string> Warnings, List<ImportDiagnostic> Diagnostics) BuildCatalog(string root, Func<string, bool> imported)
     {
         var diagnostics = new List<ImportDiagnostic>();
         var byId = new Dictionary<string, AuroraElement>(StringComparer.Ordinal);
@@ -458,6 +491,12 @@ internal sealed class AuroraImporter : IAuroraImporter
                         $"An element in {file} has no {missing}, so it was skipped.")
                     { File = file, ElementId = string.IsNullOrWhiteSpace(id) ? null : id, ElementName = string.IsNullOrWhiteSpace(name) ? null : name, Detail = missing });
                     continue;
+                }
+
+                // a choice without a name of its own goes by its element's, wherever its rule is read
+                foreach (var select in xml.Descendants("select").Where(r => string.IsNullOrWhiteSpace((string?)r.Attribute("name"))))
+                {
+                    select.SetAttributeValue("name", name);
                 }
 
                 xml.SetAttributeValue("starlights-import", ImportVersion);
@@ -528,6 +567,8 @@ internal sealed class AuroraImporter : IAuroraImporter
         var (appended, unmatched) = ApplyAppends(documents);
         // then Starlights' corrections to rules as they are written (a walking speed referred to as "speed")
         BuiltIn.BuiltInContent.CorrectRules(documents.Select(d => d.Document));
+        // and to books written differently from their own name; homebrew names its books as its owner likes
+        BuiltIn.BuiltInContent.CorrectBookNames([.. documents.Where(d => !d.File.StartsWith(HomebrewPrefix, StringComparison.Ordinal)).Select(d => d.Document)]);
         // then what magic item texts state in familiar words and no rule covers ("you gain a +1 bonus to saving throws"):
         // added as rules, below Aurora's rules and Starlights' corrections; never to homebrew, the owner's deliberate content
         var recognised = new List<(string Id, string Name, IReadOnlyList<Mechanics.RecognisedEffect> Effects)>();
@@ -564,6 +605,9 @@ internal sealed class AuroraImporter : IAuroraImporter
                 elements.Select(e => new FiveETools.AuroraCatalogElement((string)e.Attribute("id")!, (string)e.Attribute("name")!, (string)e.Attribute("type")!,
                     (string?)e.Attribute("source"), ((string?)e.Element("supports"))?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [], e)));
         }
+        // and what a prerequisite says beyond its requirements, or without any: checked where the content can tell, else the DM's
+        var written = documents.SelectMany(d => d.Document.Descendants("element")).ToList();
+        new BuiltIn.RequirementWords(written).Complete(written);
         foreach (var (file, document) in documents)
         {
             AddDocument(file, document);
@@ -572,13 +616,14 @@ internal sealed class AuroraImporter : IAuroraImporter
         // Starlights' own extras (an additional feat, language, proficiency, spell), and the damage conditions the Aurora app has built in
         AddDocument(BuiltIn.BuiltInContent.Prefix + "extras.xml", BuiltIn.BuiltInContent.ExtrasDocument());
         AddDocument(BuiltIn.BuiltInContent.Prefix + "conditions.xml", BuiltIn.BuiltInContent.ConditionsDocument());
+        AddDocument(BuiltIn.BuiltInContent.Prefix + "marks.xml", BuiltIn.BuiltInContent.MarksDocument(byId.ContainsKey));
 
         // the deities Aurora has no entry for, generated from the 5etools data
         if (_fiveETools.Available)
         {
             var deityNames = byId.Values.Where(e => e.Type == "Deity").Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var sources = byId.Values.Select(e => e.Source).OfType<string>().Distinct().ToList();
-            if (_fiveETools.DeitiesAsAurora(deityNames, sources) is { } deities)
+            if (_fiveETools.DeitiesAsAurora(deityNames, sources, imported) is { } deities)
             {
                 AddDocument(FiveEToolsData.Prefix + "deities.xml", deities);
             }
@@ -586,7 +631,7 @@ internal sealed class AuroraImporter : IAuroraImporter
 
         // what the 5etools data has and all of the above lacks (a book Aurora Legacy has not added yet), translated
         if (_fiveETools.Available
-            && _fiveETools.ContentAsAurora(byId.Values.Select(e => new FiveETools.AuroraCatalogElement(e.Id, e.Name, e.Type, e.Source, e.Supports, e.Xml)), diagnostics) is { } content)
+            && _fiveETools.ContentAsAurora(byId.Values.Select(e => new FiveETools.AuroraCatalogElement(e.Id, e.Name, e.Type, e.Source, e.Supports, e.Xml)), diagnostics, imported) is { } content)
         {
             AddDocument(FiveEToolsData.Prefix + "content.xml", content);
         }
@@ -596,6 +641,12 @@ internal sealed class AuroraImporter : IAuroraImporter
         if (ImprovementOptions(byId.Values.ToList()) is { } improvements)
         {
             AddDocument(BuiltIn.BuiltInContent.Prefix + "improvement-options.xml", improvements);
+        }
+
+        foreach (var element in byId.Values)
+        {
+            var missing = element.References.Where(id => !byId.ContainsKey(id)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            element.Xml.SetAttributeValue(MissingMarker, missing.Count == 0 ? null : string.Join(' ', missing));
         }
 
         _logger.LogInformation("aurora catalog: {Elements} elements in {Files} files ({Duplicates} duplicate ids ignored, {Appended} appends applied, {Unmatched} appends for elements not loaded)",
@@ -787,13 +838,10 @@ internal sealed class AuroraImporter : IAuroraImporter
         return Directory.EnumerateFiles(root, Path.GetFileName(name), SearchOption.AllDirectories).FirstOrDefault();
     }
 
-    // "unless the character has X" where X is something the builder does not offer yet, so it always holds:
-    // Tasha's customized origin options, optional
-    // feature replacements and optional background features. Not "!ID_INTERNAL_GRANTS_BACKGROUND_ASI": whether
-    // a background grants the ability score increase really differs between the 2014 and 2024 rules
-    private static readonly Regex AlwaysMet = new(
-        @"^!(ID_WOTC_TCOE_OPTION_CUSTOMIZED_[A-Z_]+|ID_INTERNAL_PHB24_FEATURE_REPLACEMENT_[A-Z0-9_]+|ID_INTERNAL_GRANT_OPTIONAL_BACKGROUND_FEATURE)$",
-        RegexOptions.Compiled);
+    // a background's own feature is given "unless the character has an optional background feature" (the Origin Feat in
+    // its place). Starfall gives both: the mark is not one of its own (BuiltInContent.Marks), so the import reports it.
+    // Applying it takes a feature, and what was chosen for it, from the characters that have both
+    private const string UnlessOptionalBackgroundFeature = "!ID_INTERNAL_GRANT_OPTIONAL_BACKGROUND_FEATURE";
 
     // an equipped condition's terms ("[armor:none]", "[primary:versatile]") as requirement terms the processor
     // answers from the character's equipment: "[equipped:armor:none]"
@@ -812,13 +860,14 @@ internal sealed class AuroraImporter : IAuroraImporter
 
     /// <summary>
     /// The rule's requirements for the character processor, with the Aurora ids of imported elements replaced by
-    /// their element ids (others stay as they are and count as "not registered"); null when there are none or
-    /// they always hold (see AlwaysMet).
+    /// their element ids; the others stay as they are and count as "not registered", so "unless the character has X"
+    /// holds where X is something Starfall does not offer (Tasha's customized origins). Null when there are none or it
+    /// always holds (see <see cref="UnlessOptionalBackgroundFeature"/>).
     /// </summary>
     private static string? RequirementsOf(XElement rule, Dictionary<string, AuroraElement> catalog)
     {
         var requirements = ((string?)rule.Attribute("requirements"))?.Trim();
-        var converted = string.IsNullOrEmpty(requirements) || AlwaysMet.IsMatch(requirements)
+        var converted = string.IsNullOrEmpty(requirements) || requirements == UnlessOptionalBackgroundFeature
             ? null
             : AuroraId.Replace(requirements, m => catalog.ContainsKey(m.Value) ? ToGuid(m.Value).ToString() : m.Value);
         var equipped = EquippedOf(rule);
@@ -845,6 +894,15 @@ internal sealed class AuroraImporter : IAuroraImporter
                 ? $"({string.Join("||", all.Order(StringComparer.Ordinal))})"
                 : m.Value);
 
+    /// <summary>
+    /// Aurora's Options in what an element asks for, as questions for the DM: rules a campaign uses or not (the DMG's
+    /// Firearms; "your DM can lift this restriction" of Bladesinging). A player switches them on in Aurora; Starfall has no
+    /// such switch, and which optional rules a table uses is not the player's to say.
+    /// </summary>
+    private static string? OptionalRules(string? expression, Dictionary<string, AuroraElement> catalog) =>
+        string.IsNullOrEmpty(expression) ? expression : AuroraId.Replace(expression, m =>
+            catalog.TryGetValue(m.Value, out var element) && element.Type == "Option" ? RequirementTerms.AskDm($"the optional rule “{element.Name}”") : m.Value);
+
     // Aurora ids of imported elements as their element ids, the others left as they are
     private static string? Convert(string? expression, Dictionary<string, AuroraElement> catalog) =>
         string.IsNullOrEmpty(expression) ? null : AuroraId.Replace(expression, m => catalog.ContainsKey(m.Value) ? ToGuid(m.Value).ToString() : m.Value);
@@ -864,7 +922,8 @@ internal sealed class AuroraImporter : IAuroraImporter
             new XAttribute("id", multiclassId),
             new XElement("description", new XElement("p", text)),
             new XElement("prerequisite", prerequisite ?? string.Empty),
-            multiclass.Element("requirements") is { } requirements ? new XElement("requirements", requirements.Value) : null,
+            ((string?)multiclass.Element("requirements") is { } requirements && !string.IsNullOrWhiteSpace(requirements) ? requirements : RequirementTerms.FromWords(prerequisite)) is { } asked
+                ? new XElement("requirements", asked) : null,
             new XElement("rules",
                 (multiclass.Element("rules")?.Elements() ?? []).Select(rule => new XElement(rule)),
                 new XElement("grant", new XAttribute("type", "Class"), new XAttribute("id", classId))));
@@ -1014,6 +1073,12 @@ internal sealed class AuroraImporter : IAuroraImporter
     private sealed record AuroraElement(string Id, string Name, string Type, string? Source, string File, XElement Xml)
     {
         public IEnumerable<XElement> Rules => Xml.Element("rules")?.Elements() ?? [];
+
+        /// <summary>The Aurora ids its grants and requirements name.</summary>
+        public IEnumerable<string> References =>
+            Rules.Where(r => r.Name.LocalName == "grant").Select(r => (string?)r.Attribute("id")).OfType<string>()
+                .Concat(Rules.Select(r => (string?)r.Attribute("requirements")).Append((string?)Xml.Element("requirements")).OfType<string>()
+                    .SelectMany(expression => AuroraId.Matches(expression).Select(m => m.Value)));
 
         public List<string> Supports { get; init; } = [
             .. ((string?)Xml.Element("supports"))?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [],

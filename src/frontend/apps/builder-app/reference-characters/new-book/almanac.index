@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the new book as an Aurora index; the url is never fetched (the file sits next to it) -->
+<index>
+  <files>
+    <file name="almanac.xml" url="https://example.invalid/almanac.xml" />
+  </files>
+</index>

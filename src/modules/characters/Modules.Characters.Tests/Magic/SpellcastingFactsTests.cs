@@ -256,6 +256,47 @@ public class SpellcastingFactsTests
         facts.Casters.Single().Spells.Select(s => (s.Name, s.Kind)).Should().Equal(("Command", "always"));
     }
 
+    // the Arcana domain's Arcane Mastery: wizard spells that "count as cleric spells for you and are always prepared"
+    [TestMethod]
+    public void ASpellPickedAsPrepared_IsAlwaysPrepared_ThoughNotOnTheList()
+    {
+        var b = new Build();
+        var chain = b.Spell("Chain Lightning", 6, "Sorcerer,Wizard");
+        var cleric = b.Add("Class", "Cleric", null);
+        b.Classes.Add(new MagicClass(cleric, "Cleric", 17));
+        b.Add("Class Feature", "Spellcasting", cleric, Casting("Cleric", prepare: true, wholeList: true));
+        var mastery = b.Add("Archetype Feature", "Arcane Mastery", cleric, Selecting(new SpellSelect("6th-level Spell, Arcane Mastery", "Cleric", true, null, 1)),
+            new MagicSelection("6th-level Spell, Arcane Mastery", chain.Id));
+        b.Has(chain, mastery);
+
+        b.Facts().Casters.Single().Spells.Select(s => (s.Name, s.Kind)).Should().Equal(("Chain Lightning", "always"));
+    }
+
+    [TestMethod]
+    public void ACasterUnderA2024Class_Is2024_WhateverItsSubclassBook()
+    {
+        // a subclass spellcasting from a later book (Arcana Unleashed, an Unearthed Arcana playtest) on the 2024 Monk
+        var b = new Build();
+        var monk = b.Add("Class", "Monk", null);
+        b.Classes.Add(new MagicClass(monk, "Monk", 7, Revised: true));
+        var sub = b.Add("Archetype", "Warrior of the Mystic Arts", monk);
+        b.Add("Archetype Feature", "Level 3: Spellcasting", sub, Casting("Warrior of the Mystic Arts", source: "Arcana Unleashed"));
+
+        b.Facts().Casters.Single().Edition.Should().Be("2024");
+    }
+
+    [TestMethod]
+    public void ACasterUnderA2014Class_StaysAsItsBookSays()
+    {
+        var b = new Build();
+        var rogue = b.Add("Class", "Rogue", null);
+        b.Classes.Add(new MagicClass(rogue, "Rogue", 3));
+        var sub = b.Add("Archetype", "Arcane Trickster", rogue);
+        b.Add("Archetype Feature", "Spellcasting", sub, Casting("Arcane Trickster", source: "Player's Handbook"));
+
+        b.Facts().Casters.Single().Edition.Should().Be("2014");
+    }
+
     [TestMethod]
     public void MagicState_Validation()
     {

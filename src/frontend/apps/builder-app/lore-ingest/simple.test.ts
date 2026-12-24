@@ -3,9 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Report } from "./common";
-import { ingestSpecies } from "./simple";
+import { ingestSpecies, subraceName } from "./simple";
 
 describe("species", () => {
+  it("names a subrace as links write it", () => {
+    expect(subraceName("Person", "Tall")).toBe("Person (Tall)");
+    expect(subraceName("Person (Testland)", "Tall")).toBe("Person (Testland; Tall)");
+  });
+
   it("makes a subrace that copies another subrace whole, with the copied subrace's race", () => {
     const dir = mkdtempSync(join(tmpdir(), "starlights-species-"));
     try {

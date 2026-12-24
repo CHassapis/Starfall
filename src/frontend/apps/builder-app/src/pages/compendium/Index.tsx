@@ -1,4 +1,3 @@
-import DOMPurify from "dompurify";
 import { ArrowLeftIcon, LibraryBigIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -10,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useCompendium, useCompendiumEntry, type CompendiumListItem, type CompendiumRule } from "@/lib/api/compendium";
+import { entryHtml } from "@/lib/entry-html";
 import { cn } from "@/lib/utils";
 
 // Aurora bookkeeping and the builder's own rule elements: only listed when their type is picked explicitly
-const INTERNAL_TYPES = new Set(["Grants", "Rule", "Character Creation", "Source", "Information"]);
+const INTERNAL_TYPES = new Set(["Grants", "Rule", "Character Creation", "Source", "Information", "Size"]);
 const ALL = "all";
 const PAGE_SIZE = 200;
 
@@ -149,8 +149,7 @@ export function CompendiumPage() {
 
 function EntryDetail({ id, onBack, onOpen }: { id: string | null; onBack: () => void; onOpen: (id: string) => void }) {
   const { data, isLoading, error } = useCompendiumEntry(id);
-  // inline styles are tuned for Aurora's own viewer (negative margins etc.) and clash with the prose styles
-  const html = useMemo(() => (data ? DOMPurify.sanitize(data.description, { FORBID_ATTR: ["style"] }) : ""), [data]);
+  const html = useMemo(() => (data ? entryHtml(data.description, 2) : ""), [data]);
 
   if (!id) {
     return (

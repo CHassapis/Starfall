@@ -15,6 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { apiClient } from "@/lib/api-client";
 import type { ImportDiagnostic, ImportEntryCounts } from "@/lib/import-diagnostics";
 import { useIsAdmin } from "@/lib/player";
+import { CharacterReport, type CharacterReportData } from "./character-report";
 import { ContentHealthSection } from "./health";
 import { ContentStatusSection, ServerSection, type ContentStatus } from "./status";
 
@@ -23,7 +24,7 @@ interface ContentSources {
   settings: { auroraLink: string; fiveEToolsLink: string; auroraCommit?: string | null; fiveEToolsCommit?: string | null; updatedAt?: string | null };
   defaultAurora: string;
   defaultFiveETools: string;
-  job: { running: boolean; step?: string | null; log: string[]; startedAt?: string | null; finishedAt?: string | null; succeeded?: boolean | null; diagnostics?: ImportDiagnostic[]; entries?: ImportEntryCounts };
+  job: { running: boolean; step?: string | null; log: string[]; startedAt?: string | null; finishedAt?: string | null; succeeded?: boolean | null; diagnostics?: ImportDiagnostic[]; entries?: ImportEntryCounts; characters?: CharacterReportData | null };
   status: ContentStatus;
 }
 
@@ -120,6 +121,11 @@ function Sources({ data, busy, onSave }: { data: ContentSources; busy: boolean; 
       <p className="text-xs text-muted-foreground">
         The first time takes about 10 minutes; after that only what changed is downloaded. For a nightly update, see "Updating" in the README.
       </p>
+      {data.settings.updatedAt && (
+        <p className="text-xs text-muted-foreground">
+          Corrected books can change characters that use them: make a backup first (<code>deploy/maintenance/backup.sh</code>). Afterwards this page lists what changed for whom.
+        </p>
+      )}
     </section>
   );
 }
@@ -168,10 +174,11 @@ function Job({ job }: { job: ContentSources["job"] }) {
   return (
     <section className="space-y-2 rounded-lg border p-4">
       <h2 className="flex items-center gap-2 font-medium">
-        {job.running ? <Spinner /> : job.succeeded ? <CheckCircle2Icon className="size-4 text-emerald-600" /> : <XCircleIcon className="size-4 text-destructive" />}
+        {job.running ? <Spinner /> : job.succeeded ? <CheckCircle2Icon className="size-4 text-[var(--success)]" /> : <XCircleIcon className="size-4 text-destructive" />}
         {job.running ? (job.step ?? "Working…") : job.succeeded ? "The content is up to date" : "The update stopped"}
       </h2>
       <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed">{job.log.join("\n")}</pre>
+      {job.characters && <CharacterReport report={job.characters} />}
       <ImportDiagnostics diagnostics={job.diagnostics ?? []} entries={job.entries} title="What the imports noticed" />
     </section>
   );

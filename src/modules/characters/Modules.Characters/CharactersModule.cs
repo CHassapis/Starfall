@@ -30,6 +30,7 @@ internal class CharactersModule : IPlatformServiceComponent
             builder.Configuration["Admin:MasterPassword"]));
         builder.Services.AddScoped<IRegistrationManager, RegistrationManager>();
         builder.Services.AddScoped<AttachedRegistrations>();
+        builder.Services.AddSingleton<CharacterReprocessing>();
 
         builder.Services.AddScoped<ClassManagementService>();
         builder.Services.AddScoped<ICharacterCreationService, CharacterCreationService>();

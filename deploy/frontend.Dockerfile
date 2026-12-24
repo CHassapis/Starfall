@@ -15,7 +15,8 @@ RUN npm ci
 COPY src/frontend/ ./
 # empty = call the API on the same origin the page was served from
 ENV VITE_API_BASE=""
-RUN npm run build:packages && npm run build -w apps/builder-app
+# nginx reads the pages as a user of its own, so they are readable whatever modes the checkout's files have
+RUN npm run build:packages && npm run build -w apps/builder-app && chmod -R a+rX apps/builder-app/dist
 
 FROM nginx:alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf

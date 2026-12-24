@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  "Ref Almanac": a book Starfall has never seen, for the test of a content update (see ../README.md, "The new book").
+  Invented names and figures, in the wording rules books use; no book text. Each part is a kind of mechanic a new book
+  brings, and its comment says what has to come of it. Nothing in Starfall may name anything in this file.
+-->
+<elements>
+  <!-- the name does not say which rules the book follows; its release does (after the 2024 rules) -->
+  <element name="Ref Almanac" type="Source" source="Core" id="ID_NEW_SOURCE_ALMANAC">
+    <setters>
+      <set name="abbreviation">RAL</set>
+      <set name="official">true</set>
+      <set name="release">20261117</set>
+    </setters>
+  </element>
+
+  <!-- ======================================================================= magic items -->
+  <!-- the +2 is only in the words: the weapon gets the enhancement -->
+  <element name="Ref Almanac Blade" type="Magic Item" source="Ref Almanac" id="ID_NEW_MAGIC_BLADE">
+    <description><p>You gain a +2 bonus to attack and damage rolls made with this magic weapon.</p></description>
+    <setters>
+      <set name="category">Magic Weapons</set>
+      <set name="type">Weapon</set>
+      <set name="weapon">Ref Longsword</set>
+      <set name="rarity">Rare</set>
+    </setters>
+  </element>
+  <!-- a condition the book's data states as a rule: the bonus comes and goes with armor and shield -->
+  <element name="Ref Almanac Bracers" type="Magic Item" source="Ref Almanac" id="ID_NEW_MAGIC_BRACERS">
+    <description><p>While wearing these bracers, you gain a +2 bonus to AC if you are wearing no armor and using no Shield.</p></description>
+    <setters>
+      <set name="category">Wondrous Items</set>
+      <set name="type">Wondrous item</set>
+      <set name="rarity">Rare</set>
+      <set name="attunement">true</set>
+    </setters>
+    <rules><stat name="ac:misc" value="2" equipped="[armor:none],[shield:none]" /></rules>
+  </element>
+  <!-- a condition only the words state: never applied, left to the player -->
+  <element name="Ref Almanac Cloak" type="Magic Item" source="Ref Almanac" id="ID_NEW_MAGIC_CLOAK">
+    <description><p>While wearing this cloak, you gain a +1 bonus to AC against ranged attacks.</p></description>
+    <setters>
+      <set name="category">Wondrous Items</set>
+      <set name="type">Wondrous item</set>
+      <set name="rarity">Uncommon</set>
+    </setters>
+  </element>
+  <!-- a score that is set, only in the words -->
+  <element name="Ref Almanac Belt" type="Magic Item" source="Ref Almanac" id="ID_NEW_MAGIC_BELT">
+    <description><p>While wearing this belt, your Strength score is 21. The belt has no effect on you if your Strength is already 21 or higher.</p></description>
+    <setters>
+      <set name="category">Wondrous Items</set>
+      <set name="type">Wondrous item</set>
+      <set name="rarity">Rare</set>
+      <set name="attunement">true</set>
+    </setters>
+  </element>
+  <!-- the rule and the words say the same: it counts once -->
+  <element name="Ref Almanac Mantle" type="Magic Item" source="Ref Almanac" id="ID_NEW_MAGIC_MANTLE">
+    <description><p>You gain a +1 bonus to AC while you wear this mantle.</p></description>
+    <setters>
+      <set name="category">Wondrous Items</set>
+      <set name="type">Wondrous item</set>
+      <set name="rarity">Uncommon</set>
+    </setters>
+    <rules><stat name="ac:misc" value="1" /></rules>
+  </element>
+  <!-- the rule says +1, the words +2: the rule stands and the import asks for a look -->
+  <element name="Ref Almanac Brooch" type="Magic Item" source="Ref Almanac" id="ID_NEW_MAGIC_BROOCH">
+    <description><p>You gain a +2 bonus to AC while you wear this brooch.</p></description>
+    <setters>
+      <set name="category">Wondrous Items</set>
+      <set name="type">Wondrous item</set>
+      <set name="rarity">Uncommon</set>
+    </setters>
+    <rules><stat name="ac:misc" value="1" /></rules>
+  </element>
+  <!-- nothing Starfall knows: shown as it is written, never guessed -->
+  <element name="Ref Almanac Hourglass" type="Magic Item" source="Ref Almanac" id="ID_NEW_MAGIC_HOURGLASS">
+    <description><p>While you carry this hourglass, any 7 you roll on a d20 trades places with the next number someone else rolls, and only the two of you remember it.</p></description>
+    <setters>
+      <set name="category">Wondrous Items</set>
+      <set name="type">Wondrous item</set>
+      <set name="rarity">Legendary</set>
+    </setters>
+  </element>
+
+  <!-- ======================================================================= species and feat -->
+  <element name="Ref Almanac Folk" type="Race" source="Ref Almanac" id="ID_NEW_RACE_FOLK">
+    <rules>
+      <stat name="innate speed" value="30" bonus="base" />
+      <grant type="Racial Trait" id="ID_NEW_RACIAL_TRAIT_LANTERN" />
+      <select type="Feat" name="Ref Almanac Feat" supports="Ref Almanac Feat" />
+    </rules>
+  </element>
+  <!-- a spell with a use of its own: once per long rest without a slot, and with slots besides -->
+  <element name="Ref Lantern Light" type="Racial Trait" source="Ref Almanac" id="ID_NEW_RACIAL_TRAIT_LANTERN">
+    <description><p>You always have the Ref Glow spell prepared. You can cast it once without a spell slot, and you regain the ability to cast it in that way when you finish a Long Rest. You can also cast it using any spell slots you have.</p></description>
+    <rules><grant type="Spell" id="ID_NEW_SPELL_GLOW" /></rules>
+  </element>
+  <!-- expertise: the proficiency and its double -->
+  <element name="Ref Almanac Adept" type="Feat" source="Ref Almanac" id="ID_NEW_FEAT_ADEPT">
+    <supports>Ref Almanac Feat</supports>
+    <description><p>You gain proficiency in the Perception skill, and your Proficiency Bonus is doubled for any ability check you make with it.</p></description>
+    <rules>
+      <grant type="Proficiency" id="ID_REF_PROFICIENCY_SKILL_PERCEPTION" />
+      <grant type="Proficiency" id="ID_REF_EXPERTISE_SKILL_PERCEPTION" />
+    </rules>
+  </element>
+
+  <!-- ======================================================================= class and subclass -->
+  <element name="Ref Sage" type="Class" source="Ref Almanac" id="ID_NEW_CLASS_SAGE">
+    <setters><set name="hd">d8</set></setters>
+    <rules>
+      <grant type="Proficiency" id="ID_REF_PROFICIENCY_SAVE_INTELLIGENCE" />
+      <grant type="Proficiency" id="ID_REF_PROFICIENCY_SAVE_WISDOM" />
+      <grant type="Proficiency" id="ID_PROFICIENCY_WEAPON_PROFICIENCY_SIMPLE_WEAPONS" />
+      <grant type="Proficiency" id="ID_PROFICIENCY_WEAPON_PROFICIENCY_MARTIAL_WEAPONS" />
+      <grant type="Class Feature" id="ID_NEW_CLASS_FEATURE_SAGE_SPELLCASTING" level="1" />
+      <grant type="Class Feature" id="ID_NEW_CLASS_FEATURE_SAGE_RESERVE" level="2" />
+      <grant type="Class Feature" id="ID_NEW_CLASS_FEATURE_SAGE_CIRCLE" level="3" />
+      <stat name="ref sage:spellcasting:slots:1" value="2" level="1" />
+      <stat name="ref sage:spellcasting:slots:1" value="1" level="2" />
+      <stat name="ref sage:spellcasting:slots:1" value="1" level="3" />
+      <stat name="ref sage:spellcasting:slots:2" value="2" level="3" />
+      <stat name="ref sage:spellcasting:slots:2" value="1" level="4" />
+      <stat name="ref sage:spellcasting:slots:3" value="2" level="5" />
+      <stat name="ref sage:spellcasting:slots:3" value="1" level="6" />
+    </rules>
+  </element>
+  <element name="Ref Sage Spellcasting" type="Class Feature" source="Ref Almanac" id="ID_NEW_CLASS_FEATURE_SAGE_SPELLCASTING">
+    <spellcasting name="Ref Sage" ability="Intelligence" prepare="true">
+      <list>Ref Sage</list>
+    </spellcasting>
+    <rules><grant type="Grants" id="ID_INTERNAL_GRANT_MULTICLASS_SPELLCASTING_SLOTS_FULL" /></rules>
+  </element>
+  <!-- a pool that grows with the class -->
+  <element name="Ref Reserve" type="Class Feature" source="Ref Almanac" id="ID_NEW_CLASS_FEATURE_SAGE_RESERVE">
+    <description><p>You have a number of Reserve Points equal to your Ref Sage level. You regain all expended points when you finish a Short or Long Rest.</p></description>
+    <sheet usage="{{ref reserve:points}}/Short or Long Rest">
+      <description>You have {{ref reserve:points}} Reserve Points.</description>
+    </sheet>
+    <rules><stat name="ref reserve:points" value="level:ref sage" /></rules>
+  </element>
+  <element name="Ref Sage Circle" type="Class Feature" source="Ref Almanac" id="ID_NEW_CLASS_FEATURE_SAGE_CIRCLE">
+    <rules><select type="Archetype" name="Ref Sage Circle" supports="Ref Sage Circle" /></rules>
+  </element>
+  <element name="Ref Circle of Embers" type="Archetype" source="Ref Almanac" id="ID_NEW_ARCHETYPE_SAGE_EMBERS">
+    <supports>Ref Sage Circle</supports>
+    <rules><grant type="Archetype Feature" id="ID_NEW_ARCHETYPE_FEATURE_SAGE_EMBERS_SPELLS" level="3" /></rules>
+  </element>
+  <!-- always prepared, one now and one at a later level -->
+  <element name="Ref Embers Spells" type="Archetype Feature" source="Ref Almanac" id="ID_NEW_ARCHETYPE_FEATURE_SAGE_EMBERS_SPELLS">
+    <rules>
+      <grant type="Spell" id="ID_NEW_SPELL_EMBER" level="3" spellcasting="Ref Sage" prepared="true" />
+      <grant type="Spell" id="ID_NEW_SPELL_CINDER" level="6" spellcasting="Ref Sage" prepared="true" />
+    </rules>
+  </element>
+
+  <!-- ======================================================================= spells -->
+  <element name="Ref Glow" type="Spell" source="Ref Almanac" id="ID_NEW_SPELL_GLOW">
+    <description><p>A light you can touch hangs in the air.</p></description>
+    <setters>
+      <set name="level">1</set>
+      <set name="school">Evocation</set>
+      <set name="time">1 action</set>
+      <set name="range">60 feet</set>
+      <set name="duration">10 minutes</set>
+      <set name="hasVerbalComponent">true</set>
+    </setters>
+  </element>
+  <element name="Ref Ember" type="Spell" source="Ref Almanac" id="ID_NEW_SPELL_EMBER">
+    <supports>Ref Sage</supports>
+    <description><p>A coal leaps at a creature you can see. Make a ranged spell attack; on a hit it takes 2d6 fire damage.</p></description>
+    <setters>
+      <set name="level">1</set>
+      <set name="school">Evocation</set>
+      <set name="time">1 action</set>
+      <set name="range">60 feet</set>
+      <set name="duration">Instantaneous</set>
+      <set name="hasVerbalComponent">true</set>
+    </setters>
+  </element>
+  <element name="Ref Cinder" type="Spell" source="Ref Almanac" id="ID_NEW_SPELL_CINDER">
+    <description><p>Ash falls in a ring around you.</p></description>
+    <setters>
+      <set name="level">3</set>
+      <set name="school">Evocation</set>
+      <set name="time">1 action</set>
+      <set name="range">Self</set>
+      <set name="duration">Instantaneous</set>
+      <set name="hasSomaticComponent">true</set>
+    </setters>
+  </element>
+</elements>

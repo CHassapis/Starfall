@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { RichText } from "@/components/rich-text";
+import { CompanionStatBlock } from "@/components/companion-stat-block";
 import { WhyValue } from "@/components/why-value";
 import { KeepFightFigures } from "@/components/keep-fight-figures";
 import { ConcentrationPrompt } from "@/components/concentration-prompt";
@@ -28,6 +29,7 @@ import {
   resourceTraceKey,
   usesKeyOf,
 } from "@/lib/rules/battle";
+import { defenseWords } from "@/lib/rules/defenses";
 import { removeFavoriteRoll, saveFavoriteRoll } from "@/lib/rules/favorite-rolls";
 import { pactSlots } from "@/lib/rules/magic";
 import { slugOf } from "@/lib/rules/trace";
@@ -69,7 +71,7 @@ export function InteractiveSheetPage() {
   const saveCombat = useSaveCombat(id);
   const saveMagic = useSaveMagic(id);
   // Keep navigation state above loading guards: preparing spells can refresh dependent sheet queries.
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({ abilities: true, skills: true, attacks: true, resources: true });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({ abilities: true, skills: true, attacks: true, resources: true, companions: true });
   const sectionProps = (sectionId: string) => ({
     open: expanded[sectionId] ?? false,
     onToggle: (open: boolean) => setExpanded((previous) => previous[sectionId] === open ? previous : { ...previous, [sectionId]: open }),
@@ -93,6 +95,7 @@ export function InteractiveSheetPage() {
       </div>
     );
   const data = sheet.data;
+  const defenses = defenseWords(data.defenses);
   const explain = sheet.explain;
   const state = combat.data;
   // the sheet's features and the player's own resources, as the battle view lists them
@@ -140,7 +143,7 @@ export function InteractiveSheetPage() {
     <div className="character-sheet mx-auto max-w-7xl space-y-5 px-3 py-6 sm:px-6 3xl:max-w-[110rem]">
       {/* the DM's fight board shows these: opening the play sheet keeps them current, as the Battle view does */}
       <KeepFightFigures maxHp={maxHp} ac={ac.total} passive={data.passivePerception} state={state} ready={!!combat.data} update={updateCombat} />
-      <ConcentrationPrompt state={state} conSave={data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON")} update={updateCombat} />
+      <ConcentrationPrompt state={state} conSave={data.saves.find((s) => s.abilityScoreAbbreviation === "CON")?.calculatedBonus ?? model.mod("CON")} features={data.features} update={updateCombat} />
       <header data-ornament="corner" className="surface flex flex-wrap items-center gap-4 p-4 sm:p-6">
         {data.portraitUrl && <img src={data.portraitUrl} alt="" className="size-20 rounded-xl object-cover" />}
         <div className="min-w-0 flex-1 basis-48">
@@ -212,6 +215,7 @@ export function InteractiveSheetPage() {
             <p className="mb-3 text-sm">
               Proficiency bonus <strong>{signed(data.proficiencyBonus)}</strong>
               {why("proficiency-bonus", "Proficiency bonus", data.proficiencyBonus)} · Initiative <strong>{signed(data.initiative)}</strong>
+              {data.initiativeAdvantage && " with advantage"}
               {why("initiative", "Initiative", data.initiative)}
             </p>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -264,6 +268,7 @@ export function InteractiveSheetPage() {
               Passive Perception {data.passivePerception}
               {why("passive-perception", "Passive Perception", data.passivePerception)} · {data.vision.join(", ") || "Normal vision"}
             </p>
+            {defenses.length > 0 && <p className="mt-2 text-sm">{defenses.join(" · ")}</p>}
             <p className="mt-2 text-sm text-muted-foreground">Languages: {data.languages.join(", ") || "None selected"}</p>
           </Section>
         </div>
@@ -337,6 +342,15 @@ export function InteractiveSheetPage() {
             ) : null,
           )}
         </Section>
+        {(data.companions?.length ?? 0) > 0 && (
+          <Section {...sectionProps("companions")} id="companions" title="Companions">
+            <div className="grid items-start gap-3 sm:grid-cols-2">
+              {data.companions!.map((c) => (
+                <CompanionStatBlock key={c.elementId} companion={c} />
+              ))}
+            </div>
+          </Section>
+        )}
         <Section {...sectionProps("resources")} id="resources" title="Resources & rests">
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setRest("short")}>

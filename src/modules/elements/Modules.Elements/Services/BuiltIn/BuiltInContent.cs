@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Starlights.Modules.Elements.Services.BuiltIn;
@@ -47,6 +48,45 @@ public static class BuiltInContent
                 new XElement("description", new XElement("p", $"You have {c.Text} {c.Damage.ToLowerInvariant()} damage.")),
                 new XElement("sheet", new XAttribute("display", "false"))))));
     }
+
+    /// <summary>
+    /// Marks the Aurora app has built in: the content grants them and asks for them by id, but defines none of them. As
+    /// elements, a grant of one attaches and a requirement that names one can hold.
+    /// </summary>
+    private static readonly (string Id, string Name, string Type, string Text)[] Marks =
+    [
+        // a creature's size: Squat Nimbleness is for a Small species, and a size counts towards the carrying capacity
+        .. new[] { "Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan", "Colossal" }
+            .Select(size => ($"ID_SIZE_{size.ToUpperInvariant()}", size, "Size", $"Your size is {size}.")),
+        // Powerful Build and its like; the Totem Warrior's bear
+        ("ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_COUNTS_AS_LARGER", "Carrying Capacity (One Size Larger)", "Grants", "You count as one size larger when determining your carrying capacity and the weight you can push, drag, or lift."),
+        ("ID_INTERNAL_GRANTS_WEIGHT_CAPACITY_DOUBLED", "Carrying Capacity (Doubled)", "Grants", "Your carrying capacity is doubled."),
+        // mithral armor, an Infiltrator's armor
+        ("ID_INTERNAL_GRANTS_IGNORE_STEALTH_DISADVANTAGE", "Armor Without Stealth Disadvantage", "Grants", "Your armor doesn't impose disadvantage on Dexterity (Stealth) checks."),
+        // Feral Instinct, a Weapon of Warning
+        ("ID_INTERNAL_GRANTS_INITIATIVE_ADVANTAGE", "Advantage on Initiative", "Grants", "You have advantage on initiative rolls."),
+    ];
+
+    /// <param name="has">Whether the content has an element of that id: its own is used then.</param>
+    public static XDocument MarksDocument(Func<string, bool> has) =>
+        new(new XElement("elements", Marks.Where(m => !has(m.Id)).Select(m => new XElement("element",
+            new XAttribute("name", m.Name),
+            new XAttribute("type", m.Type),
+            new XAttribute("source", "Internal"),
+            new XAttribute("id", m.Id),
+            new XElement("description", new XElement("p", m.Text)),
+            new XElement("sheet", new XAttribute("display", "false"))))));
+
+    /// <summary>
+    /// Whether a mark nothing defines is one Starfall does not need as an element: how a class counts towards multiclass
+    /// spell slots is read from its spellcasting (SpellIndex), an armor's Stealth disadvantage from the armor, and the
+    /// ritual caster and spellcasting focus marks only sort lists in the Aurora app. A grant of one loses nothing.
+    /// </summary>
+    public static bool IsReadDirectly(string id) => ReadDirectly.IsMatch(id);
+
+    private static readonly Regex ReadDirectly = new(
+        "^ID_INTERNAL_(GRANT_MULTICLASS(_SPELLCASTING_SLOTS_[A-Z_]+)?|GRANTS_STEALTH_DISADVANTAGE|RITUAL_CASTING|PROFICIENCY_SPELLFOCUS_GROUP_[A-Z_]+)$",
+        RegexOptions.Compiled);
 
     /// <summary>The classes that cast with Charisma, by the statistic names of their spellcasting ("bard:spellcasting:attack").</summary>
     private static readonly string[] CharismaCasters = ["bard", "paladin", "sorcerer", "warlock"];
@@ -154,12 +194,15 @@ public static class BuiltInContent
     /// <item>A grant that writes the id it grants as its "name" (the 2024 Celestial Patron's Radiant Soul: resistance to
     /// radiant damage) grants that id; without an id the importer leaves a grant out.</item>
     /// <item><see cref="RuleCorrections"/>: single rules of single items.</item>
+    /// <item>References: <see cref="CorrectReferences"/>.</item>
     /// </list>
     /// </summary>
     public static void CorrectRules(IEnumerable<XDocument> documents)
     {
+        var elements = documents.SelectMany(d => d.Descendants("element")).ToList();
+        CorrectReferences(elements);
         var byId = RuleCorrections.ToLookup(c => c.Id, StringComparer.Ordinal);
-        foreach (var element in documents.SelectMany(d => d.Descendants("element")))
+        foreach (var element in elements)
         {
             foreach (var stat in element.Element("rules")?.Elements("stat") ?? [])
             {
@@ -187,6 +230,116 @@ public static class BuiltInContent
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Requirements and grants that name something no content has, although it is plain what they mean:
+    /// <list type="bullet">
+    /// <item>"Allow feats" (the 2014 Human Variant, an Artificer's feats) is a setting of the Aurora app; Starfall always
+    /// allows feats, so the term goes.</item>
+    /// <item>An id written wrong (<see cref="MisspelledIds"/>), or with other capitals than the element's
+    /// ("ID_LANGUAGE_Draconic"). Only while the content has no element of the written id and has the one meant.</item>
+    /// </list>
+    /// </summary>
+    private static void CorrectReferences(IReadOnlyCollection<XElement> elements)
+    {
+        var ids = elements.Select(e => (string?)e.Attribute("id")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var anyCapitals = ids.ToLookup(id => id, StringComparer.OrdinalIgnoreCase);
+
+        string Meant(string id) =>
+            ids.Contains(id) ? id
+            : MisspelledIds.TryGetValue(id, out var right) && ids.Contains(right) ? right
+            : anyCapitals[id].Take(2).ToList() is [var only] ? only
+            : id;
+
+        string Expression(string expression)
+        {
+            var terms = expression.Split(',');
+            if (terms.Any(t => t.Trim() == AllowFeats))
+            {
+                expression = string.Join(",", terms.Where(t => t.Trim() != AllowFeats));
+            }
+            return AuroraId.Replace(expression, m => Meant(m.Value));
+        }
+
+        foreach (var element in elements)
+        {
+            foreach (var expression in element.Elements("requirements").Concat(element.Elements("spellcasting").Elements("extend")).ToList())
+            {
+                var corrected = Expression(expression.Value);
+                if (corrected.Length == 0 && expression.Value.Length > 0)
+                {
+                    expression.Remove();
+                }
+                else if (corrected != expression.Value)
+                {
+                    expression.Value = corrected;
+                }
+            }
+            foreach (var rule in element.Elements("rules").Elements())
+            {
+                if ((string?)rule.Attribute("requirements") is { } requirements && Expression(requirements) is var corrected && corrected != requirements)
+                {
+                    rule.SetAttributeValue("requirements", corrected.Length == 0 ? null : corrected);
+                }
+                if (rule.Name.LocalName == "grant" && (string?)rule.Attribute("id") is { } id && Meant(id) is var meant && meant != id)
+                {
+                    rule.SetAttributeValue("id", meant);
+                }
+            }
+        }
+    }
+
+    private const string AllowFeats = "ID_INTERNAL_OPTION_ALLOW_FEATS";
+
+    private static readonly Regex AuroraId = new("ID_[A-Za-z0-9_]+", RegexOptions.Compiled);
+
+    /// <summary>Ids the content writes wrong, with the id of the element that is meant.</summary>
+    private static readonly Dictionary<string, string> MisspelledIds = new(StringComparer.Ordinal)
+    {
+        // Martial Adept (Player's Handbook): one more superiority die for a Battle Master
+        ["ID_ARCHETYPE_FEATURE_BATTLE_MASTER_COMBAT_SUPERIORITY"] = "ID_WOTC_PHB_ARCHETYPE_FEATURE_BATTLE_MASTER_COMBAT_SUPERIORITY",
+        // expertise with thieves' tools needs proficiency with them
+        ["ID_INTERNAL_PROFICIENCY_TOOL_PROFICIENCY_THIEVES_TOOLS"] = "ID_PROFICIENCY_TOOL_PROFICIENCY_THIEVES_TOOLS",
+        // the Arcana Domain's spells in Unearthed Arcana's Theurgy
+        ["ID_PHB_SPELL_ARCANA_EYE"] = "ID_PHB_SPELL_ARCANE_EYE",
+        ["ID_WOTC_PHB24_SPELL_ARCANA_EYE"] = "ID_WOTC_PHB24_SPELL_ARCANE_EYE",
+        // epic boons for a 2014 paladin or ranger (Arcana Unleashed)
+        ["ID_WOTC_PHB_CLASS_FEATURE_PALADIN_SPELLCASTING_PALADIN"] = "ID_WOTC_PHB_CLASS_FEATURE_PALADIN_SPELLCASTING",
+        ["ID_WOTC_PHB_CLASS_FEATURE_RANGER_SPELLCASTING_RANGER"] = "ID_WOTC_CLASSFEATURE_RANGER_SPELLCASTING",
+        // spells of Tasha's magic books: Libram of Souls and Flesh, Planecaller's Codex, Protective Verses
+        ["ID_PHB_SPELL_SUMMON_UNDEAD"] = "ID_WOTC_TCOE_SPELL_SUMMON_UNDEAD",
+        ["ID_PHB_SPELL_SUMMON_ELEMENTAL"] = "ID_WOTC_TCOE_SPELL_SUMMON_ELEMENTAL",
+        ["ID_PHB_SPELL_PROTECTION_FROM_EVIL"] = "ID_PHB_SPELL_PROTECTION_FROM_EVIL_AND_GOOD",
+        // Book of Vile Darkness: the score it raises is another than the one it lowers
+        ["ID_WOTC_DMG_ADJUSTED_ABILITY_SCORE_DECREASE_DEXTERIY"] = "ID_WOTC_DMG_ADJUSTED_ABILITY_SCORE_DECREASE_DEXTERITY",
+        ["ID_WOTC_DMG24_ADJUSTED_ABILITY_SCORE_DECREASE_DEXTERIY"] = "ID_WOTC_DMG24_ADJUSTED_ABILITY_SCORE_DECREASE_DEXTERITY",
+        // Harper Agent (Forgotten Realms: Heroes of Faerun)
+        ["ID_LANGUAGE_THIEVES_CANT"] = "ID_WOTC_PHB_LANGUAGE_THIEVES_CANT",
+        // Scion of the Three: Bloodthirst goes when its improved version comes; the names are another subclass's
+        ["ID_WOTC_FRHOF_ARCHETYPE_FEATURE_ROGUE_SCION_OF_THE_THREE_DREAD_INCARNATE_GROUP_RECOVERY"] = "ID_WOTC_FRHOF_ARCHETYPE_FEATURE_ROGUE_SCION_OF_THE_THREE_DREAD_INCARNATE_BLOODTHIRST",
+        ["ID_WOTC_FRHOF_ARCHETYPE_FEATURE_ROGUE_SCION_OF_THE_THREE_DREAD_INCARNATE_TEAM_TACTICS"] = "ID_WOTC_FRHOF_ARCHETYPE_FEATURE_ROGUE_SCION_OF_THE_THREE_DREAD_INCARNATE_AURA_OF_MALEVOLENCE",
+    };
+
+    /// <summary>
+    /// Gives every element of a book the book's name as its <c>Source</c> element writes it. A few files write one
+    /// differently ("Van Richten's Guide to Ravenloft", a straight apostrophe in "Player's Handbook"), which made it a
+    /// second book: listed twice in the filters, and not switched off with the first.
+    /// </summary>
+    public static void CorrectBookNames(IReadOnlyCollection<XDocument> documents)
+    {
+        var elements = documents.SelectMany(d => d.Descendants("element")).ToList();
+        var names = elements.Where(e => (string?)e.Attribute("type") == "Source").Select(e => (string?)e.Attribute("name")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var spelling = names.GroupBy(Loosely).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+        foreach (var element in elements)
+        {
+            if ((string?)element.Attribute("source") is { } written && !names.Contains(written) && spelling.TryGetValue(Loosely(written), out var name))
+            {
+                element.SetAttributeValue("source", name);
+            }
+        }
+
+        static string Loosely(string book) => book.Replace('’', '\'').Trim().ToLowerInvariant();
     }
 
     /// <summary>

@@ -156,4 +156,3 @@ Dependencies decide it; sessions may work in parallel only on disjoint files and
   applying every night.
 - Lint in CI and "branch must be up to date" before merge.
 - The two unmerged 2026-10 fix branches: merge or close.
-- Unearthed Arcana: move the one character on the earlier private Defiled Sorcery copy to the 2024 versions of its spells (needs a reprocess change that retires removed rules, or a re-pick).

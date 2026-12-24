@@ -52,6 +52,10 @@ public class RegistrationTypeConfiguration : IEntityTypeConfiguration<Registrati
             .HasColumnName("originating_rule_id")
             .IsRequired(false);
 
+        builder.Property(e => e.ExceptionAllowedAt)
+            .HasColumnName("exception_allowed_at")
+            .IsRequired(false);
+
         builder.HasMany(x => x.IncludeRules)
             .WithOne()
             .HasForeignKey(x => x.ParentRegistrationId)

@@ -64,4 +64,20 @@ public sealed class ProcessingEventHandlerTests
 
         VerifyLogged(LogLevel.Error, Times.Once());
     }
+
+    [TestMethod]
+    [DataRow(true, 1)]
+    [DataRow(false, 0)]
+    public async Task HandleAsync_RunsTheOtherRulesAgain_OnlyForAnElementRequirementsMention(bool mentioned, int runs)
+    {
+        var registration = Registration.Create(CharacterId.New(), new(Guid.NewGuid()), "Longsword", "Proficiency");
+        _registrations.Setup(r => r.GetRegistrationAsync(registration.Id)).ReturnsAsync(registration);
+        _elements.Setup(e => e.GetElementsReferencedByRequirements()).ReturnsAsync(mentioned ? new HashSet<Guid> { registration.AssociatedElementId.Value } : new HashSet<Guid>());
+
+        await CreateHandler().HandleAsync(Created(registration.Id.Value));
+
+        _processor.Verify(p => p.ProcessRegistration(registration.Id), Times.Once);
+        _processor.Verify(p => p.ReprocessIfChanged(registration.CharacterId), Times.Exactly(runs));
+        _processor.Verify(p => p.ReproccessRegistrations(It.IsAny<CharacterId>()), Times.Never);
+    }
 }

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Spinner } from "@/components/ui/spinner";
 import type { PartyMember } from "@/lib/api/campaigns";
 import { useSheetData, type SheetData } from "@/lib/api/sheet";
+import { defenseWords } from "@/lib/rules/defenses";
 import { formatCoins } from "@/lib/rules/ledger";
 import { cn } from "@/lib/utils";
 
@@ -73,18 +74,14 @@ function skill(s: SheetData, name: string) {
 function Details({ s }: { s: SheetData }) {
   const u = useUnits();
   const speeds = [u.distance(s.speeds.walk), s.speeds.fly && `fly ${u.distanceNumber(s.speeds.fly)}`, s.speeds.swim && `swim ${u.distanceNumber(s.speeds.swim)}`, s.speeds.climb && `climb ${u.distanceNumber(s.speeds.climb)}`].filter(Boolean).join(", ");
-  const defenses = [
-    s.defenses.resistances.length && `Resists ${s.defenses.resistances.join(", ")}`,
-    s.defenses.immunities.length && `Immune to ${s.defenses.immunities.join(", ")}`,
-    s.defenses.vulnerabilities.length && `Vulnerable to ${s.defenses.vulnerabilities.join(", ")}`,
-  ].filter(Boolean);
+  const defenses = defenseWords(s.defenses);
   const magic = s.equipment.magicGear;
   return (
     <div className="space-y-3 text-sm">
       <dl className="grid grid-cols-3 gap-2">
         <Stat label="Armor class" value={s.armorClass} />
         <Stat label="Max HP" value={s.hitPoints ?? "—"} />
-        <Stat label="Initiative" value={signed(s.initiative)} />
+        <Stat label="Initiative" value={signed(s.initiative)} note={s.initiativeAdvantage ? "advantage" : undefined} />
       </dl>
       <p className="leading-snug">
         <span className="mr-1.5 text-xs font-medium uppercase text-muted-foreground">Passive</span>
@@ -134,11 +131,14 @@ function Details({ s }: { s: SheetData }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function Stat({ label, value, note }: { label: string; value: string | number; note?: string }) {
   return (
     <div className="rounded-md border px-2 py-1 text-center">
       <dt className="truncate text-[11px] uppercase leading-tight text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-semibold leading-tight">{value}</dd>
+      <dd className="text-lg font-semibold leading-tight">
+        {value}
+        {note && <span className="block text-[11px] font-normal text-muted-foreground">{note}</span>}
+      </dd>
     </div>
   );
 }

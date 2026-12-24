@@ -1,7 +1,7 @@
 // Made-up entries in the data's shapes (no book text in the repository).
 import { describe, expect, it } from "vitest";
 import { applyCopy, expandVersions, resolveCopies, resolveVariables, shortName } from "./copy";
-import { applyProperties } from "./items";
+import { applyProperties } from "../src/lib/lore/words";
 
 const problems: string[] = [];
 const opts = { problem: (m: string) => problems.push(m) };

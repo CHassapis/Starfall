@@ -1,3 +1,4 @@
+import { companionsOf, type SheetCompanion } from "@/lib/rules/companions";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import type { BuilderChoice } from "@/lib/api/builder";
@@ -8,6 +9,7 @@ import { describeBonuses } from "@/lib/rules/custom-bonuses";
 import { generatedNameOf, isActive, isCarried, resolve, type AttackMode, type Inventory, type Resolved } from "@/lib/rules/items";
 import { restOfRegain, spellMechanicsOf, type SpellMechanics } from "@/lib/rules/battle";
 import { itemSpells, type ItemSpellRef } from "@/lib/rules/item-spells";
+import { rulesOf } from "@/lib/rules/option-filters";
 import { EMPTY_MAGIC, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import { proficiencyLevel, summarizeProficiencies, type Proficiencies, type ProficiencyRegistration } from "@/lib/rules/proficiencies";
 import type { CalculationTrace } from "@/lib/contracts/calculation-trace";
@@ -61,6 +63,8 @@ interface BatchEntry {
   name: string;
   type: string;
   source: string | null;
+  /** which rules its book follows (the server's BookRules) */
+  rules?: "2014" | "2024";
   description: string;
   setters: Record<string, string>;
   spellcasting: { name: string; ability: string } | null;
@@ -136,6 +140,7 @@ export interface SheetData {
   skills: (Bonus & { proficiency: Proficiency })[];
   passivePerception: number;
   initiative: number;
+  initiativeAdvantage: boolean;
   speeds: { walk: number; fly: number; climb: number; swim: number };
   vision: string[];
   armorClass: number;
@@ -147,6 +152,8 @@ export interface SheetData {
   items: SheetItem[];
   /** the barbarian's Rage damage bonus (Aurora's "barbarian rage:damage"), 0 without Rage */
   rageDamage: number;
+  /** Aurora companions chosen in the build (Beast Master's beast, a vestige), with the server's figures */
+  companions?: SheetCompanion[];
   /** what items add to every caster's spell attacks and save DCs (spellcasting:attack, spellcasting:dc), for spells
    * cast with no class spellcasting (a feat's, a species') */
   spellBonus?: { attack: number; dc: number };
@@ -672,6 +679,7 @@ export function useSheetData(characterId: string): {
     skills: skillList,
     passivePerception: figures.passivePerception,
     initiative: figures.initiative,
+    initiativeAdvantage: figures.initiativeAdvantage,
     speeds: figures.speeds,
     vision: unique(all.filter((r) => r.type === "Vision").map((r) => r.name)),
     armorClass: figures.armorClass,
@@ -688,6 +696,10 @@ export function useSheetData(characterId: string): {
       }),
     })),
     rageDamage: stat("barbarian-rage:damage") ?? 0,
+    companions: companionsOf(
+      [...new Map(all.map((r) => entries.get(r.associatedElementId)).filter((e): e is BatchEntry => !!e).map((e) => [e.id, e] as const)).values()],
+      stat,
+    ),
     spellBonus,
     unarmedBonus: unarmedBonus(
       stats.data.statistics,
@@ -709,7 +721,7 @@ export function useSheetData(characterId: string): {
     hitDicePools: [...classDice.reduce((m, c) => m.set(c.die, (m.get(c.die) ?? 0) + c.level), new Map<number, number>())]
       .map(([sides, count]) => ({ sides, count }))
       .sort((a, b) => b.sides - a.sides),
-    edition: /\((2024|2025)\)/.test(classEntry?.source ?? "") ? "2024" : "2014",
+    edition: classEntry?.rules ?? rulesOf(classEntry?.source),
     hitPoints: figures.hitPoints,
     proficiencies: { armor: unique(proficiencies.armor), weapons: unique(proficiencies.weapons), tools: unique(proficiencies.tools) },
     languages: unique(all.filter((r) => r.type === "Language").map((r) => r.name)),

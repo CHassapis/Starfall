@@ -89,7 +89,7 @@ export function SaveBar({ characterId, name }: { characterId: string; name: stri
           <p className="min-w-0 flex-1 text-sm">
             {changed ? (
               <>
-                <span className="font-medium text-amber-600 dark:text-amber-400">Unsaved changes</span>
+                <span className="font-medium text-[var(--warning)]">Unsaved changes</span>
                 <span className="text-muted-foreground"> since {time(session.data?.since)}: nothing is kept for good until you save.</span>
               </>
             ) : (

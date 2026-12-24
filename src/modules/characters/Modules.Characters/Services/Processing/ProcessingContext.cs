@@ -1,5 +1,4 @@
 ﻿using Starlights.Modules.Characters.Domain.Characters;
-using Starlights.Modules.Characters.Domain.Classes;
 using Starlights.Modules.Characters.Domain.Progression;
 using Starlights.Modules.Characters.Domain.Registrations;
 using Starlights.Modules.Elements.Integration.Models;
@@ -47,39 +46,9 @@ public class ProcessingContext
     /// </summary>
     public int GetProgressionLevel(Registration originRegistration)
     {
-        var progressionCapableTypes = new[] { "class" };
-
-        var progressionOrigin = GetProgressionOrigin(originRegistration, progressionCapableTypes);
-        if (progressionOrigin is RegistrationId id)
-        {
-            // initially only a class origin is supported for progression of elements
-            var originClass = Character.GetRequiredComponent<ClassComponent>()
-                .GetClassByRegistration(id);
-
-            if (originClass is not null)
-            {
-                return originClass.Level;
-            }
-
-            // If not found, fall back to character level
-        }
-
-        return Character.GetRequiredComponent<ProgressionComponent>().CharacterLevel;
-
-        static RegistrationId? GetProgressionOrigin(Registration registration, params string[] progressionCapableTypes)
-        {
-            if (registration.ProgressionOriginRegistrationId is RegistrationId progressionOrigin)
-            {
-                return progressionOrigin;
-            }
-
-            if (progressionCapableTypes.Contains(registration.AssociatedElementType, StringComparer.OrdinalIgnoreCase))
-            {
-                return registration.Id;
-            }
-
-            return null;
-        }
+        // initially only a class origin is supported for progression of elements
+        return CharacterRequirementValues.ClassLevel(Character, originRegistration)
+            ?? Character.GetRequiredComponent<ProgressionComponent>().CharacterLevel;
     }
 }
 

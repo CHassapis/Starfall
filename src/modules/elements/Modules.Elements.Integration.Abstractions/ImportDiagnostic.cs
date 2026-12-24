@@ -111,7 +111,7 @@ public enum ImportDiagnosticCode
     /// <summary>A 5etools class or subclass lists a feature the data does not have: that feature is left out.</summary>
     [JsonStringEnumMemberName("class-feature-missing")] ClassFeatureMissing,
 
-    /// <summary>A 5etools subclass is for a class that is in neither Aurora nor 5etools: the subclass is left out.</summary>
+    /// <summary>A 5etools subclass is for a class Starfall does not have (in neither Aurora nor 5etools, or a themed name for another): the subclass is left out.</summary>
     [JsonStringEnumMemberName("subclass-class-missing")] SubclassClassMissing,
 
     /// <summary>An Aurora character file picks an element that is not in the imported content.</summary>
@@ -140,10 +140,17 @@ public enum ImportDiagnosticCode
     [JsonStringEnumMemberName("element-incomplete")] ElementIncomplete,
 
     /// <summary>
-    /// A requirement names an id that is not in the content, or a term Starfall cannot check: it never holds (so with a
-    /// "!" before it, it always does). The element is imported with it as written.
+    /// A requirement names an id that is not in the content, or something Starfall cannot check. A missing id never holds
+    /// (so with a "!" before it, it always does), nor does anything a rule asks for that cannot be checked; what an element
+    /// itself asks for ("Planescape Campaign") is left to the DM. The element is imported with it as written.
     /// </summary>
     [JsonStringEnumMemberName("requirement-unsupported")] RequirementUnsupported,
+
+    /// <summary>
+    /// A rule Starfall cannot apply as it is written: a kind it does not know, a statistic without a name or value, a choice
+    /// without a type, a level that is not a number. That rule is left out; the rest of the element works.
+    /// </summary>
+    [JsonStringEnumMemberName("rule-unsupported")] RuleUnsupported,
 
     /// <summary>A feature, feat or trait with no rules: its description is shown, but nothing is applied from it.</summary>
     [JsonStringEnumMemberName("text-only")] TextOnly,

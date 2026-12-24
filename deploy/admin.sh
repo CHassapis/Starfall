@@ -15,7 +15,8 @@ cd "$(dirname "$0")"
 KEY=$(grep -E '^STARLIGHTS_ADMIN_KEY=' .env | cut -d= -f2- | tr -d '\r')
 PORT=$(grep -E '^STARLIGHTS_PORT=' .env | cut -d= -f2- | tr -d '\r')
 BASE="${STARLIGHTS_API:-http://localhost:${PORT:-8093}/api}"
-api() { curl -fsS -H "X-Admin-Key: $KEY" -H 'Content-Type: application/json' "$@"; }
+# the key goes to curl through a pipe, never on its command line: `ps` shows those to every user of the machine
+api() { curl -fsS -H @<(printf 'X-Admin-Key: %s\n' "$KEY") -H 'Content-Type: application/json' "$@"; }
 
 status() {
   api "$BASE/admin/content-sources" | python3 -c '

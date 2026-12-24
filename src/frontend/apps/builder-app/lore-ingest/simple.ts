@@ -4,12 +4,14 @@
  * vehicles, tables, decks, bastion facilities, psionics, recipes and other character options. Species (with their
  * subraces made into whole entries) are here too.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { entryKey } from "../src/lib/lore/keys.ts";
+import { SIZES } from "../src/lib/lore/monster-text.ts";
+import { FEAT_CATEGORIES, LANGUAGE_TYPES, OPTION_TYPES, RULE_TYPES, VEHICLE_TYPES } from "../src/lib/lore/names.ts";
 import type { LoreEntry, SimpleRow } from "../src/lib/lore/types.ts";
 import { expandVersions, resolveCopies } from "./copy.ts";
-import { baseRow, fluffByKey, readJson, str, withFluff, type Context, type Json } from "./common.ts";
+import { baseRow, fluffByKey, parserTable, readJson, str, withFluff, type Context, type Json } from "./common.ts";
 
 const keyOf = (e: Json) => entryKey(str(e.name) ?? "", str(e.source) ?? "");
 
@@ -26,19 +28,7 @@ interface Spec {
   prepare?: (entries: Json[], files: Json[]) => Json[];
 }
 
-const FEAT_CATEGORY: Record<string, string> = { G: "General", O: "Origin", FS: "Fighting Style", "FS:P": "Fighting Style (Paladin)", "FS:R": "Fighting Style (Ranger)", EB: "Epic Boon", D: "Dragonmark" };
-const LANG_TYPE: Record<string, string> = { standard: "Standard", exotic: "Exotic", rare: "Rare", secret: "Secret", dead: "Dead" };
-
 let optionNames: Record<string, string> = {};
-
-/** Parser.OPT_FEATURE_TYPE_TO_FULL from js/parser.js: "EI" → "Eldritch Invocation". */
-function readOptionNames(root: string): Record<string, string> {
-  const js = readFileSync(join(root, "js", "parser.js"), "utf8");
-  const start = js.indexOf("Parser.OPT_FEATURE_TYPE_TO_FULL = {");
-  if (start < 0) return {};
-  const block = js.slice(start, js.indexOf("};", start));
-  return Object.fromEntries([...block.matchAll(/"([^"]+)":\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
-}
 
 const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v == null ? [] : [String(v)]);
 
@@ -47,14 +37,15 @@ export const SPECS: Spec[] = [
     id: "feats",
     lists: [{ file: "feats.json", key: "feat" }],
     fluff: [{ file: "fluff-feats.json", key: "featFluff" }],
-    row: (e) => ({ group: asList(e.category).map((c) => FEAT_CATEGORY[c] ?? c), group2: [e.prerequisite ? "Has a prerequisite" : "No prerequisite"] }),
+    row: (e) => ({ group: asList(e.category).map((c) => FEAT_CATEGORIES[c] ?? c), group2: [e.prerequisite ? "Has a prerequisite" : "No prerequisite"] }),
   },
   { id: "backgrounds", lists: [{ file: "backgrounds.json", key: "background" }], fluff: [{ file: "fluff-backgrounds.json", key: "backgroundFluff" }] },
   {
     id: "optionalfeatures",
     lists: [{ file: "optionalfeatures.json", key: "optionalfeature" }],
     fluff: [{ file: "fluff-optionalfeatures.json", key: "optionalfeatureFluff" }],
-    row: (e) => ({ group: asList(e.featureType).map((t) => optionNames[t] ?? t) }),
+    prepare: (options) => options.map((e) => ({ ...e, _types: asList(e.featureType).map((t) => optionNames[t] ?? t) })),
+    row: (e) => ({ group: asList(e._types) }),
   },
   {
     id: "conditions",
@@ -65,7 +56,7 @@ export const SPECS: Spec[] = [
     ],
     fluff: [{ file: "fluff-conditionsdiseases.json", key: "conditionFluff" }],
   },
-  { id: "rules", lists: [{ file: "variantrules.json", key: "variantrule" }], row: (e) => ({ group: e.ruleType ? [({ C: "Core", O: "Optional", V: "Variant", VO: "Variant optional", VV: "Variant variant", U: "Unknown" } as Record<string, string>)[String(e.ruleType)] ?? String(e.ruleType)] : [] }) },
+  { id: "rules", lists: [{ file: "variantrules.json", key: "variantrule" }], row: (e) => ({ group: e.ruleType ? [RULE_TYPES[String(e.ruleType)] ?? String(e.ruleType)] : [] }) },
   { id: "actions", lists: [{ file: "actions.json", key: "action" }] },
   {
     id: "deities",
@@ -73,7 +64,7 @@ export const SPECS: Spec[] = [
     key: (e) => entryKey(`${String(e.name)} (${String(e.pantheon ?? "")})`, String(e.source)),
     row: (e) => ({ group: e.pantheon ? [String(e.pantheon)] : [], group2: asList(e.domains) }),
   },
-  { id: "languages", lists: [{ file: "languages.json", key: "language" }], fluff: [{ file: "fluff-languages.json", key: "languageFluff" }], row: (e) => ({ group: e.type ? [LANG_TYPE[String(e.type)] ?? String(e.type)] : [] }) },
+  { id: "languages", lists: [{ file: "languages.json", key: "language" }], fluff: [{ file: "fluff-languages.json", key: "languageFluff" }], row: (e) => ({ group: e.type ? [LANGUAGE_TYPES[String(e.type)] ?? String(e.type)] : [] }) },
   {
     id: "rewards",
     lists: [
@@ -96,7 +87,7 @@ export const SPECS: Spec[] = [
       { file: "fluff-trapshazards.json", key: "hazardFluff" },
     ],
   },
-  { id: "vehicles", lists: [{ file: "vehicles.json", key: "vehicle" }], fluff: [{ file: "fluff-vehicles.json", key: "vehicleFluff" }], row: (e) => ({ group: e.vehicleType ? [({ SHIP: "Ship", SPELLJAMMER: "Spelljammer ship", INFWAR: "Infernal war machine", CREATURE: "Creature", OBJECT: "Object", ELEMENTAL_AIRSHIP: "Elemental airship" } as Record<string, string>)[String(e.vehicleType)] ?? String(e.vehicleType)] : [] }) },
+  { id: "vehicles", lists: [{ file: "vehicles.json", key: "vehicle" }], fluff: [{ file: "fluff-vehicles.json", key: "vehicleFluff" }], row: (e) => ({ group: e.vehicleType ? [VEHICLE_TYPES[String(e.vehicleType)] ?? String(e.vehicleType)] : [] }) },
   {
     id: "tables",
     lists: [
@@ -118,7 +109,7 @@ export const SPECS: Spec[] = [
   { id: "bastions", lists: [{ file: "bastions.json", key: "facility" }], fluff: [{ file: "fluff-bastions.json", key: "facilityFluff" }], row: (e) => ({ group: e.facilityType ? [String(e.facilityType) === "basic" ? "Basic" : "Special"] : [] }) },
   { id: "psionics", lists: [{ file: "psionics.json", key: "psionic" }], row: (e) => ({ group: e.type ? [String(e.type) === "D" ? "Discipline" : "Talent"] : [] }) },
   { id: "recipes", lists: [{ file: "recipes.json", key: "recipe" }], fluff: [{ file: "fluff-recipes.json", key: "recipeFluff" }], row: (e) => ({ group: e.type ? [String(e.type)] : [] }) },
-  { id: "charoptions", lists: [{ file: "charcreationoptions.json", key: "charoption" }], fluff: [{ file: "fluff-charcreationoptions.json", key: "charoptionFluff" }], row: (e) => ({ group: asList(e.optionType) }) },
+  { id: "charoptions", lists: [{ file: "charcreationoptions.json", key: "charoption" }], fluff: [{ file: "fluff-charcreationoptions.json", key: "charoptionFluff" }], row: (e) => ({ group: asList(e.optionType).map((t) => OPTION_TYPES[t] ?? t) }) },
 ];
 
 function readList(ctx: Context, file: string, key: string): { list: Json[]; json: Json } {
@@ -158,7 +149,7 @@ function build(ctx: Context, spec: Spec, entries: Json[], fluffEntries: Json[]) 
 }
 
 export function ingestSimple(ctx: Context, root: string) {
-  optionNames = readOptionNames(root);
+  optionNames = parserTable(root, "OPT_FEATURE_TYPE_TO_FULL");
   const out: Record<string, ReturnType<typeof build>> = {};
   for (const spec of SPECS) {
     const files: Json[] = [];
@@ -176,6 +167,12 @@ export function ingestSimple(ctx: Context, root: string) {
     out[spec.id] = build(ctx, spec, entries, fluffEntries);
   }
   return out;
+}
+
+/** A subrace's full name, as links write it: "Elf (High)", and "Elf (Kaladesh; Vahadar)" for a race that has a bracket already. */
+export function subraceName(race: string, subrace: string): string {
+  const bracket = /^(.*?)\((.*)\)$/.exec(race);
+  return bracket ? `${bracket[1]}(${bracket[2]}; ${subrace})` : `${race} (${subrace})`;
 }
 
 /** Species: races, and each subrace made whole with its race ("Elf (High)"), with versions. */
@@ -203,7 +200,7 @@ export function ingestSpecies(ctx: Context) {
       if (ix >= 0) entries[ix] = e;
       else entries.push(e);
     }
-    const merged: Json = { ...race, ...sub, name: `${String(race.name)} (${String(sub.name)})`, source: sub.source ?? race.source, entries, _race: { name: race.name, source: race.source } };
+    const merged: Json = { ...race, ...sub, name: subraceName(String(race.name), String(sub.name)), source: sub.source ?? race.source, entries, _race: { name: race.name, source: race.source } };
     const ra = race.ability as Json[] | undefined;
     const sa = sub.ability as Json[] | undefined;
     if (ra?.length === 1 && sa?.length === 1 && !ra[0].choose && !sa[0].choose) merged.ability = [{ ...ra[0], ...sa[0] }];
@@ -217,7 +214,7 @@ export function ingestSpecies(ctx: Context) {
     id: "species",
     lists: [],
     row: (e) => ({
-      group: asList(e.size).map((s) => ({ T: "Tiny", S: "Small", M: "Medium", L: "Large" } as Record<string, string>)[s] ?? s),
+      group: asList(e.size).map((s) => SIZES[s] ?? s),
       group2: [
         ...(e.darkvision ? ["Darkvision"] : []),
         ...(e.speed && typeof e.speed === "object" && (e.speed as Json).fly ? ["Flying speed"] : []),

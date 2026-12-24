@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Starlights.Modules.Elements.Integration;
 using Starlights.Modules.Elements.Integration.Models;
 
 namespace Starlights.Modules.Characters.Services.Portability;
@@ -203,7 +204,7 @@ public static partial class CharacterPortableData
     }
 
     /// <summary>A summary for the preview, from the captured rows and the dependencies' books.</summary>
-    public static CharacterExportSummary Summarize(JsonElement data, IReadOnlyDictionary<Guid, CharacterExportDependency> dependencies)
+    public static CharacterExportSummary Summarize(JsonElement data, IReadOnlyDictionary<Guid, CharacterExportDependency> dependencies, IReadOnlySet<string> revisedBooks)
     {
         var registrations = Rows(data, "registration").ToList();
         string? Registered(string type) => registrations
@@ -223,7 +224,7 @@ public static partial class CharacterPortableData
                 && Guid.TryParse(Text(reg, "associated_element_id"), out var elementId) && dependencies.TryGetValue(elementId, out var d) ? d : null;
             if (element is not null)
             {
-                editions.Add(element.Source.Contains("2024", StringComparison.Ordinal) ? "2024" : "2014");
+                editions.Add(BookRules.Of(element.Source, revisedBooks));
             }
         }
 

@@ -32,7 +32,9 @@ screens share one calculation** (`sheetFigures`): builder, play sheet, printed s
 
 | Concern | Owner | Test |
 |---|---|---|
-| Which options a choice offers, why one is not eligible, refusing it (`allowIneligible` is the explicit exception) | `src/modules/characters/Modules.Characters.Endpoints/Generation/Registrations/SelectionOptions.cs`, `RegisterSelectionRuleEndpoint.cs`; multiclass `MulticlassEndpoints.cs` | `src/tests/integration/Starlights.Integration.Tests/Tests/Calculation/ReferenceCharacterTests.cs` |
+| Which options a choice offers, whether the character meets one (met, not met, only the DM can tell), refusing it, the DM's exceptions (`dmAgreed`, `Registration.ExceptionAllowedAt`) | `src/modules/characters/Modules.Characters.Endpoints/Generation/Registrations/SelectionOptions.cs`, `PickRequirements.cs`, `RegisterSelectionRuleEndpoint.cs`; whose level counts `CHR/Services/Processing/CharacterRequirementValues.cs`; multiclass `MulticlassEndpoints.cs` | `src/tests/integration/Starlights.Integration.Tests/Tests/Calculation/ReferenceCharacterTests.Legality.cs`, `…Tests/Registrations/RequirementsExpressionTests.cs`, `CharacterRequirementValuesTests.cs` |
+| What an entry asks for: terms Starfall can check, words beyond the expression, Aurora's optional rules, 5etools' prerequisites | `src/modules/elements/Modules.Elements.Integration.Abstractions/RequirementTerms.cs`, `ELM/Services/BuiltIn/RequirementWords.cs`, `ELM/Services/AuroraImporter.cs` (`OptionalRules`), `ELM/Services/FiveETools/FiveEToolsContent.Prerequisites.cs` | `RequirementWordsTests.cs`, `FiveEToolsRulesTests.cs`, `AuroraImporterReferenceTests.cs` |
+| The builder's marks and the question about the DM | `src/frontend/apps/builder-app/src/pages/characters/builder/dm-exception.tsx`, `WEB/lib/rules/option-filters.ts` (`notMet`, `exceptionFor`) | `dm-exception.test.tsx`, `WEB/lib/rules/option-filters.test.ts` |
 | Pickers: filters, sources, "Show all options", rules version of a book | `WEB/lib/rules/option-filters.ts` (`pickerOptions`, `rulesOf`) | `WEB/lib/rules/option-filters.test.ts` |
 
 ## Items
@@ -86,9 +88,12 @@ screens share one calculation** (`sheetFigures`): builder, play sheet, printed s
 
 | Concern | Owner | Test |
 |---|---|---|
-| Aurora import (indexes, appends, precedence, update/replace) | `ELM/Services/AuroraImporter.cs` | `AuroraImporterAppendTests.cs` and the importer tests |
+| Aurora import (indexes, appends, precedence, update/replace) | `ELM/Services/AuroraImporter.cs`; raise its `ImportVersion` when the same XML now makes something else, or `--update` leaves the old elements | `AuroraImporterAppendTests.cs` and the importer tests |
 | 5etools translation | `ELM/Services/FiveETools/` | `FiveEToolsContentTests.cs` (real data with `FIVETOOLS_DATA`, `AURORA_ELEMENTS`) |
-| Content health, status, update check | `src/apps/Starlights.Application/Content/` | `src/tests/integration/…/Tests/Content/` |
+| Content health, status, update check; the update of an install from the kit | `src/apps/Starlights.Application/Content/` (`ContentHealthEndpoint.cs`, `ContentSync.cs`) | `src/tests/integration/…/Tests/Content/` |
+| Which rules a book follows (2014 or 2024) | `src/modules/elements/Modules.Elements.Integration.Abstractions/BookRules.cs` | `BookRulesTests.cs` |
+| Compendium of Lore: how its data is built | `src/frontend/apps/builder-app/lore-ingest/ingest.ts` (raise `FORMAT` when the same data gives other files) | the `.test.ts` beside it |
+| Compendium of Lore: what a page shows (tags, facts, embedded entries) | `WEB/lib/lore/` (`tags.ts`, `words.ts`, `category-text.ts`), `WEB/components/lore/` | `WEB/lib/lore/words.test.ts`, `WEB/components/lore/render.test.tsx` |
 | Homebrew workshop | `src/modules/elements/Modules.Elements.Domain/Homebrew/HomebrewWorkshopXml.cs`; page `WEB/pages/homebrew/` | `HomebrewWorkshopXmlTests.cs` |
 
 ## Sheets

@@ -136,20 +136,24 @@ public sealed class DiscardBuilderSessionEndpoint : EndpointWithoutRequest<Build
     public override async Task HandleAsync(CancellationToken ct)
     {
         var id = Route<Guid>("characterId");
-        // no trade or gift lands halfway through putting the character back
-        await using var locked = await _persistence.GetRepository<ICharactersRepository>().LockAsync(id);
-        var snapshots = _persistence.GetRepository<ICharacterSnapshotsRepository>();
-        var snapshot = await snapshots.GetAsync(id);
-        if (snapshot is null)
+        // nothing works on the character, and no trade or gift lands, halfway through putting it back: what a run of its
+        // rules read before would otherwise be saved over it, or beside it
+        using (await _processor.HoldAsync(new CharacterId(id)))
         {
-            AddError("There is nothing to discard: the character has no unsaved changes.");
-            await Send.ErrorsAsync(cancellation: ct);
-            return;
+            await using var locked = await _persistence.GetRepository<ICharactersRepository>().LockAsync(id);
+            var snapshots = _persistence.GetRepository<ICharacterSnapshotsRepository>();
+            var snapshot = await snapshots.GetAsync(id);
+            if (snapshot is null)
+            {
+                AddError("There is nothing to discard: the character has no unsaved changes.");
+                await Send.ErrorsAsync(cancellation: ct);
+                return;
+            }
+            await snapshots.RestoreAsync(id, snapshot.Data);
+            snapshots.Remove(snapshot);
+            await _persistence.SaveChangesAsync();
+            await locked.CommitAsync();
         }
-        await snapshots.RestoreAsync(id, snapshot.Data);
-        snapshots.Remove(snapshot);
-        await _persistence.SaveChangesAsync();
-        await locked.CommitAsync();
         // the derived numbers settle as they would after any change
         await _processor.ReproccessRegistrations(new CharacterId(id));
         await Send.OkAsync(new BuilderSessionModel(false, null, false), ct);

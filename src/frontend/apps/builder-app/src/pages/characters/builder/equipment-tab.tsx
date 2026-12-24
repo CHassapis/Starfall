@@ -35,6 +35,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useCharacterFacts, useInventory, useSaveInventory } from "@/lib/api/inventory";
 import { useBaseCandidates, useItemCatalog } from "@/lib/api/items";
 import { useCharacterSources } from "@/lib/api/sources";
+import { useVersionRules } from "@/lib/api/version-rules";
 import {
   COINS,
   ABILITIES,
@@ -45,6 +46,7 @@ import {
   attacks,
   type AttackMode,
   attunementMax,
+  carryingMultiplier,
   equipProblems,
   equipSlots,
   groupInventory,
@@ -82,6 +84,7 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
   const { data: catalog } = useItemCatalog();
   const { facts } = useCharacterFacts(characterId);
   const { data: sources } = useCharacterSources(characterId);
+  const versionRules = useVersionRules(characterId);
   const [picking, setPicking] = useState(false);
   const [giving, setGiving] = useState<TradeItem | "coins" | null>(null);
 
@@ -94,7 +97,7 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
       attacks: new Map(attacks(inventory, byId, facts).map((a) => [a.entryId, a])),
       // every way each weapon can be used (one hand, two hands, thrown, off hand), per inventory entry
       modes: attackModes(inventory, byId, facts, { onePerName: false }).reduce((m, a) => m.set(a.entryId, [...(m.get(a.entryId) ?? []), a]), new Map<string, AttackMode[]>()),
-      weight: weight(inventory, byId, facts.strength),
+      weight: weight(inventory, byId, facts.strength, carryingMultiplier(facts.has)),
       problems: equipProblems(inventory, byId, attunementMax(facts)),
     };
   }, [inventory, byId, facts]);
@@ -212,17 +215,17 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
         <ul className="space-y-1 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
           {summary.problems.messages.map((m) => (
             <li key={m} className="flex items-center gap-2">
-              <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" /> {m}
+              <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" /> {m}
             </li>
           ))}
           {summary.weight.overfull.map((id) => (
             <li key={id} className="flex items-center gap-2">
-              <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" /> {containers.find((c) => c.entry.id === id)?.name} holds more than it can.
+              <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" /> {containers.find((c) => c.entry.id === id)?.name} holds more than it can.
             </li>
           ))}
           {summary.weight.encumbered && (
             <li className="flex items-center gap-2">
-              <AlertTriangleIcon className="size-4 shrink-0 text-amber-600" /> Carrying more than your carrying capacity.
+              <AlertTriangleIcon className="size-4 shrink-0 text-[var(--warning)]" /> Carrying more than your carrying capacity.
             </li>
           )}
         </ul>
@@ -269,7 +272,7 @@ export function EquipmentTab({ characterId, itemChoices = [], renderChoice }: { 
         <SavedText label="Quest items & trinkets" value={inventory.questItems ?? ""} onCommit={(v) => save.update(() => ({ questItems: v || null }), failed)} />
       </div>
 
-      <ItemPicker open={picking} onOpenChange={setPicking} restrictedSources={sources?.restricted ?? []} onAdd={add} />
+      <ItemPicker open={picking} onOpenChange={setPicking} restrictedSources={sources?.restricted ?? []} rules={versionRules} onAdd={add} />
     </div>
   );
 }
@@ -465,7 +468,7 @@ function Row({ r, containers, nextAttack, attackOf, modesOf, onChange, onRemove,
               type="button"
               aria-pressed={!!entry.attuned}
               onClick={() => onChange(entry.id, { attuned: !entry.attuned })}
-              className={cn("flex h-8 items-center gap-1 rounded-md border px-2 text-xs", entry.attuned ? "border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300" : "text-muted-foreground")}
+              className={cn("flex h-8 items-center gap-1 rounded-md border px-2 text-xs", entry.attuned ? "border-amber-500 bg-amber-500/10 text-[var(--warning)]" : "text-muted-foreground")}
             >
               {entry.attuned && <CheckIcon className="size-3.5" />} Attuned
             </button>
@@ -630,7 +633,7 @@ function NumberField({ value, onCommit, label }: { value: number; onCommit: (n: 
       onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ""))}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && commit()}
-      className="text-center"
+      className="text-center text-foreground"
     />
   );
 }

@@ -72,7 +72,7 @@ export function ContentHealthSection() {
           </dl>
           {data.conflicts.length > 0 && (
             <>
-              <h3 className="mt-3 font-medium text-amber-700 dark:text-amber-400">Conflicts to review</h3>
+              <h3 className="mt-3 font-medium text-[var(--warning)]">Conflicts to review</h3>
               <ul className="mt-1 list-disc space-y-0.5 pl-5">
                 {data.conflicts.map((c) => (
                   <li key={c.auroraId}>

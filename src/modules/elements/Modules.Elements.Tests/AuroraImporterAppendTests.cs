@@ -198,6 +198,32 @@ public class AuroraImporterAppendTests
     }
 
     [TestMethod]
+    public void CorrectBookNames_WritesABookAsItsSourceElementDoes()
+    {
+        var books = XDocument.Parse("""
+            <elements>
+              <element id="ID_SOURCE_GUIDE" name="A Guide To Testing" type="Source" source="Core" />
+              <element id="ID_SOURCE_HANDBOOK" name="Tester’s Handbook" type="Source" source="Core" />
+              <element id="ID_SOURCE_HANDBOOK_24" name="Tester’s Handbook (2024)" type="Source" source="Core" />
+            </elements>
+            """);
+        var content = XDocument.Parse("""
+            <elements>
+              <element id="ID_A" name="A" type="Feat" source="A Guide to Testing" />
+              <element id="ID_B" name="B" type="Feat" source="Tester's Handbook" />
+              <element id="ID_C" name="C" type="Feat" source="Tester’s Handbook (2024)" />
+              <element id="ID_D" name="D" type="Feat" source="A Book Without an Element" />
+              <element id="ID_E" name="E" type="Feat" />
+            </elements>
+            """);
+
+        Services.BuiltIn.BuiltInContent.CorrectBookNames([books, content]);
+
+        content.Descendants("element").Select(e => (string?)e.Attribute("source")).Should()
+            .Equal("A Guide To Testing", "Tester’s Handbook", "Tester’s Handbook (2024)", "A Book Without an Element", null);
+    }
+
+    [TestMethod]
     public void BuiltInFixes_AddAlwaysOnFeatureRulesWrittenOnlyInText()
     {
         var appends = Services.BuiltIn.BuiltInContent.FixesDocument().Root!.Elements("append").ToLookup(a => (string)a.Attribute("id")!);

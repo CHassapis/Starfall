@@ -4,6 +4,39 @@ import { ordinal } from "./magic";
 /** An option a choice list can filter: what it is called, a line under it, whether it can be taken, its filter values. */
 export type FilterableOption = { name: string; hint?: string | null; disabled?: boolean; facets?: Record<string, string[]> };
 
+/** What the server says about an option's own requirements. */
+export type OptionRequirements = { prerequisite?: string | null; eligible?: boolean; askDm?: string | null };
+
+/**
+ * An option the character does not meet the requirements of: a list hides it until the player asks for all of them.
+ * One Starfall cannot tell about (a campaign, an optional rule) is not hidden: it is listed, marked, for the DM to allow.
+ */
+export const notMet = (o: OptionRequirements) => o.eligible === false && !o.askDm;
+
+/** An option's requirements for the line under its name. */
+export function requirementHint(o: OptionRequirements): string | null {
+  if (o.askDm) return `Ask your DM: ${o.askDm}`;
+  if (o.eligible === false) return `Needs ${o.prerequisite || "something you don't have yet"}`;
+  return o.prerequisite || null;
+}
+
+/** Something the player takes, or has, on their DM's word. */
+export interface DmException {
+  elementId: string;
+  name: string;
+  /** Why the DM is asked, as a sentence. */
+  why: string;
+  /** What is asked: "anyway" of what the character does not meet, "allow" of what Starfall cannot tell, "held" of what the character already has. */
+  ask: "anyway" | "allow" | "held";
+}
+
+/** What the DM is asked about an option of a list: nothing (null) when the character may simply take it. */
+export function exceptionFor({ elementId, name, prerequisite, eligible, askDm }: { elementId: string; name: string } & OptionRequirements): DmException | null {
+  if (askDm) return { elementId, name, ask: "allow", why: `${name} asks for something Starfall cannot check: ${askDm}.` };
+  if (eligible === false) return { elementId, name, ask: "anyway", why: `${name} needs ${prerequisite || "something this character doesn't have yet"}.` };
+  return null;
+}
+
 /** A filter group of a choice list ("Level", "School"), with the order its chips come in when it has one. */
 export type Facet = { key: string; label: string; order?: readonly string[] };
 
@@ -157,8 +190,8 @@ export function rulesOf(source: string | null | undefined): "2014" | "2024" {
   return source && /\((?:202[4-9]|20[3-9]\d)(?: rules)?\)/i.test(source) ? "2024" : "2014";
 }
 
-/** An option's rules and book, as filter values (no book: no values). */
-export function sourceFacets(source: string | null | undefined): Record<string, string[]> {
-  return source ? { rules: [rulesOf(source)], source: [source] } : {};
+/** An option's rules (as the server knows them, else from the book's name) and book, as filter values (no book: no values). */
+export function sourceFacets(source: string | null | undefined, rules: "2014" | "2024" = rulesOf(source)): Record<string, string[]> {
+  return source ? { rules: [rules], source: [source] } : {};
 }
 

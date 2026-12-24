@@ -1,5 +1,5 @@
 import { bonusesApplyWhen, describeBonuses } from "@/lib/rules/custom-bonuses";
-import { armorClass, attunementMax, displayName, resolve, sheetAttacks, weight, type Catalog, type CharacterFacts, type Inventory, type Resolved } from "@/lib/rules/items";
+import { armorClass, attunementMax, carryingMultiplier, displayName, resolve, sheetAttacks, weight, type Catalog, type CharacterFacts, type Inventory, type Resolved } from "@/lib/rules/items";
 import { preparedIds, spellSlots, type Caster, type KnownSpell, type MagicState, type Spellcasting } from "@/lib/rules/magic";
 import type { TraceRecorder } from "@/lib/rules/trace";
 
@@ -177,7 +177,7 @@ export function sheetEquipment(inventory: Inventory, catalog: Catalog, facts: Ch
   // Aurora's boxes are headed "#1" and "#2" when nothing names them
   while (storage.length < 2) storage.push({ name: `#${storage.length + 1}`, items: [] });
 
-  const w = weight(inventory, catalog, facts.strength);
+  const w = weight(inventory, catalog, facts.strength, carryingMultiplier(facts.has));
   return {
     gear,
     magicGear,
@@ -215,7 +215,7 @@ export function sheetItemCards(inventory: Inventory, catalog: Catalog, texts: Re
         subtitle: custom?.category ?? base?.setters.category ?? own?.setters.category ?? r.categories[0] ?? "",
         html: (custom?.description ?? own?.description ?? "") + homebrewBonuses(r),
         // the book's weight text, as Aurora's cards print it ("5 lb. (full)", "—")
-        weight: custom?.weight ? `${custom.weight} lb.` : (base?.setters.weight ?? own?.setters.weight ?? ""),
+        weight: custom?.weight ? `${custom.weight} lb.` : ((r.item?.weight ? own?.setters.weight : undefined) ?? base?.setters.weight ?? own?.setters.weight ?? ""),
         source: custom ? (custom.source ?? "Homebrew") : (own?.source ?? ""),
       };
     });

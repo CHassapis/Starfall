@@ -3,37 +3,51 @@ import { toast } from "sonner";
 import { SpellBrowser, SpellCard } from "@/components/spells/spell-browser";
 import { Button } from "@/components/ui/button";
 import { useBuilderChoices, useChoiceOptions, useClearChoice, usePickChoice, type BuilderChoice } from "@/lib/api/builder";
-import { editionOf, useCharacterSources, useSources } from "@/lib/api/sources";
+import { useSources, type RulesEdition } from "@/lib/api/sources";
+import { useVersionRules } from "@/lib/api/version-rules";
 import { serverMessage } from "@/lib/api/character-portability";
 import { useSpellPrintings } from "@/lib/api/spell-printings";
+import { exceptionFor, notMet, type DmException } from "@/lib/rules/option-filters";
 import { groupSpellOptions, spellPrintingKey, spellComparisonIds } from "@/lib/rules/spell-options";
+import { DmExceptionDialog, PickNote } from "./dm-exception";
 
 export function SpellChoice({ characterId, choice }: { characterId: string; choice: BuilderChoice }) {
   const [open, setOpen] = useState(false);
   const [printings, setPrintings] = useState<Record<string, string>>({});
   const options = useChoiceOptions(characterId, choice.ruleId, open);
   const sources = useSources();
-  const restricted = useCharacterSources(characterId);
   const choices = useBuilderChoices(characterId);
   const pick = usePickChoice(characterId);
   const clear = useClearChoice(characterId);
   const busy = pick.isPending || clear.isPending || choices.data?.pending;
-  const edition = sources.data && restricted.data ? editionOf(restricted.data.restricted, sources.data.sources) : null;
+  const rules = useVersionRules(characterId);
   const otherSelections = (choices.data?.choices ?? [])
     .filter((c) => c.type === "Spell" && c.ruleId !== choice.ruleId && c.registrationId === choice.registrationId && c.selected)
     .map((c) => c.selected!);
   const comparisonIds = spellComparisonIds([...(options.data?.options ?? []), ...otherSelections]);
   const printingFacts = useSpellPrintings(comparisonIds, open);
   const identity = { sources: sources.data?.sources ?? [], facts: printingFacts.data ?? new Map() };
-  const allGroups = groupSpellOptions(options.data?.options ?? [], edition, choice.selected?.elementId, identity);
-  // only what the character can learn now, unless "Show all spells" (they stay disabled, the server refuses them too)
+  const allGroups = groupSpellOptions(options.data?.options ?? [], (rules.edition ?? null) as RulesEdition | null, choice.selected?.elementId, identity);
+  // only what the character can learn now (or the DM can allow), unless "Show all spells": the rest, with what they need
   const [showAll, setShowAll] = useState(false);
-  const available = (g: (typeof allGroups)[number]) => g.printings.some((v) => v.eligible !== false || v.elementId === choice.selected?.elementId);
+  const [exception, setException] = useState<DmException | null>(null);
+  const available = (g: (typeof allGroups)[number]) => g.printings.some((v) => !notMet(v) || v.elementId === choice.selected?.elementId);
   const unavailable = allGroups.filter((g) => !available(g)).length;
   const groups = showAll ? allGroups : allGroups.filter(available);
   // Block equivalent printings only within this feature; other classes and distinct versions keep their choices.
   const learned = new Set(otherSelections.map((selected) => spellPrintingKey(selected, identity)));
   const fail = (e: Error) => toast.error("Could not update spells", { description: serverMessage(e) });
+  const learn = ({ elementId, name }: { elementId: string; name: string }, dmAgreed = false) =>
+    pick.mutate(
+      { choice, elementId, dmAgreed },
+      {
+        onError: fail,
+        onSuccess: () => {
+          toast.success(`${name} selected`, { description: "Use Save to keep your builder changes." });
+          setOpen(false);
+        },
+      },
+    );
   return (
     <section className="surface spell-browser p-3 sm:p-4" data-open-choice={(!choice.optional && !choice.selected) || undefined}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -48,7 +62,12 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
           {open ? "Close list" : choice.selected ? "Replace spell" : "Choose spell"}
         </Button>
       </div>
-      {choice.selected?.warning && <p className="mt-2 text-sm text-destructive">{choice.selected.warning}</p>}
+      {choice.selected && <PickNote elementId={choice.selected.elementId} name={choice.selected.name} marks={choice.selected} disabled={!!busy} onAgree={setException} className="mt-2" />}
+      <DmExceptionDialog
+        exception={exception}
+        onClose={() => setException(null)}
+        onAgreed={(e) => (e.ask === "held" ? pick.mutate({ choice, elementId: e.elementId, dmAgreed: true }, { onError: fail }) : learn(e, true))}
+      />
       {choice.selected ? (
         <div className="mt-3">
           <SpellCard
@@ -80,7 +99,7 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
         <div className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">
             {choice.selected ? "Learning another spell replaces this selection. " : ""}Choices and requirements come from your enabled books. Verified identical reprints
-            share one card; different rules versions and homebrew stay separate.
+            count as one; a spell with several versions (2014 and 2024 rules, homebrew) shares one card with a menu of them.
           </p>
           {options.isLoading || printingFacts.isLoading ? (
             <p role="status">Loading available spells…</p>
@@ -102,15 +121,18 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
               )}
               <SpellBrowser
                 label="available spells"
+                rules={rules}
                 entries={groups.map(({ key, option, printings: versions }) => {
                   const o = versions.find((v) => v.elementId === printings[key]) ?? option;
                   const selected = choice.selected?.elementId === o.elementId;
                   const duplicate = learned.has(spellPrintingKey(o, identity));
                   const reason = duplicate
                     ? "Already learned for this feature. Choose a different spell."
-                    : o.eligible === false
-                      ? `Requires ${o.prerequisite || "a requirement this character does not meet yet"}.`
-                      : o.prerequisite;
+                    : o.askDm
+                      ? `Ask your DM: Starfall cannot check what it needs (${o.askDm}).`
+                      : notMet(o)
+                        ? `Requires ${o.prerequisite || "a requirement this character does not meet yet"}.`
+                        : o.prerequisite;
                   return {
                     id: o.elementId,
                     name: o.name,
@@ -119,23 +141,15 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
                     figures: o.spell,
                     requirement: reason,
                     status: selected ? "Learned" : undefined,
+                    picked: selected,
+                    disabled: duplicate || notMet(o),
                     action: (
                       <Button
-                        disabled={!!busy || selected || duplicate || o.eligible === false}
-                        onClick={() =>
-                          pick.mutate(
-                            { choice, elementId: o.elementId },
-                            {
-                              onError: fail,
-                              onSuccess: () => {
-                                toast.success(`${o.name} selected`, { description: "Use Save to keep your builder changes." });
-                                setOpen(false);
-                              },
-                            },
-                          )
-                        }
+                        disabled={!!busy || selected || duplicate}
+                        variant={o.eligible === false && !selected ? "outline" : "default"}
+                        onClick={() => (o.eligible === false ? setException(exceptionFor(o)) : learn(o))}
                       >
-                        {busy ? "Updating…" : selected ? "Learned" : "Learn"}
+                        {busy ? "Updating…" : selected ? "Learned" : notMet(o) ? "Learn anyway…" : o.askDm ? "Learn…" : "Learn"}
                       </Button>
                     ),
                     details:
@@ -146,7 +160,7 @@ export function SpellChoice({ characterId, choice }: { characterId: string; choi
                             {versions.map((v) => (
                               <option key={v.elementId} value={v.elementId}>
                                 {v.source || "Unspecified source"}
-                                {v.eligible === false ? " — requirements not met" : ""}
+                                {notMet(v) ? " — requirements not met" : v.askDm ? " — ask your DM" : ""}
                               </option>
                             ))}
                           </select>

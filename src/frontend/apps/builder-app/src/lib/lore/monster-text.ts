@@ -1,4 +1,5 @@
 /** A creature's size, type, alignment, challenge, armor class, hit points, speed and defenses as words. */
+import { ordinal } from "./spell-text.ts";
 
 export const SIZES: Record<string, string> = { F: "Fine", D: "Diminutive", T: "Tiny", S: "Small", M: "Medium", L: "Large", H: "Huge", G: "Gargantuan", C: "Colossal", V: "Varies" };
 export const SIZE_ORDER = ["T", "S", "M", "L", "H", "G"];
@@ -23,14 +24,17 @@ export function mainTypes(type: unknown): string[] {
   return [];
 }
 
-/** "fey (goblinoid)", "swarm of Tiny beasts". */
+const PLURAL_TYPES: Record<string, string> = { fey: "fey", monstrosity: "monstrosities", undead: "undead" };
+const tagList = (tags: unknown): string => (Array.isArray(tags) ? (tags as unknown[]).map((t) => (typeof t === "string" ? t : isObj(t) ? `${t.prefix ?? ""} ${t.tag ?? ""}`.trim() : "")).filter(Boolean).join(", ") : "");
+
+/** "fey (goblinoid)", "swarm of Tiny beasts", "swarm of Small fiends (demon)". */
 export function typeText(type: unknown): string {
   if (typeof type === "string") return type;
-  if (!isObj(type)) return "";
+  if (!isObj(type) || type.typeHidden) return "";
   const main = mainTypes(type).join(" or ");
-  if (type.swarmSize) return `swarm of ${SIZES[String(type.swarmSize)] ?? type.swarmSize} ${main === "beast" ? "beasts" : `${main}s`}`;
-  const tags = Array.isArray(type.tags) ? (type.tags as unknown[]).map((t) => (typeof t === "string" ? t : isObj(t) ? `${t.prefix ?? ""} ${t.tag ?? ""}`.trim() : "")).filter(Boolean) : [];
-  return tags.length ? `${main} (${tags.join(", ")})` : main;
+  const tags = tagList(type.tags);
+  const what = type.swarmSize ? `swarm of ${SIZES[String(type.swarmSize)] ?? type.swarmSize} ${PLURAL_TYPES[main] ?? `${main}s`}` : main;
+  return tags ? `${what} (${tags})` : what;
 }
 
 const ALIGN: Record<string, string> = { L: "lawful", N: "neutral", NX: "neutral", NY: "neutral", C: "chaotic", G: "good", E: "evil", U: "unaligned", A: "any alignment" };
@@ -40,7 +44,7 @@ function alignmentPart(a: unknown): string {
   if (!isObj(a)) return "";
   if (typeof a.special === "string") return a.special;
   const inner = alignmentText(a.alignment);
-  return a.chance ? `${inner} (${a.chance}%)` : inner;
+  return `${inner}${a.chance ? ` (${a.chance}%)` : ""}${a.note ? ` (${a.note})` : ""}`;
 }
 
 export function alignmentText(alignment: unknown): string {
@@ -49,6 +53,7 @@ export function alignmentText(alignment: unknown): string {
   if (list.some(isObj)) return list.map(alignmentPart).join(" or ");
   const set = new Set(list as string[]);
   if (set.has("A")) return "any alignment";
+  if (set.size === 3 && set.has("N") && set.has("NX") && set.has("NY")) return "any neutral alignment";
   if (set.size === 6 && set.has("L") && set.has("C") && set.has("G") && set.has("E")) return "any alignment";
   if (set.size === 5 && !set.has("G") && set.has("L") && set.has("C") && set.has("E") && set.has("NX")) return "any non-good alignment";
   if (set.size === 5 && !set.has("E") && set.has("G")) return "any non-evil alignment";
@@ -94,7 +99,9 @@ export function crValue(cr: unknown): number {
     const [a, b] = s.split("/").map(Number);
     return a / b;
   }
-  return s === "" || s === "Unknown" ? -1 : Number(s);
+  const n = Number(s);
+  // "None", "Unknown" and creatures without a challenge rating
+  return s === "" || Number.isNaN(n) ? -1 : n;
 }
 
 export function proficiencyBonus(cr: unknown): number {
@@ -102,16 +109,39 @@ export function proficiencyBonus(cr: unknown): number {
   return n < 5 ? 2 : Math.ceil(n / 4) + 1;
 }
 
-/** "1/4 (XP 50)" / "17 (XP 18,000, or 20,000 in lair)". */
-export function crText(cr: unknown, modern: boolean): string {
+const figures = (n: number) => n.toLocaleString("en-US");
+const xpOf = (cr: unknown): number | undefined => (cr == null ? undefined : XP_BY_CR[String(cr)]);
+
+/**
+ * The challenge rating with its experience: "1/4 (XP 50; PB +2)", "17 (XP 18,000, or 20,000 in lair; PB +6)", and in
+ * the 2014 books "5 (1,800 XP), or 7 (2,900 XP) when part of a coven". A creature with mythic actions is worth
+ * double as a mythic encounter where its book gives no number of its own; one without a rating is worth nothing.
+ */
+export function crText(m: Obj, modern: boolean): string {
+  const cr = m.cr;
   const s = crString(cr);
+  const o: Obj = isObj(cr) ? cr : {};
+  const xp = typeof o.xp === "number" ? o.xp : xpOf(s);
+  const mythic = typeof o.xpMythic === "number" ? o.xpMythic : m.mythic && xp != null ? xp * 2 : undefined;
+  const lair = typeof o.xpLair === "number" ? o.xpLair : xpOf(o.lair);
+  const coven = typeof o.xpCoven === "number" ? o.xpCoven : xpOf(o.coven);
+  if (modern) {
+    const worth = [
+      figures(xp ?? 0),
+      ...(mythic != null ? [`${figures(mythic)} as a mythic encounter`] : []),
+      ...(lair != null ? [`${figures(lair)} in lair`] : []),
+      ...(coven != null ? [`${figures(coven)} when part of a coven`] : []),
+    ];
+    const pb = typeof m.pbNote === "string" ? m.pbNote : crValue(cr) >= 0 ? `+${proficiencyBonus(cr)}` : "";
+    return `${s || "None"} (XP ${worth.join(", or ")}${pb ? `; PB ${pb}` : ""})`;
+  }
   if (!s) return "—";
-  const xp = isObj(cr) && typeof cr.xp === "number" ? cr.xp : XP_BY_CR[s];
-  const lair = isObj(cr) && typeof cr.xpLair === "number" ? cr.xpLair : null;
-  const xpText = xp != null ? `${xp.toLocaleString("en-US")}${lair ? `, or ${lair.toLocaleString("en-US")} in lair` : ""}` : "";
-  const parts = [isObj(cr) && cr.lair ? `${s} (${cr.lair} in lair)` : s];
-  if (modern) return `${parts[0]}${xpText ? ` (XP ${xpText}; PB +${proficiencyBonus(cr)})` : ""}`;
-  return `${parts[0]}${xpText ? ` (${xpText} XP)` : ""}`;
+  const rated = (rating: unknown, worth: number | undefined, more = "") => [rating != null ? String(rating) : "", worth != null ? `(${figures(worth)} XP${more})` : ""].filter(Boolean).join(" ");
+  return [
+    rated(s, xp, mythic != null ? `, or ${figures(mythic)} XP as a mythic encounter` : ""),
+    ...(lair != null ? [`${rated(o.lair, lair)} when encountered in lair`] : []),
+    ...(coven != null ? [`${rated(o.coven, coven)} when part of a coven`] : []),
+  ].join(", or ");
 }
 
 export const abilityModifier = (score: number) => Math.floor((score - 10) / 2);
@@ -145,10 +175,16 @@ export function speedText(speed: unknown): string {
   if (!isObj(speed)) return "";
   const one = (v: unknown): string => (typeof v === "number" ? `${v} ft.` : isObj(v) ? `${v.number} ft.${v.condition ? ` ${v.condition}` : ""}` : v === true ? "equal to walking speed" : "");
   const parts: string[] = [];
-  if (speed.walk !== undefined) parts.push(one(speed.walk));
-  for (const k of ["burrow", "climb", "fly", "swim"]) if (speed[k] !== undefined) parts.push(`${k === "fly" ? "Fly" : cap(k)} ${one(speed[k])}${k === "fly" && speed.canHover && !isObj(speed[k]) ? " (hover)" : ""}`);
-  if (isObj(speed.choose)) parts.push(`${(speed.choose.from as string[]).join(" or ")} ${speed.choose.amount} ft.${speed.choose.note ? ` ${speed.choose.note}` : ""}`);
-  return parts.filter(Boolean).join(", ");
+  // a were-creature's other forms: "30 ft., 40 ft. (bear form only)"
+  const alternate = isObj(speed.alternate) ? speed.alternate : {};
+  const add = (kind: string, name: string) => {
+    if (speed[kind] !== undefined) parts.push(`${name}${one(speed[kind])}${kind === "fly" && speed.canHover && !isObj(speed[kind]) ? " (hover)" : ""}`);
+    if (Array.isArray(alternate[kind])) for (const v of alternate[kind] as unknown[]) parts.push(`${name}${one(v)}`);
+  };
+  add("walk", "");
+  for (const kind of ["burrow", "climb", "fly", "swim"]) add(kind, `${cap(kind)} `);
+  if (isObj(speed.choose)) parts.push(`${cap((speed.choose.from as string[]).join(" or "))} ${speed.choose.amount} ft.${speed.choose.note ? ` ${speed.choose.note}` : ""}`);
+  return `${parts.filter(Boolean).join(", ")}${typeof speed.note === "string" ? ` ${speed.note}` : ""}`;
 }
 
 /** Which kinds of movement it has beyond walking, for filtering. */
@@ -189,19 +225,79 @@ export function conditionListText(list: unknown): string {
     .join(", ");
 }
 
-/** The creature's initiative bonus (2024 stat blocks): Dexterity plus proficiency when it has it. */
-export function initiativeBonus(mon: Obj): number {
-  const dex = abilityModifier(Number(mon.dex ?? 10));
-  const init = mon.initiative;
-  if (typeof init === "number") return init;
-  if (isObj(init)) {
-    if (typeof init.initiative === "number") return init.initiative;
-    if (typeof init.proficiency === "number") return dex + init.proficiency * proficiencyBonus(mon.cr);
-  }
-  return dex;
+/**
+ * The creature's initiative in a 2024 stat block, "+7 (17)": Dexterity plus proficiency when it has it, and the score
+ * for not rolling, 5 higher with Advantage and 5 lower with Disadvantage. A form without a Dexterity score of its own
+ * has none.
+ */
+export function initiativeText(m: Obj): string {
+  const init = m.initiative;
+  let bonus: number;
+  if (typeof init === "number") bonus = init;
+  else if (isObj(init) && typeof init.initiative === "number") bonus = init.initiative;
+  else if (typeof m.dex !== "number") return "—";
+  else bonus = abilityModifier(m.dex) + (isObj(init) && typeof init.proficiency === "number" && crValue(m.cr) >= 0 ? init.proficiency * proficiencyBonus(m.cr) : 0);
+  const mode = isObj(init) ? init.advantageMode : undefined;
+  return `${signed(bonus)} (${10 + bonus + (mode === "adv" ? 5 : mode === "dis" ? -5 : 0)}${mode === "adv" ? ", with Advantage" : mode === "dis" ? ", with Disadvantage" : ""})`;
 }
 
-/** "Small Fey (goblinoid), chaotic neutral" */
-export function monsterSubtitle(m: Record<string, unknown>): string {
-  return `${sizeText(m.size)} ${cap(typeText(m.type))}${m.alignment ? `, ${alignmentText(m.alignment)}` : ""}`.trim();
+/** Passive Perception: the book's number (or formula), else 10 plus the Wisdom modifier; none without a Wisdom score. */
+export function passivePerception(m: Obj): string {
+  if (m.passive != null) return String(m.passive);
+  return typeof m.wis === "number" ? String(10 + abilityModifier(m.wis)) : "—";
+}
+
+/** "Small Fey (goblinoid), typically neutral", "1st-level Expert; Medium Humanoid"; may contain {@tags}. */
+export function monsterSubtitle(m: Obj): string {
+  const type = isObj(m.type) ? m.type : {};
+  const helper = type.sidekickType && !type.sidekickHidden ? `${cap(String(type.sidekickType))}${tagList(type.sidekickTags) ? ` (${tagList(type.sidekickTags)})` : ""};` : "";
+  const what = [cap(typeText(m.type)), typeof m.typeNote === "string" ? m.typeNote : ""].filter(Boolean).join(" ");
+  const alignment = m.alignment ? `${typeof m.alignmentPrefix === "string" ? m.alignmentPrefix : ""}${alignmentText(m.alignment)}` : "";
+  const kind = [what, alignment].filter(Boolean).join(what.includes(",") ? "; " : ", ");
+  return [typeof m.level === "number" ? `${ordinal(m.level)}-level` : "", helper, sizeText(m.size), typeof m.sizeNote === "string" ? m.sizeNote : "", kind].filter(Boolean).join(" ");
+}
+
+/** How often a creature casts the spells of a list, by the field it is in; the list's key is the number of uses. */
+const SPELL_USES: [string, (n: number) => string][] = [
+  ["recharge", (n) => (n === 6 ? "Recharge 6" : `Recharge ${n}–6`)],
+  ["legendary", (n) => `${n} legendary action${n === 1 ? "" : "s"}`],
+  ["charges", (n) => `${n} charge${n === 1 ? "" : "s"}`],
+  ["rest", (n) => `${n}/rest`],
+  ["restLong", (n) => `${n}/long rest`],
+  ["daily", (n) => `${n}/day`],
+  ["weekly", (n) => `${n}/week`],
+  ["monthly", (n) => `${n}/month`],
+  ["yearly", (n) => `${n}/year`],
+];
+
+/** A creature's spells as its stat block lists them: at will, by number of uses, as rituals and by level. Lists that the text gives in its own words are left out. */
+export function spellGroups(entry: Obj): { label: string; spells: string[] }[] {
+  const hidden = new Set(Array.isArray(entry.hidden) ? entry.hidden.map(String) : []);
+  const names = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((s) => (typeof s === "string" ? [s] : isObj(s) && s.hidden !== true && typeof s.entry === "string" ? [s.entry] : []));
+  const out: { label: string; spells: string[] }[] = [];
+  const add = (field: string, label: string) => {
+    if (entry[field] && !hidden.has(field)) out.push({ label, spells: names(entry[field]) });
+  };
+  add("constant", "Constant");
+  add("will", "At will");
+  for (const [field, uses] of SPELL_USES) {
+    const lists = entry[field];
+    if (!isObj(lists) || hidden.has(field)) continue;
+    // "1e": once for each of them
+    const groups = Object.entries(lists).sort(([a], [b]) => parseInt(b, 10) - parseInt(a, 10));
+    for (const [key, list] of groups) out.push({ label: `${uses(parseInt(key, 10))}${key.endsWith("e") ? " each" : ""}`, spells: names(list) });
+  }
+  add("ritual", "Rituals");
+  if (isObj(entry.spells) && !hidden.has("spells")) {
+    for (const [key, info] of Object.entries(entry.spells).sort(([a], [b]) => Number(a) - Number(b))) {
+      if (!isObj(info)) continue;
+      const level = Number(key);
+      const lower = typeof info.lower === "number" && info.lower !== level ? info.lower : null;
+      const slots = typeof info.slots === "number" ? info.slots : null;
+      // slots of one level for the spells of several (a warlock's): "1st–5th level (2 5th-level slots)"
+      const has = slots === null ? " (at will)" : slots > 0 ? ` (${slots} ${lower === null ? "" : `${ordinal(level)}-level `}slot${slots === 1 ? "" : "s"})` : "";
+      out.push({ label: `${level === 0 ? "Cantrips" : `${lower === null ? "" : `${ordinal(lower)}–`}${ordinal(level)} level`}${has}`, spells: names(info.spells) });
+    }
+  }
+  return out.filter((g) => g.spells.length > 0 || / level/.test(g.label));
 }

@@ -59,8 +59,20 @@ public interface IElementsModuleQueries
     Task<List<ElementDataModel>> GetElementsWithRules(IReadOnlyCollection<Guid> elementIds);
 
     /// <summary>
-    /// The elements some rule's requirements, or some element's own requirements, refer to: when a character gains or
-    /// loses one of these, its other rules and the elements granted to it have to be looked at again.
+    /// Goes up whenever content is imported, updated or removed while the server runs: what was worked out from the
+    /// content under another number may no longer hold.
+    /// </summary>
+    long ContentVersion { get; }
+
+    /// <summary>
+    /// The official books released since the 2024 rules whose names don't say so (Eberron: Forge of the Artificer),
+    /// by name in any capitals; the "(2024)" books are not in it.
+    /// </summary>
+    Task<IReadOnlySet<string>> GetRevisedBooks();
+
+    /// <summary>
+    /// The elements some rule's requirements, or the own requirements of an element that some rule grants, refer to: when
+    /// a character gains or loses one of these, its other rules and the elements granted to it have to be looked at again.
     /// </summary>
     Task<IReadOnlySet<Guid>> GetElementsReferencedByRequirements();
 

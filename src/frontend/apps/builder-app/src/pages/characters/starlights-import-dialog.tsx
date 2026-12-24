@@ -139,7 +139,7 @@ export function StarlightsImportDialog({ player }: { player: string }) {
               </p>
             )}
             {preview!.warnings.map((w) => (
-              <p key={w} className="flex gap-2 text-amber-700 dark:text-amber-400">
+              <p key={w} className="flex gap-2 text-[var(--warning)]">
                 <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
                 {w}
               </p>

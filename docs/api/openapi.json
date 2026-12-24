@@ -4663,6 +4663,10 @@
           "elementId": {
             "type": "string",
             "format": "uuid"
+          },
+          "dmAgreed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -4993,6 +4997,25 @@
               "null",
               "string"
             ]
+          },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -5610,6 +5633,24 @@
                 "$ref": "#/components/schemas/NextLevelFacts"
               }
             ]
+          }
+        }
+      },
+      "CharacterChange": {
+        "required": [
+          "character",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "character": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -6721,6 +6762,9 @@
               "string"
             ]
           },
+          "rules": {
+            "type": "string"
+          },
           "auroraId": {
             "type": [
               "null",
@@ -7030,6 +7074,36 @@
           }
         }
       },
+      "ContentCharacterReport": {
+        "required": [
+          "updated",
+          "failed",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "updated": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CharacterChange"
+            }
+          }
+        }
+      },
       "ContentCheckResponse": {
         "required": [
           "checkedAt",
@@ -7197,6 +7271,16 @@
           },
           "entries": {
             "$ref": "#/components/schemas/ImportEntryCounts"
+          },
+          "characters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContentCharacterReport"
+              }
+            ]
           }
         }
       },
@@ -10591,6 +10675,7 @@
           "duplicate-id",
           "element-incomplete",
           "requirement-unsupported",
+          "rule-unsupported",
           "text-only",
           "entries-skipped",
           "mechanic-recognised",
@@ -11322,6 +11407,12 @@
           },
           "eligible": {
             "type": "boolean"
+          },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11363,6 +11454,31 @@
           },
           "name": {
             "type": "string"
+          },
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowed": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "allowedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -12032,6 +12148,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "dmAgreed": {
+            "type": "boolean"
+          },
           "allowIneligible": {
             "type": "boolean"
           }
@@ -12597,6 +12716,12 @@
           "eligible": {
             "type": "boolean"
           },
+          "askDm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "spell": {
             "oneOf": [
               {
@@ -12991,7 +13116,8 @@
         "required": [
           "name",
           "group",
-          "elements"
+          "elements",
+          "rules"
         ],
         "type": "object",
         "properties": {
@@ -13008,6 +13134,9 @@
               "string"
             ],
             "format": "int32"
+          },
+          "rules": {
+            "type": "string"
           }
         }
       },

@@ -51,7 +51,7 @@ public sealed class UpdateFeatEndpoint : Endpoint<UpdateFeatRequest, UpdateFeatR
         element.UpdateName(request.Name);
 
         element.UpdateComponent<FeatAspects>(component => component.UpdateCategory(new(categoryElement.Id, categoryElement.Name)));
-        element.UpdateComponent<PrerequisitesComponent>(component => component.UpdatePrerequisites(request.Prerequisite ?? string.Empty));
+        element.UpdateComponent<PrerequisitesComponent>(component => component.Write(request.Prerequisite ?? string.Empty));
         element.UpdateComponent<RepeatableComponent>(component => component.SetRepeatable(request.IsRepeatable));
         element.UpdateComponent<DescriptionComponent>(component => component.UpdateContent(request.Description));
         if (request.ShortDescription != null)

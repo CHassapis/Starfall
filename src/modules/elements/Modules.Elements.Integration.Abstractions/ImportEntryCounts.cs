@@ -13,7 +13,7 @@ public sealed record ImportEntryCounts(int Complete, int Partial, int TextOnly, 
 
     // what leaves part of an imported element out
     private static readonly HashSet<ImportDiagnosticCode> LeftOut =
-        [ImportDiagnosticCode.GrantUnresolved, ImportDiagnosticCode.RequirementUnsupported, ImportDiagnosticCode.ClassFeatureMissing];
+        [ImportDiagnosticCode.GrantUnresolved, ImportDiagnosticCode.RequirementUnsupported, ImportDiagnosticCode.RuleUnsupported, ImportDiagnosticCode.ClassFeatureMissing];
 
     /// <summary>
     /// The counts for the elements an import made (by Aurora id, and whether only their description says anything) and

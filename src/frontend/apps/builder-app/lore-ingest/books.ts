@@ -58,7 +58,7 @@ function searchOf(chapter: Json, ch: number) {
       sections.push(section);
       here = section;
     }
-    for (const k of ["entries", "items", "rows", "entry"]) if (o[k] !== undefined) walk(o[k], here);
+    for (const k of ["headerEntries", "entries", "items", "rows", "row", "tables", "blocks", "wrappeds", "entry", "footerEntries"]) if (o[k] !== undefined) walk(o[k], here);
   };
   walk(chapter, null);
   return sections.map((s) => ({ ch: s.ch, id: s.id, name: s.name, text: s.parts.join(" ").replace(/\s+/g, " ").trim() }));
@@ -70,7 +70,10 @@ export type SectionRow = [string, "books" | "adventures", string, number, string
 /** Every book section with an id, filled by ingestBooks (rules links the data lacks can point at them). */
 export const bookSections: SectionRow[] = [];
 
-export function ingestBooks(ctx: Context, writer: Writer) {
+/**
+ * @param prepare a chapter as the reader gets it (the blocks it prints from elsewhere worked out), told which book it is from
+ */
+export function ingestBooks(ctx: Context, writer: Writer, prepare: (chapter: Json, book: string) => Json = (c) => c) {
   const out: Record<"books" | "adventures", BookRow[]> = { books: [], adventures: [] };
   const sections: SectionRow[] = [];
   for (const [kind, file, listKey, folder, prefix] of [
@@ -92,7 +95,7 @@ export function ingestBooks(ctx: Context, writer: Writer) {
         ? (entries as Json[]).find((entry) => String(entry.id).toLowerCase() === id.toLowerCase())
         : undefined;
       const data = Array.isArray(document.data) ? document.data : wrapped?.data;
-      const chapters = Array.isArray(data) ? (data as Json[]) : [];
+      const chapters = Array.isArray(data) ? (data as Json[]).map((c) => prepare(c, id)) : [];
       if (chapters.length === 0) ctx.report.problem(`${kind}: no chapters for ${id}`);
       const ids: Record<string, number> = {};
       const search: ReturnType<typeof searchOf> = [];

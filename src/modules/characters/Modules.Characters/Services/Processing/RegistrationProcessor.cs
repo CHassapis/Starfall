@@ -62,6 +62,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         }
     }
 
+    public Task<IDisposable> HoldAsync(CharacterId characterId) => LockAsync(characterId);
+
     public async Task<ProcessRegistrationResult> ProcessRegistration(RegistrationId registrationId)
     {
         var registration = await _persistence.GetRepository<IRegistrationRepository>().GetRegistrationAsync(registrationId)
@@ -73,7 +75,37 @@ public class RegistrationProcessor : IRegistrationProcessor
     public async Task<ProcessRegistrationResult> ReproccessRegistrations(CharacterId characterId)
     {
         using var gate = await LockAsync(characterId);
+        // whoever asks for this run wants it done
+        Settled.TryRemove(characterId.Value, out _);
         return await ReproccessRegistrationsLocked(characterId);
+    }
+
+    // per character, the content and the fingerprint of its rows with which a run of its rules last changed nothing.
+    // What a run does follows from those two alone, so with the same it would change nothing again. Only ever saves
+    // work: without an entry (after a restart, say) the rules are run.
+    private static readonly ConcurrentDictionary<Guid, (long Content, string Rows)> Settled = new();
+
+    public async Task<ProcessRegistrationResult> ReprocessIfChanged(CharacterId characterId)
+    {
+        using var gate = await LockAsync(characterId);
+
+        var content = _elements.ContentVersion;
+        var snapshots = _persistence.GetRepository<ICharacterSnapshotsRepository>();
+        var before = await snapshots.FingerprintAsync(characterId.Value);
+        if (before is not null && Settled.TryGetValue(characterId.Value, out var settled) && settled == (content, before))
+        {
+            _logger.LogDebug("character {CharacterId} is as its rules last left it; nothing to do", characterId.Value);
+            return ProcessRegistrationResult.Success();
+        }
+
+        var result = await ReproccessRegistrationsLocked(characterId);
+
+        // nothing written, and nobody else changed the character meanwhile
+        if (before is not null && !result.HasError && result.AffectedRows == 0 && await snapshots.FingerprintAsync(characterId.Value) == before)
+        {
+            Settled[characterId.Value] = (content, before);
+        }
+        return result;
     }
 
     private async Task<ProcessRegistrationResult> ProcessRegistrationLocked(RegistrationId registrationId)
@@ -110,7 +142,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         var character = await characterRepository.GetCharacterAsync(characterId);
         if (character is null)
         {
-            _logger.LogError("Character with ID {CharacterId} not found.", characterId);
+            // (deleted while the changes to it were still waiting to be worked through)
+            _logger.LogInformation("character {CharacterId} is not there any more; nothing to reprocess", characterId.Value);
             return ProcessRegistrationResult.Failure("Character not found");
         }
 
@@ -195,8 +228,22 @@ public class RegistrationProcessor : IRegistrationProcessor
 
         foreach (var existingRule in context.Registration.IncludeRules.ToList())
         {
-            var ruleDefinition = associatedElement.IncludeRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedIncludeRuleId)
-                ?? throw new RegistrationProcessingException($"The associated include rule not found for existing rule '{existingRule.Id}'.");
+            var ruleDefinition = associatedElement.IncludeRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedIncludeRuleId);
+            if (ruleDefinition is null)
+            {
+                // the element's content changed since (an update import re-created it with other rules, e.g. a grant of
+                // another version of a spell): this rule is gone from it, so it goes from the registration with what it
+                // brought in; the element's current rules are added next (as for statistic rules)
+                _logger.LogInformation("removing include rule '{RuleId}' from registration {ElementName} ({ElementType}): the element no longer has it",
+                    existingRule.Id, context.Registration.AssociatedElementName, context.Registration.AssociatedElementType);
+                context.Registration.RemoveIncludeRule(existingRule);
+                var orphan = await registrationRepository.GetRegistrationByOriginatingRuleAsync(existingRule.Id);
+                if (orphan is not null)
+                {
+                    await UnregisterIncluded(context, orphan);
+                }
+                continue;
+            }
 
             // check level requirement for now
             if (ruleDefinition.LevelRequirement > 0) // no lookup needed if no level requirement
@@ -252,8 +299,8 @@ public class RegistrationProcessor : IRegistrationProcessor
     /// An element's own requirements (Aurora's &lt;requirements&gt; on the element itself), which Aurora applies to
     /// every element a character has, granted ones too: a grant of an element whose requirements fail does not apply.
     /// This is how Aurora's content replaces a feature: a 2024 class feature requires that the character lacks the
-    /// subclass's "… Feature Replacement" grant (Circle Forms replaces Wild Shape). Terms Starfall cannot check (an
-    /// element missing from the content, a bracket term of no known kind) leave the grant as it is.
+    /// subclass's "… Feature Replacement" grant (Circle Forms replaces Wild Shape). Where the outcome hangs on a term
+    /// Starfall cannot check (an element missing from the content, a bracket term of no known kind), the grant stays.
     /// </summary>
     private async Task<bool> OwnRequirementsMet(ProcessingContext context, Guid elementId)
     {
@@ -262,11 +309,8 @@ public class RegistrationProcessor : IRegistrationProcessor
         {
             return true;
         }
-        if (RequirementTerms.Unknown(requirements).Any())
-        {
-            return true;
-        }
-        return await RequirementsMet(context, requirements);
+        return await RequirementsMet(context, requirements)
+            || (RequirementTerms.Unchecked(requirements).Any() && await RequirementsMet(context, requirements, uncheckable: true));
     }
 
     /// <summary>
@@ -376,8 +420,21 @@ public class RegistrationProcessor : IRegistrationProcessor
 
         foreach (var existingRule in context.Registration.SelectionRules.ToList())
         {
-            var ruleDefinition = associatedElement.SelectionRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedSelectionRuleId)
-                ?? throw new RegistrationProcessingException($"The associated selection rule not found for existing rule '{existingRule.Id}'.");
+            var ruleDefinition = associatedElement.SelectionRules.SingleOrDefault(r => r.RuleId == existingRule.AssociatedSelectionRuleId);
+            if (ruleDefinition is null)
+            {
+                // the element no longer has this choice (its content changed since): the choice and what was picked in
+                // it go; the element's current choices are offered next (as for statistic rules)
+                _logger.LogInformation("removing selection rule '{RuleId}' from registration {ElementName} ({ElementType}): the element no longer has it",
+                    existingRule.Id, context.Registration.AssociatedElementName, context.Registration.AssociatedElementType);
+                context.Registration.RemoveSelectionRule(existingRule);
+                if (existingRule.HasCurrentSelection()
+                    && await registrationRepository.GetRegistrationByOriginatingRuleAsync(existingRule.Id) is { } picked)
+                {
+                    await UnregisterIncluded(context, picked);
+                }
+                continue;
+            }
 
             // apply progression-aware level gating
             if (ruleDefinition.LevelRequirement > 0) // no lookup needed if no level requirement
@@ -575,7 +632,8 @@ public class RegistrationProcessor : IRegistrationProcessor
     /// Whether a rule's requirements hold for the character: against the elements it has registered and its
     /// level (see <see cref="RequirementsExpression"/>). Rules without requirements always apply.
     /// </summary>
-    private async Task<bool> RequirementsMet(ProcessingContext context, string? requirements)
+    /// <param name="uncheckable">What a term nothing can check counts as.</param>
+    private async Task<bool> RequirementsMet(ProcessingContext context, string? requirements, bool uncheckable = false)
     {
         if (string.IsNullOrWhiteSpace(requirements))
         {
@@ -614,7 +672,7 @@ public class RegistrationProcessor : IRegistrationProcessor
             context.Items[EquippedKey] = equipment;
         }
 
-        return RequirementsExpression.Evaluate(requirements, registered.Contains, values, equipment.Holds);
+        return RequirementsExpression.Evaluate(requirements, registered.Contains, values, equipment.Holds, _ => uncheckable);
     }
 
     private const string RegisteredElementsKey = "RegisteredElements";

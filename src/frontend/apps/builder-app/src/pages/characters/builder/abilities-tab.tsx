@@ -109,6 +109,7 @@ export function AbilitiesTab({ characterId }: { characterId: string }) {
                   {method === "manual" && (
                     <Input
                       type="number"
+                      aria-label={`${a.name}, base score`}
                       min={1}
                       max={30}
                       defaultValue={a.baseScore}
@@ -122,6 +123,7 @@ export function AbilitiesTab({ characterId }: { characterId: string }) {
                   )}
                   {method === "array" && (
                     <select
+                      aria-label={`${a.name}, base score`}
                       value={a.baseScore}
                       onChange={(e) => setBase.mutate({ id: a.abilityScoreId, value: Number(e.target.value) })}
                       className="h-9 w-20 rounded-md border bg-background px-2 text-sm"

@@ -123,7 +123,7 @@ export function Wizard({
           {step.id === "done" && (
             <div className="space-y-3">
               {STEPS.filter((s) => asks(s) && open(s) > 0).map((s) => (
-                <p key={s.id} className="text-sm text-amber-700 dark:text-amber-300">
+                <p key={s.id} className="text-sm text-[var(--warning)]">
                   {s.title}: {open(s)} {open(s) === 1 ? "choice is" : "choices are"} still open.{" "}
                   <button type="button" className="underline" onClick={() => setAt(STEPS.indexOf(s))}>
                     Go back to it

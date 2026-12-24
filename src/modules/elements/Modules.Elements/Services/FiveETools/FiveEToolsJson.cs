@@ -50,12 +50,12 @@ internal sealed class FiveEToolsJson
         return JsonNode.Parse(stream) as JsonObject;
     }
 
-    // what a copy never takes over from the entry it copies
-    private static readonly string[] NotCopied = ["reprintedAs", "srd", "srd52", "basicRules", "basicRules2024", "otherSources", "page", "hasFluff", "hasFluffImages", "_versions", "additionalSources"];
+    // what a copy takes over from the entry it copies only when it says so (its _preserve)
+    private static readonly string[] NotCopied = ["reprintedAs", "srd", "srd52", "basicRules", "basicRules2024", "otherSources", "referenceSources", "page", "hasFluff", "hasFluffImages", "_versions", "additionalSources"];
 
     private static List<JsonObject> ResolveCopies(List<JsonObject> entries)
     {
-        var byKey = entries.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
+        var byKey = entries.ToLookup(KeyOf);
         var resolved = new Dictionary<JsonObject, JsonObject>(ReferenceEqualityComparer.Instance);
 
         JsonObject Resolve(JsonObject entry, int depth)
@@ -68,13 +68,14 @@ internal sealed class FiveEToolsJson
             {
                 return resolved[entry] = entry;
             }
-            var baseKey = $"{Str(copy, "name")}|{Str(copy, "source")}".ToLowerInvariant();
-            if (!byKey.TryGetValue(baseKey, out var baseEntry))
+            // by name and book, and whatever else it says (two classes can have a feature of one name in one book)
+            var baseKey = KeyOf(copy);
+            if (byKey[baseKey].FirstOrDefault(e => e != entry && copy.All(p => p.Key is "name" or "source" || p.Key.StartsWith('_') || string.Equals(p.Value?.ToString(), e[p.Key]?.ToString(), StringComparison.OrdinalIgnoreCase))) is not { } baseEntry)
             {
                 return resolved[entry] = entry;
             }
             var result = (JsonObject)Resolve(baseEntry, depth + 1).DeepClone();
-            foreach (var key in NotCopied)
+            foreach (var key in NotCopied.Where(k => Child(copy["_preserve"], k) is null && Child(copy["_preserve"], "*") is null))
             {
                 result.Remove(key);
             }
@@ -97,45 +98,114 @@ internal sealed class FiveEToolsJson
         return entries.Select(e => Resolve(e, 0)).ToList();
     }
 
-    private static string KeyOf(JsonObject entry) => $"{Str(entry, "name")}|{Str(entry, "source")}".ToLowerInvariant();
+    /// <summary>
+    /// The versions of an entry (5etools' <c>_versions</c>: a species' lineages), each a whole entry: the entry with the
+    /// version's own fields and edits. A template with variables ("{{color}} Dragonborn") gives one for each set of them.
+    /// </summary>
+    public List<JsonObject> Versions(JsonObject entry)
+    {
+        var versions = new List<JsonObject>();
+        foreach (var version in (entry["_versions"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (version["_abstract"] is JsonObject template && version["_implementations"] is JsonArray implementations)
+            {
+                foreach (var implementation in implementations.OfType<JsonObject>())
+                {
+                    var filled = (JsonObject)FillVariables(template, implementation["_variables"] as JsonObject)!;
+                    foreach (var (key, value) in implementation.Where(p => p.Key != "_variables"))
+                    {
+                        filled[key] = value?.DeepClone();
+                    }
+                    versions.Add(Version(entry, filled));
+                }
+                continue;
+            }
+            versions.Add(Version(entry, version));
+        }
+        return versions;
+    }
 
-    /// <summary>5etools' edits: replace, add, insert or remove items of a list, or replace words in the text.</summary>
+    private static JsonObject Version(JsonObject entry, JsonObject version)
+    {
+        var whole = (JsonObject)entry.DeepClone();
+        whole.Remove("_versions");
+        foreach (var (key, value) in version.Where(p => p.Key != "_mod"))
+        {
+            // null takes a field away
+            if (value is null)
+            {
+                whole.Remove(key);
+            }
+            else
+            {
+                whole[key] = value.DeepClone();
+            }
+        }
+        if (version["_mod"] is JsonObject mods)
+        {
+            ApplyMods(whole, mods);
+        }
+        return whole;
+    }
+
+    private static JsonNode? FillVariables(JsonNode? node, JsonObject? variables) => node switch
+    {
+        JsonObject entry => new JsonObject(entry.Select(p => KeyValuePair.Create(p.Key, FillVariables(p.Value, variables)))),
+        JsonArray list => new JsonArray([.. list.Select(i => FillVariables(i, variables))]),
+        JsonValue text when text.TryGetValue<string>(out var words) => JsonValue.Create(Variable.Replace(words, m => variables?[m.Groups[1].Value]?.ToString() ?? m.Value)),
+        _ => node?.DeepClone(),
+    };
+
+    private static readonly Regex Variable = new(@"\{\{([^{}]+)\}\}", RegexOptions.Compiled);
+
+    // a magic variant's book is written with what it gives
+    private static string KeyOf(JsonObject entry) => $"{Str(entry, "name")}|{Str(entry, "source") ?? Str(entry["inherits"], "source")}".ToLowerInvariant();
+
+    /// <summary>5etools' edits: set a field or take it away, replace, add, insert or remove items of a list, or replace words in the text.</summary>
     internal static void ApplyMods(JsonObject target, JsonObject mods)
     {
-        foreach (var (property, value) in mods)
+        foreach (var (path, value) in mods)
         {
-            var list = value is JsonArray many ? many.OfType<JsonObject>().ToList() : value is JsonObject one ? [one] : [];
-            foreach (var mod in list)
+            // "inherits.rarity" is the rarity in what a magic variant gives
+            var (owner, property) = (target, path);
+            for (var dot = property.IndexOf('.'); dot > 0; dot = property.IndexOf('.'))
             {
-                if (property == "*")
+                if (owner[property[..dot]] is not JsonObject inner)
                 {
-                    if (Str(mod, "mode") == "replaceTxt")
-                    {
-                        foreach (var key in target.Select(p => p.Key).ToList())
-                        {
-                            target[key] = ReplaceText(target[key], mod);
-                        }
-                    }
-                    continue;
+                    owner[property[..dot]] = inner = [];
                 }
-                ApplyMod(target, property, mod);
+                (owner, property) = (inner, property[(dot + 1)..]);
+            }
+            foreach (var mod in value is JsonArray many ? many.ToList() : [value])
+            {
+                if (mod is JsonObject edit)
+                {
+                    ApplyMod(owner, property, edit);
+                }
+                else if (mod?.ToString() == "remove")
+                {
+                    owner.Remove(property);
+                }
             }
         }
     }
 
+    /// <summary>The edits <see cref="ApplyMod"/> knows; the data has more for creatures, which are not read here.</summary>
+    internal static readonly string[] EditModes = ["setProp", "appendArr", "appendIfNotExistsArr", "prependArr", "insertArr", "replaceArr", "replaceOrAppendArr", "removeArr", "replaceTxt"];
+
     private static void ApplyMod(JsonObject target, string property, JsonObject mod)
     {
+        if (Str(mod, "mode") == "setProp")
+        {
+            target[property] = mod["value"]?.DeepClone();
+            return;
+        }
         var items = mod["items"] is JsonArray a ? a.Select(i => i?.DeepClone()).ToList() : mod["items"] is { } single ? [single.DeepClone()] : [];
         if (target[property] is not JsonArray array)
         {
-            if (Str(mod, "mode") is "appendArr" or "prependArr" or "insertArr" or "replaceOrAppendArr")
+            if (Str(mod, "mode") is "appendArr" or "appendIfNotExistsArr" or "prependArr" or "insertArr" or "replaceOrAppendArr")
             {
                 target[property] = array = [];
-            }
-            else if (Str(mod, "mode") == "replaceTxt" && target[property] is { } node)
-            {
-                target[property] = ReplaceText(node, mod);
-                return;
             }
             else
             {
@@ -148,9 +218,9 @@ internal sealed class FiveEToolsJson
             JsonValue v when v.TryGetValue<string>(out var name) => array.ToList().FindIndex(i =>
                 i is JsonObject o ? string.Equals(Str(o, "name"), name, StringComparison.OrdinalIgnoreCase) : i?.ToString() == name),
             JsonObject o when o["index"] is JsonValue index && index.TryGetValue<int>(out var at) => at,
-            // the first text entry the pattern matches ("^While wearing this ring,": a copy that rewords a sentence)
-            JsonObject o when o["regex"] is JsonValue r && r.TryGetValue<string>(out var pattern) =>
-                array.ToList().FindIndex(i => i is JsonValue t && t.TryGetValue<string>(out var text) && Regex.IsMatch(text, pattern)),
+            // the first the pattern matches, by its name or, without one, its text ("^While wearing this ring,": a copy that rewords a sentence)
+            JsonObject o when Str(o, "regex") is { } pattern =>
+                array.ToList().FindIndex(i => (Str(i, "name") ?? (i is JsonValue t && t.TryGetValue<string>(out var text) ? text : null)) is { } words && Regex.IsMatch(words, pattern)),
             _ => -1,
         };
 
@@ -159,6 +229,9 @@ internal sealed class FiveEToolsJson
             case "appendArr":
                 items.ForEach(array.Add);
                 break;
+            case "appendIfNotExistsArr":
+                items.Where(i => !array.Any(x => JsonNode.DeepEquals(x, i))).ToList().ForEach(array.Add);
+                break;
             case "prependArr":
                 for (var i = items.Count - 1; i >= 0; i--)
                 {
@@ -166,7 +239,8 @@ internal sealed class FiveEToolsJson
                 }
                 break;
             case "insertArr":
-                var insertAt = Math.Clamp(mod["index"]?.GetValue<int>() ?? array.Count, 0, array.Count);
+                // -1 is the end
+                var insertAt = Int(mod, "index") is >= 0 and var index ? Math.Min(index, array.Count) : array.Count;
                 for (var i = items.Count - 1; i >= 0; i--)
                 {
                     array.Insert(insertAt, items[i]);
@@ -190,13 +264,12 @@ internal sealed class FiveEToolsJson
                 }
                 break;
             case "removeArr":
-                var names = mod["names"] is JsonArray n ? n.Select(x => x?.ToString()).ToList() : mod["names"] is { } one ? [one.ToString()] : [];
+                var names = mod["names"] is JsonArray n ? n.Select(x => x?.ToString()).ToList() : mod["names"] is { } one ? [one.ToString()] : items.Select(i => i?.ToString()).ToList();
                 foreach (var name in names)
                 {
-                    var index = IndexOf(JsonValue.Create(name));
-                    if (index >= 0)
+                    if (IndexOf(JsonValue.Create(name)) is >= 0 and var found)
                     {
-                        array.RemoveAt(index);
+                        array.RemoveAt(found);
                     }
                 }
                 break;
@@ -206,36 +279,64 @@ internal sealed class FiveEToolsJson
         }
     }
 
-    private static JsonNode? ReplaceText(JsonNode? node, JsonObject mod)
+    /// <summary>
+    /// Words replaced in the texts of a list: in the ones that stand by themselves, and in the parts of the others the
+    /// edit names (their entries, when it names none), however deep. Inside {@tags} only when it says so: "Goblins" to
+    /// "Dankwood goblins" leaves the creature a tag links to alone.
+    /// </summary>
+    private static JsonArray ReplaceText(JsonArray list, JsonObject mod)
     {
-        var find = Str(mod, "replace");
-        if (string.IsNullOrEmpty(find) || node is null)
+        if (Str(mod, "replace") is not { Length: > 0 } find)
         {
-            return node;
+            return list;
         }
         var with = Str(mod, "with") ?? "";
-        var flags = Str(mod, "flags") ?? "";
-        var regex = new Regex(find, flags.Contains('i') ? RegexOptions.IgnoreCase : RegexOptions.None);
-        return Walk(node.DeepClone());
+        var regex = new Regex(find, Str(mod, "flags")?.Contains('i') == true ? RegexOptions.IgnoreCase : RegexOptions.None);
+        var insideTags = Bool(mod, "tagInsensitive");
+        // null among the names is the texts by themselves
+        var parts = mod["props"] is JsonArray named ? named.Select(p => p?.ToString()).ToList() : [null, "entries", "headerEntries", "footerEntries"];
+        return new JsonArray([.. list.Select(item => item is JsonObject entry
+            ? new JsonObject(entry.Select(p => KeyValuePair.Create(p.Key, parts.Contains(p.Key) ? Walk(p.Value) : p.Value?.DeepClone())))
+            : parts.Contains(null) && item is JsonValue ? Walk(item) : item?.DeepClone())]);
 
-        JsonNode? Walk(JsonNode? n) => n switch
+        JsonNode? Walk(JsonNode? node) => node switch
         {
-            JsonValue v when v.TryGetValue<string>(out var s) => JsonValue.Create(regex.Replace(s, with)),
-            JsonArray arr => new JsonArray(arr.Select(i => Walk(i?.DeepClone())).ToArray()),
-            JsonObject obj => Rebuild(obj),
-            _ => n,
+            JsonValue text when text.TryGetValue<string>(out var words) => JsonValue.Create(insideTags ? regex.Replace(words, with) : OutsideTags(words)),
+            JsonArray inner => new JsonArray([.. inner.Select(Walk)]),
+            JsonObject inner => new JsonObject(inner.Select(p => KeyValuePair.Create(p.Key, Walk(p.Value)))),
+            _ => node?.DeepClone(),
         };
 
-        JsonObject Rebuild(JsonObject obj)
+        string OutsideTags(string words)
         {
-            var copy = new JsonObject();
-            foreach (var (key, value) in obj)
+            var done = new System.Text.StringBuilder();
+            var from = 0;
+            while (from < words.Length)
             {
-                copy[key] = key is "entries" or "items" or "entry" ? Walk(value?.DeepClone()) : value?.DeepClone();
+                var start = words.IndexOf("{@", from, StringComparison.Ordinal);
+                if (start < 0)
+                {
+                    start = words.Length;
+                }
+                done.Append(regex.Replace(words[from..start], with));
+                from = start;
+                for (var depth = 0; from < words.Length; from++)
+                {
+                    depth += words[from] switch { '{' => 1, '}' => -1, _ => 0 };
+                    if (depth == 0)
+                    {
+                        from++;
+                        break;
+                    }
+                }
+                done.Append(words, start, from - start);
             }
-            return copy;
+            return done.ToString();
         }
     }
+
+    /// <summary>A property of an object; null for anything else (the data writes "fire" where it can also write {"choose": …}).</summary>
+    public static JsonNode? Child(JsonNode? node, string property) => node is JsonObject o ? o[property] : null;
 
     public static string? Str(JsonNode? node, string property) =>
         node is JsonObject o && o[property] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
@@ -278,23 +379,31 @@ internal static class FiveEToolsText
         _ => code ?? "",
     };
 
+    /// <summary>
+    /// "Action", "Reaction, which you take when you fall", "1 minute or Action": every way to cast it, as Aurora's 2024
+    /// spells write it, with what it waits for.
+    /// </summary>
     public static string CastingTime(JsonNode? time)
     {
-        if (time is not JsonArray times || times.Count == 0 || times[0] is not JsonObject first)
+        return time is JsonArray times ? string.Join(" or ", times.OfType<JsonObject>().Select(One).Where(t => t.Length > 0)) : "";
+
+        static string One(JsonObject time)
         {
-            return "";
+            var number = FiveEToolsJson.Int(time, "number") ?? 1;
+            var words = FiveEToolsJson.Str(time, "unit") switch
+            {
+                "action" => number == 1 ? "Action" : $"{number} actions",
+                "bonus" => "Bonus Action",
+                "reaction" => "Reaction",
+                { } unit => $"{number} {Plural(unit, number)}",
+                null => "",
+            };
+            if (FiveEToolsJson.Str(time, "note") is { Length: > 0 } note)
+            {
+                words += $" ({FiveEToolsRenderer.PlainText(note)})";
+            }
+            return FiveEToolsJson.Str(time, "condition") is { Length: > 0 } condition ? $"{words}, {FiveEToolsRenderer.PlainText(condition)}" : words;
         }
-        var number = FiveEToolsJson.Int(first, "number") ?? 1;
-        return FiveEToolsJson.Str(first, "unit") switch
-        {
-            "action" => number == 1 ? "Action" : $"{number} actions",
-            "bonus" => "Bonus Action",
-            "reaction" => "Reaction",
-            "minute" => number == 1 ? "1 minute" : $"{number} minutes",
-            "hour" => number == 1 ? "1 hour" : $"{number} hours",
-            { } unit => $"{number} {unit}",
-            null => "",
-        };
     }
 
     public static string Range(JsonNode? range)
@@ -302,44 +411,50 @@ internal static class FiveEToolsText
         var distance = range?["distance"];
         var type = FiveEToolsJson.Str(distance, "type");
         var amount = FiveEToolsJson.Int(distance, "amount");
-        var text = type switch
+        // a self-centred area: "Self (15-foot cone)"
+        if (FiveEToolsJson.Str(range, "type") is "cone" or "line" or "sphere" or "emanation" or "radius" or "cube" or "hemisphere" or "cylinder" && amount is { } size)
+        {
+            return $"Self ({size}-{(type == "miles" ? "mile" : "foot")} {FiveEToolsJson.Str(range, "type")})";
+        }
+        return type switch
         {
             "self" => "Self",
             "touch" => "Touch",
             "sight" => "Sight",
             "unlimited" => "Unlimited",
-            "feet" or "miles" when amount is { } n => $"{n} {(n == 1 ? type.TrimEnd('s') : type)}",
+            "plane" => "Unlimited on the same plane",
+            "feet" when amount is { } feet => feet == 1 ? "1 foot" : $"{feet} feet",
+            "miles" when amount is { } miles => miles == 1 ? "1 mile" : $"{miles} miles",
             _ => FiveEToolsJson.Str(range, "type") == "special" ? "Special" : "",
         };
-        // a self-centred area: "Self (15-foot cone)"
-        if (FiveEToolsJson.Str(range, "type") is "cone" or "line" or "sphere" or "emanation" or "radius" or "cube" or "hemisphere" && amount is { } size)
-        {
-            text = $"Self ({size}-{(type == "miles" ? "mile" : "foot")} {FiveEToolsJson.Str(range, "type")})";
-        }
-        return text;
     }
 
+    /// <summary>"Instantaneous", "Concentration, up to 1 minute", "Until dispelled or triggered"; every one, when a spell has several.</summary>
     public static (string Text, bool Concentration) Duration(JsonNode? duration)
     {
-        if (duration is not JsonArray durations || durations.Count == 0 || durations[0] is not JsonObject first)
-        {
-            return ("", false);
-        }
-        var concentration = FiveEToolsJson.Bool(first, "concentration");
-        var text = FiveEToolsJson.Str(first, "type") switch
-        {
-            "instant" => "Instantaneous",
-            "permanent" => "Until dispelled",
-            "special" => "Special",
-            "timed" when first["duration"] is JsonObject d => $"{FiveEToolsJson.Int(d, "amount") ?? 1} {Unit(FiveEToolsJson.Str(d, "type"), FiveEToolsJson.Int(d, "amount") ?? 1)}",
-            _ => "",
-        };
-        if (FiveEToolsJson.Str(first, "type") == "timed" && first["duration"] is JsonObject upTo && FiveEToolsJson.Bool(upTo, "upTo"))
-        {
-            text = $"up to {text}";
-        }
-        return (concentration ? $"Concentration, {text}" : text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..], concentration);
+        var durations = duration is JsonArray several ? several.OfType<JsonObject>().ToList() : [];
+        return (string.Join(" or ", durations.Select(One).Where(t => t.Length > 0)), durations.Any(d => FiveEToolsJson.Bool(d, "concentration")));
 
-        static string Unit(string? unit, int amount) => amount == 1 ? unit ?? "" : $"{unit}s";
+        static string One(JsonObject duration)
+        {
+            switch (FiveEToolsJson.Str(duration, "type"))
+            {
+                case "instant":
+                    return "Instantaneous";
+                case "special":
+                    return "Special";
+                case "permanent":
+                    var ends = (duration["ends"] as JsonArray ?? []).Select(e => e?.ToString() switch { "dispel" => "dispelled", "trigger" => "triggered", "discharge" => "discharged", var other => other }).ToList();
+                    return ends.Count > 0 ? $"Until {string.Join(" or ", ends)}" : "Permanent";
+                case "timed" when duration["duration"] is JsonObject lasts:
+                    var amount = FiveEToolsJson.Int(lasts, "amount") ?? 1;
+                    var time = $"{amount} {Plural(FiveEToolsJson.Str(lasts, "type") ?? "", amount)}";
+                    return FiveEToolsJson.Bool(duration, "concentration") ? $"Concentration, up to {time}" : FiveEToolsJson.Bool(lasts, "upTo") ? $"Up to {time}" : time;
+                default:
+                    return "";
+            }
+        }
     }
+
+    private static string Plural(string unit, int number) => number == 1 ? unit : $"{unit}s";
 }
