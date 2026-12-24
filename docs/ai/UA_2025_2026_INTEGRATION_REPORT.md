@@ -77,16 +77,14 @@ later playtest revision, and they are left alone:
 | Feat chains ("two Path feats") | Existing requirements: the path's initiate feat and any other path feat |
 | Pools (Death Points, Psionic Energy Dice, Focus, Sorcery Points) and casts paid from them | Existing usage lines and Phase 1's pool casts |
 | Uses scaling with a statistic (modifiers, Proficiency Bonus, Rage Damage dice in text) | Existing Aurora statistics |
-| Companion stat block (Vestige) | Aurora Companion elements: AC, HP, speeds and proficiency computed. **Gap:** neither the sheet nor the Battle Action Simulator shows Aurora companion elements (follow-up). |
+| Companion stat block (Vestige) | Aurora Companion elements: AC, HP, speeds and proficiency computed; on the sheet and in the Battle Action Simulator since #102 |
 | Transformation stat blocks (Titan forms, Vermin Form, Faerzress Form, Sorrow Form) | Manual: the stat blocks are in the feature text; no alternate-form mechanism exists (Wild Shape forms aren't modelled either). |
 | Creature type changes | Descriptive (not modelled) |
 | Reactions, auras, conditional riders | Manual (text with usage lines) |
 
-Found while testing (follow-ups, not part of this content):
-- **Caster edition for post-2024 official books:** a caster counts as 2024 only if its book name contains "2024".
-  Arcana Unleashed, Heroes of Faerûn and other 2025–2026 books are treated as 2014 casters, which affects
-  simulator effects such as concentration and riders. Changing this would change live characters' figures, so it
-  needs its own mission.
+Found while testing (not part of this content):
+- **Caster edition for post-2024 official books:** a caster counted as 2024 only if its book's name contained "2024".
+  Fixed in #103; since #110 the server decides once which rules a book follows.
 - **Arcana Unleashed's Vestige companion** carries a "remove 2 from proficiency" statistic that Starfall applies
   literally, so its proficiency bonus is 2 too low. The playtest version here does not copy it.
 
@@ -99,6 +97,7 @@ Status words follow the development plan:
 - **Superseded:** an earlier playtest revision, kept for characters built on it.
 
 Every option is off by default and labelled as playtest.
+
 | Document | Option | Kind | Status | Notes |
 |---|---|---|---|---|
 | Unearthed Arcana 2025: Apocalyptic Subclasses | Circle of Preservation | Subclass (Druid) | Partial | 4/6 features with rules or tracked uses; the rest as text |
@@ -135,11 +134,11 @@ Every option is off by default and labelled as playtest.
 | Unearthed Arcana 2026: Underdark Options | Mind Blast | Spell | Structured rules | spell element (level, school, casting, components) |
 | Unearthed Arcana 2026: Underdark Options | Tadpole Host | Feat (Path of Ceremorphosis Feat) | Partial | prerequisites, ability score increase, spells, uses structured; other benefits as text |
 | Unearthed Arcana 2026: Underdark Options | Illithid Thrallmaker | Feat (Path of Ceremorphosis Feat) | Partial | prerequisites, ability score increase, spells, uses structured; other benefits as text |
-| Unearthed Arcana 2026: Underdark Options | Tadpole&#x27;s Safeguard | Feat (Path of Ceremorphosis Feat) | Partial | prerequisites, ability score increase, spells, uses structured; other benefits as text |
-| Unearthed Arcana 2026: Underdark Options | Ulitharid&#x27;s Might | Feat (Path of Ceremorphosis Feat) | Partial | prerequisites, ability score increase structured; other benefits as text |
+| Unearthed Arcana 2026: Underdark Options | Tadpole's Safeguard | Feat (Path of Ceremorphosis Feat) | Partial | prerequisites, ability score increase, spells, uses structured; other benefits as text |
+| Unearthed Arcana 2026: Underdark Options | Ulitharid's Might | Feat (Path of Ceremorphosis Feat) | Partial | prerequisites, ability score increase structured; other benefits as text |
 | Unearthed Arcana 2026: Underdark Options | Full Ceremorphosis | Feat (Path of Ceremorphosis Feat) | Partial | prerequisites, ability score increase, spells, uses structured; other benefits as text |
 | Unearthed Arcana 2026: Villainous Options 2 | Path of Lament | Subclass (Barbarian) | Partial | 3/5 features with rules or tracked uses; the rest as text |
-| Unearthed Arcana 2026: Villainous Options 2 | Warrior of Venom | Subclass (Monk) | Partial | 4/6 features with rules or tracked uses; the rest as text |
+| Unearthed Arcana 2026: Villainous Options 2 | Warrior of Venom | Subclass (Monk) | Partial | 5/6 features with rules or tracked uses; the rest as text |
 | Unearthed Arcana 2026: Villainous Options 2 | Primordial Patron | Subclass (Warlock) | Partial | 3/5 features with rules or tracked uses; the rest as text |
 | Unearthed Arcana 2026: Villainous Options 2 | Elemental Overflow (Acid) | Eldritch Invocation | Manual | choice with prerequisites; effect as text |
 | Unearthed Arcana 2026: Villainous Options 2 | Elemental Overflow (Cold) | Eldritch Invocation | Manual | choice with prerequisites; effect as text |
@@ -152,19 +151,19 @@ Every option is off by default and labelled as playtest.
 | Unearthed Arcana 2026: Villainous Options 2 | Elemental Transmutation (Lightning) | Eldritch Invocation | Manual | choice with prerequisites; effect as text |
 | Unearthed Arcana 2026: Villainous Options 2 | Elemental Transmutation (Thunder) | Eldritch Invocation | Manual | choice with prerequisites; effect as text |
 | Unearthed Arcana 2026: Villainous Options Update | Circle of the Titan | Subclass (Druid) | Partial | 2/5 features with rules or tracked uses; the rest as text |
-| Unearthed Arcana 2026: Villainous Options Update | Hell Knight | Subclass (Fighter) | Partial | 2/8 features with rules or tracked uses; the rest as text |
-| Unearthed Arcana 2026: Villainous Options Update | Demonic Sorcery | Subclass (Sorcerer) | Partial | 2/5 features with rules or tracked uses; the rest as text |
-| Unearthed Arcana 2026: Villainous Options Update | Atoner&#x27;s Grace | Feat (Origin) | Manual | benefits as text |
+| Unearthed Arcana 2026: Villainous Options Update | Hell Knight | Subclass (Fighter) | Partial | 3/8 features with rules or tracked uses; the rest as text |
+| Unearthed Arcana 2026: Villainous Options Update | Demonic Sorcery | Subclass (Sorcerer) | Partial | 3/5 features with rules or tracked uses; the rest as text |
+| Unearthed Arcana 2026: Villainous Options Update | Atoner's Grace | Feat (Origin) | Manual | benefits as text |
 | Unearthed Arcana 2026: Villainous Options Update | Raised by Cultists | Feat (Origin) | Manual | benefits as text |
 | Unearthed Arcana 2026: Villainous Options Update | Trapper | Feat (Origin) | Manual | benefits as text |
 | Unearthed Arcana 2026: Villainous Options Update | Underhanded | Feat (Origin) | Manual | benefits as text |
 | Unearthed Arcana 2026: Villainous Options Update | Boon of the Bandit King | Feat (Epic Boon) | Partial | prerequisites, ability score increase, uses structured; other benefits as text |
 | Unearthed Arcana 2026: Villainous Options Update | Boon of the Cleansed Heart | Feat (Epic Boon) | Partial | prerequisites, ability score increase, resistances/immunities structured; other benefits as text |
-| Unearthed Arcana 2026: Villainous Options Update | Boon of the Hunter&#x27;s Eye | Feat (Epic Boon) | Partial | prerequisites, ability score increase structured; other benefits as text |
+| Unearthed Arcana 2026: Villainous Options Update | Boon of the Hunter's Eye | Feat (Epic Boon) | Partial | prerequisites, ability score increase structured; other benefits as text |
 | Unearthed Arcana 2026: Villainous Options Update | Boon of Unwavering Devotion | Feat (Epic Boon) | Partial | prerequisites, ability score increase structured; other benefits as text |
-| Unearthed Arcana 2026: Villainous Options | Pestilence Domain | Subclass (Cleric) | Partial | 4/5 features with rules or tracked uses; the rest as text |
+| Unearthed Arcana 2026: Villainous Options | Pestilence Domain | Subclass (Cleric) | Partial | 5/5 features with rules or tracked uses; the rest as text |
 | Unearthed Arcana 2026: Villainous Options | Circle of the Titan | Subclass (Druid) | Superseded (Partial) | 2/5 features with rules or tracked uses; the rest as text; revised in Villainous Options Update |
-| Unearthed Arcana 2026: Villainous Options | Hell Knight | Subclass (Fighter) | Superseded (Partial) | 1/9 features with rules or tracked uses; the rest as text; revised in Villainous Options Update |
+| Unearthed Arcana 2026: Villainous Options | Hell Knight | Subclass (Fighter) | Superseded (Partial) | 2/9 features with rules or tracked uses; the rest as text; revised in Villainous Options Update |
 | Unearthed Arcana 2026: Villainous Options | Demonic Sorcery | Subclass (Sorcerer) | Superseded (Partial) | 3/5 features with rules or tracked uses; the rest as text; revised in Villainous Options Update |
 | Unearthed Arcana 2026: Villainous Options | Death Knight Initiate | Feat (Path of the Death Knight Feat) | Partial | prerequisites, ability score increase, spells, uses structured; other benefits as text |
 | Unearthed Arcana 2026: Villainous Options | Dread Authority | Feat (Path of the Death Knight Feat) | Partial | prerequisites, ability score increase, spells, uses structured; other benefits as text |
@@ -197,18 +196,12 @@ Every option is off by default and labelled as playtest.
   - Epic Boons are open from level 19.
 - **Species:** size, speed (climb and swim) and darkvision are as printed for all five.
 
-Not verified in a browser: the Sources list's new "Unearthed Arcana" grouping, which the API reports; the sheet
-and simulator display of the features' text.
+The Sources list, the sheet and the Battle Action Simulator were looked at in a browser on 2026-12-22 and 23.
 
-## 8. Limitations and follow-ups
+## 8. Limitations
 
 - Transformation forms, reactions, auras and conditional riders are manual (text with tracked uses), by design.
-- Aurora companions aren't shown on the sheet or in the Battle Action Simulator (engine follow-up, which also
-  helps published companions).
-- Caster edition of post-2024 official books (see section 5): its own mission, because it changes live figures.
-- Starfall's reprocess cannot retire a rule the content no longer has: it stops with an error. So the one earlier
-  private conversion in use keeps its old rules, including 2014 versions of its domain-style spells. Moving that
-  character to the 2024 spells is an owner decision.
+- An option marked "Partial" is not automated in full: the table in section 6 says how much of it is.
 - "Expertise instead" clauses (when a proficiency is already held) and "or a language instead" alternatives are
   left to the player in the builder's extras.
 
@@ -238,5 +231,13 @@ and simulator display of the features' text.
 - **#102:** the sheet has a Companions section and the Battle Action Simulator offers "From your build", for Aurora
   companions (this Vestige, Arcana Unleashed's, the 2024 Beast Master's beast and others). Checked in a browser at
   desktop and mobile sizes.
+
+**Read again for v1.0.0 (2026-12-23).** The rules of every feature were compared with its words once more. Five rules were
+missing and are in now: Toxin Refiner's immunity to poison damage (Warrior of Venom), Blight Weaver's resistances to necrotic
+and poison damage (Pestilence Domain), Infernal from Diabolical Gift in both versions of the Hell Knight, with the choice of a
+skill in the later one, and Summon Fiend always prepared from Abyssal Conduit (Demonic Sorcery, Villainous Options Update). They
+were checked on a copy of the live database, in the browser. The nine books stand in the Sources list, all off for a new
+character. The two sets of defences are on the play sheet and in the Battle Action Simulator, Summon Fiend on the play sheet.
+Infernal is there for both Hell Knights; the later one offers the three skills, and the chosen one counts. They went live with v1.0.0.
 
 Still open: Arcana Unleashed's own Vestige companion data lowers its proficiency bonus by 2 (upstream content).

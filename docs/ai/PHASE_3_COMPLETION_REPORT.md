@@ -1,12 +1,9 @@
 # Phase 3: final hardening, verification and v1.0 release
 
-Status: **missions in progress** (2026-12-16, evening): done so far in §5; the gap analysis below was written first. Baseline `aurora-server` 582fa39a (code 1ed505ee, live). No code changed,
-no pull request, nothing pushed, merged, deployed or tagged. All checks below were read-only; nothing was tried on
-production beyond GET requests that answer 401/403. Sections marked *(later)* are filled in as missions finish.
+Status: **complete** (2026-12-23). Sections 1 to 4 are the baseline and the gap analysis as they were written on 2026-12-16,
+before anything was changed; what became of each finding is noted there in bold. Sections 5 to 13 are the results.
 
-Phases 1 and 2 are in progress, not complete: Phase 1 mission 1 is in review (#55) and mission 2 is under way; Phase 2
-has a gap analysis (`docs/phase-2-gap-analysis`) and no merged mission. Every Phase 3 item below says whether it can
-start now or waits for them.
+Not verified, and said so where it matters: Windows, and physical phones and tablets.
 
 ## 1. Repository baseline
 
@@ -110,8 +107,8 @@ snapshots, so Discard neither returns a traded item nor removes a gift.
 |---|---|---|
 | D1 | **Battle-view inventory changes during an open builder session.** Using a potion, charges or ammunition writes inventory; only trades and gifts update the snapshot, so a later Discard in the builder would undo those uses. **Confirmed 2026-12-16** on a restored copy (an inventory change during an open builder was undone by Discard); **fixed in #66** (Battle-view saves `?play=true` also go into the snapshot). | Medium |
 | D2 | Extras (add/remove), story, magic (prepared spells), sources and rename are read-modify-write with no lock and no revision (`Version = 1` on magic is a schema version). Two tabs: last writer wins; two quick extra adds could lose one. **Extras confirmed** (10 concurrent adds, 5 kept); **fixed in #66** (row lock). Story/magic/sources/rename are whole-document saves from one editor: not reproduced as a defect. | Low–Medium |
-| D3 | Reprocess during an open builder: Discard restores the pre-reprocess registrations and inventory. | Low (rerun reprocess) |
-| D4 | Known limit still listed: an edit in the first seconds after levelling isn't undone by Discard. Re-check. | Low |
+| D3 | Reprocess during an open builder: Discard restores the pre-reprocess registrations and inventory. An earlier reading found no defect, because Discard runs the character through the rules again after restoring it. **That was only half of it; found and fixed on 2026-12-23 (#113)**: a Discard or a deletion that arrived while a change was still being worked through met rows that run was changing. The deletion ended in an error and kept the character; a Discard could leave a saving throw with the modifier of the discarded score. Both wait for the run now. Tests on SQL Server; tried on the copy at ten moments after a level change. | Medium |
+| D4 | Known limit still listed: an edit in the first seconds after levelling isn't undone by Discard. **Read again 2026-12-23**: the save point waits until nothing is being worked out for the character, a quarter of a second as a rule and 15 at most; an edit made before that belongs to it. Kept as a known limit. | Low |
 
 **Historical contradictions to check:** "content updates need `--replace` + reprocess only while nobody plays"
 (a replace during play broke a level-up): confirm whether the nightly `--update` imports and reprocess are safe during
@@ -179,8 +176,8 @@ log file size decision (B2), Express 10 GB headroom trend. **Starts now.**
 
 ### Mission 5: technical debt and maintainability
 
-**Confirmed:** CI merge skew: the 15 Dec red `aurora-server` run was a Vitest failure (`items.test.ts`, First Wound
-+3) from two PRs that were each green; the next merge fixed it. Lint (38 errors + 1 warning per PROJECT_STATUS) is not
+**Confirmed:** CI merge skew: the 15 Dec red `aurora-server` run was a Vitest failure (`items.test.ts`, a homebrew
+weapon's +3) from two PRs that were each green; the next merge fixed it. Lint (38 errors + 1 warning per PROJECT_STATUS) is not
 in CI. Two stale fix branches with worktrees (fbea1764) are neither merged nor closed.
 **Unconfirmed:** the intermittent `ReorderElementRulesEndpointTests` failure; none of the readable failed runs showed
 it, which neither confirms nor clears it.
@@ -267,10 +264,9 @@ OpenAPI and release notes wait.
 - ~~Outside alert~~ **decided 2026-12-17**: yes; a GitHub-hosted check every 2 hours (B3). Its door check runs since 2026-12-22
   (owner's OK).
 - ~~Licensing~~ **decided 2026-12-17**: keep the upstream pictures, portraits and sheet-template logos as they are.
-- **Lint in CI.** 37 errors + 1 warning today (21 are `react-refresh/only-export-components`, which only affects hot
-  reload in development; the 3 `rules-of-hooks` errors are in the upstream test page `/characters/:id`, on a branch the
-  router never takes). *Recommendation:* fix them in one pull request once the open branches have landed (one of the
-  files is on an open branch), then add `npm run lint` to CI.
+- **Lint in CI.** About 40 findings, nearly all from upstream (21 are `react-refresh/only-export-components`, which only
+  affects hot reload in development; the 3 `rules-of-hooks` errors are in a trial page that only the development build
+  has). The files changed for v1.0 add none. *Recommendation:* a maintenance task of its own, then `npm run lint` in CI.
 - **"Branch must be up to date" before merge.** The 15 Dec red run was two green pull requests that broke together.
   *Recommendation:* turn it on in the ruleset (each merge then re-runs CI on the latest base; costs a CI run when
   branches race).
@@ -293,7 +289,11 @@ under the shared deploy lock.
 | P3-S CSP | Content-Security-Policy header; inline theme script moved to a file; Zod without `new Function` | #86 | **merged, live** since 2026-12-22 (live pass: 30 pages, 0 violations, 0 page errors) |
 | P3-S 4B.2 | CORS review | §6 | **done**, no change needed |
 | P3-S debt | Content-management list endpoints answered 500 on imported content | #92 | **merged, live** 876a0cc6 |
-| P3-S deps | Dependency advisories re-checked on 2026-12-22 (Dependabot, npm audit, `dotnet list package --vulnerable`) | #97 | see §6 |
+| P3-S deps | Dependency advisories re-checked on 2026-12-22 and 23 (Dependabot, npm audit, `dotnet list package --vulnerable`) | #97, #109, #113 | see §6 |
+| P3-S passwords | No password on a command line any more, in the kit and in the homelab's scripts (they were readable in the process list) | #109, #113; homelab repository | see §6 |
+| P3-D content update | A community install's content update left out items' rules and hid the characters it could not process | #107 | **merged, live** 2026-12-23 |
+| P3-P slow picks | Event logs that were never emptied; a character's rules run up to 59 times for one pick | #108 | **merged, live** 2026-12-23; see §8 |
+| P3-I browsers, accessibility | Every page in three browser engines, at two sizes; keyboard, names, contrast; an error page; tabs open during an update | #110, #113 | see §9 |
 | P3-B B1 | `starlights-dr-rehearsal.sh`: newest off-site backup → throwaway SQL + API, timed, removed afterwards; `--keep`, `API_IMAGE=` | homelab c4deae3, eae8a1f, e296700 | **done** |
 | P3-B B3/B4 | Uptime Kuma push monitors "Starfall off-site backup" and "Starfall nightly content job" (25 h); `art/` in the off-site backup | homelab a05284e | **live** (both monitors green; local encrypted test backup verified with `art/`, 9 files) |
 | P3-P | Performance baseline on an isolated restored copy | §8 | **done** |
@@ -334,10 +334,17 @@ including the critical one) and the `shadcn` CLI's dependencies (hono, express/b
 cross-spawn, semver; never bundled). Left, build/dev only: minimatch under the `shadcn` CLI and the lint tools
 (patched only in a major version they don't accept) and postcss-selector-parser under `@tailwindcss/typography`
 (npm's only fix is a downgrade). Server: `dotnet list package --vulnerable --include-transitive` finds nothing in the
-deployed application; System.Security.Cryptography.Pkcs is 10.0.13, so the old Pkcs advisory is resolved. Only the
-Aspire AppHost (the local development launcher, never in an image) has advisories: Aspire 13.4.6 (an elevation of
-privilege and a dashboard bypass) and YamlDotNet; the fix, Aspire 13.6.5, needs Microsoft.Extensions 10.0.14 across
-the solution, so it is a separate change (recommended before v1.0, because contributors run the AppHost).
+deployed application; System.Security.Cryptography.Pkcs is 10.0.13, so the old Pkcs advisory is resolved. The Aspire AppHost
+(the local development launcher, never in an image) had advisories in packages it brings along; 13.6.5 has none (#109).
+
+*2026-12-23:* two advisories were published on the evening of the 22nd. es-toolkit, which the chart component uses, is
+updated (#113). postcss-selector-parser has a second one, and stays with minimatch for the reason above: both run only
+when the web app is built or checked, on files of this repository. Four alerts of these two packages stay open, all
+medium.
+
+**Passwords on command lines (2026-12-22/23).** The health check of the kit's database, its admin script and several homelab
+scripts passed a password or key as an argument. Every program on the computer can read the arguments of the others. They
+now go through the environment, standard input or a private file. An update of the kit recreates the database container once.
 
 **CORS (4B.2):** outside development the API allows no other origin (an empty default policy; the Vite dev server is
 the only exception), and CORS runs before the access checks (#70, 17 tests). Checked on live: a preflight and a GET
@@ -375,6 +382,9 @@ Production and the test copy are never touched.
 
 Each run restored 31 characters, 1 campaign and 620 campaign entries, matching the manifest. CHECKDB was clean and the API listed every character.
 
+Run again for the release on 2026-12-23 with the backup of the day before: **19 s**, the same counts, CHECKDB clean, every
+character read. The off-site job itself is tested with `--local` (makes, encrypts, decrypts and checks a backup without uploading).
+
 **RPO:** up to 24 h, accepted by the owner (2026-12-17). The off-site job runs nightly at 05:15. The weekly and pre-deploy copies are local only. Point-in-time restore isn't possible; the database is on SIMPLE recovery (B2).
 
 **Clean-install RTO** (a new machine) was not measured. It adds the build: the kit's install took 2 min with a warm Docker cache (§9); a cold build takes longer.
@@ -393,13 +403,35 @@ Rollback matrix:
 | Change | Way back | Verified |
 |---|---|---|
 | Web / API code | `starlights-web/backend:rollback-<sha>` images (tagged at each deploy) + `up -d --no-deps --force-recreate` | used in earlier deploys |
-| Database migration / data | the deploy's verified `…-pre-<what>.bak`, kept until the Sunday weekly job; after that the off-site history (14 daily + 12 monthly) | off-site path: today |
-| Content import | re-import from the clones (`--replace`) + reprocess, or the pre-deploy `.bak` | earlier deploys |
+| Database migration / data | the deploy's verified `…-pre-<what>.bak`, kept 7 days; after that the off-site history (14 daily + 12 monthly) | off-site path: 2026-12-16 and 2026-12-23 |
+| Content import | the pre-deploy `.bak` | earlier deploys |
 | SQL Server engine | image tag `mcr.microsoft.com/mssql/server:rollback-cu27`; database files stay 2022-format within CUs (not tried) | not tried |
 
 ## 8. Performance baseline
 
-Measured 2026-12-16 15:05 on an isolated restored copy of live: 31 characters, the API image of that time, SQL Server
+**Measured again on 2026-12-23** on a copy of live with the release's code and books, same host, load 3 to 4 (p50 / p95):
+
+| Request | 16 December | 23 December |
+|---|---|---|
+| Character list | 45 / 77 ms | 32 / 39 ms |
+| Character details, inventory, magic | 11–12 / 12–14 ms | 8–9 / 9–11 ms |
+| Statistics | 48 / 60 ms | 28 / 31 ms |
+| Features | 34 / 44 ms | 26 / 29 ms |
+| Spellcasting | 51 / 63 ms | 37 / 41 ms |
+| Builder choices | 68 / 87 ms | 67 / 73 ms |
+| Item catalog, spell index | 2–3 / 2–12 ms | 2–4 / 2–7 ms |
+| Compendium list | 111 / 197 ms | 99 / 177 ms |
+| Campaign page | 67 / 85 ms | 58 / 75 ms |
+| All 31 characters, details and statistics | 1.4 s | 1.1 s |
+| 10 readers at once | 94 requests/s | 148 requests/s |
+
+**What was slow was not in the first table: a pick.** On 22 December one took 27 to 62 seconds on the live server. Its event
+logs had never been emptied (734,000 rows), so the database read 5,456 times a second from a disk that was 93 % busy, and the
+rules ran up to 59 times for one pick. #108 empties the logs and runs the rules 5 to 7 times. Now, from the click until
+the server has nothing left to do: a new character 1.7 to 2.2 s, a species 0.9 to 1.5 s, a class 1.1 s (2014 Wizard) to 5.6 s (2024
+Fighter, which brings 156 entries, worked through one by one). The page shows the choices as they arrive.
+
+The first measurement, 2026-12-16 15:05 on an isolated restored copy of live: 31 characters, the API image of that time, SQL Server
 in its own container. The host's 1-minute load was ~5 on 12 threads, because other sessions were building. Each request
 was sent sequentially, 30 times after the first; times are the client's wall clock.
 
@@ -438,11 +470,33 @@ Recommended rule: keep the rollback tags of the last 3 deploys, and prune the bu
 | Target | How | Result |
 |---|---|---|
 | Linux, community kit | `deploy/installer-tests/docker_smoke.py --run`: isolated Compose project, random 127.0.0.1 port, `aurora-server` 5f948af3, warm build cache | **PASS** ×3: clean start + health; repeated setup keeps credentials and data; recovery with a stopped API keeps data. 2 min 5 s. Content download and browser flows not covered (`--skip-content`) |
-| Windows / WSL2 / `setup.ps1` | — | **unverified**: never run on Windows (no Windows machine here); stays unverified for v1.0 unless the owner runs it |
+| Windows / WSL2 / `setup.ps1` | PowerShell on Linux with a stand-in for WSL: the launcher parses, and hands over the right command | **unverified on Windows**: never run there (no Windows machine here) |
 | Phones, PWA | earlier emulation (iPhone 13, Pixel 7) | **unverified on physical devices**: emulated only; a physical run needs the owner's phones |
-| Desktop browsers | headless Chromium (Playwright) for the CSP trial, 30 pages | Chromium only; Firefox and Safari **unverified** (F-V) |
+| Desktop browsers | Playwright's Chromium, Firefox and WebKit (Safari's engine), 2026-12-23: all 46 pages at 1440 and 390 px, and the main interactions | **PASS** in all three: no errors, nothing empty, no sideways scrolling. Safari itself, on a Mac or an iPhone, is **unverified** |
+| Linux, community kit, release code (2026-12-23 and 24) | the same test on the code of #113; a fresh install with books; an install of v0.11.1 with books and characters, updated, taken back, restored and updated again | **PASS**: 4 of 4; 2 min 6 s with a warm build cache; no data lost (V1_0_FINAL_VERIFICATION.md, §7) |
 
-## 10. Final integrated regression *(later; F-V in the development plan)*
+**Interface audit (2026-12-23, #113).** A static scan for controls without an action, then axe over the 46 pages and 82 opened
+states (tabs, dialogs, guided steps) at both sizes, and a check of every text and background pair in the three themes.
+
+| Found | Now |
+|---|---|
+| Build and Sheet in a character card's menu did nothing on a phone | they open the builder and the play sheet |
+| Export, Delete and portrait buttons appeared only under a mouse pointer | always there on touch screens, and with the keyboard's focus |
+| Controls without a name, pages without a main heading, skipped heading levels, also inside the books' texts | named; one main heading per page; the texts' headings follow the title above them |
+| 26 kinds of text and background pairs under 4.5:1 (2.9 to 4.4) | none left |
+| An unknown address or an error ended in the router's developer page | a page in Starfall's words, with a way on |
+| A tab open during an update asked for files that were gone, and got `index.html` with status 200 | 404; the tab loads the site again at the page that was asked for |
+| Upstream trial pages were reachable in the published app | development build only |
+
+Two findings stay on purpose. Wide tables in campaign text can be scrolled on a phone; axe asks for a keyboard way in, which
+browsers give by themselves (checked). And the battle bar shortens "Reaction" to "React" at phone width, while its name for
+a screen reader is the full word.
+
+## 10. Final integrated regression
+
+The release's checks are in [V1_0_FINAL_VERIFICATION.md](V1_0_FINAL_VERIFICATION.md): all suites on the combined code, the private
+gate with every real character, the life of a character from creation to a restored export, three browsers, the community kit,
+the restore rehearsal and the live checks after the deploy.
 
 ## 11. Documentation, OpenAPI and licensing
 
@@ -451,7 +505,8 @@ Docs fixed in this pass:
 - the deployment skill now says `--no-deps` (without it the database container is recreated too) and notes the deleted PDF script;
 - two stale Cloudflare comments.
 
-OpenAPI: drift is enforced by CI. The security description (`X-Player-Token`, `X-Admin-Key`) is left for F-D.
+OpenAPI: drift is enforced by CI. Which header opens what (`X-Player-Token`, `X-Admin-Key`) is described in `docs/api/README.md`;
+the generated description does not repeat it.
 
 **Owner decision, 2026-12-17: keep everything below as it is.** Nothing is removed or replaced for v1.0; the README's
 licence and credits section stays the record. The options are kept for reference:
@@ -473,9 +528,13 @@ licence and credits section stays the record. The options are kept for reference
 - #86: Content-Security-Policy. Merged, live 2026-12-22.
 - #92: content-management lists answer on a real install. Merged, live 876a0cc6 (2026-12-22; verified backup first,
   character snapshot identical, `/api/elements/feats` 200, door 401, 0 API errors).
-- #97: web dependency security updates (below).
-- This change: completion of Phase 3 (§5, §6, §9, decisions with recommendations).
+- #97: web dependency security updates (§6). Merged, live 2026-12-22.
+- #98, #100: Phase 3 completed, the maintenance skill, README limitations. Merged.
+- #107: the content update of community installs. #108: event logs and slow picks. Merged, live 2026-12-23.
+- #109: the kit's health check, the development host's packages. Merged.
+- #113: the final audit (§6, §9). Merged.
 
-## 13. v1.0 recommendation *(later)*
+## 13. v1.0 recommendation
 
-The development plan's release gate applies: v1.0.0 is tagged only after the owner reviews the final report and release notes (Phase 4).
+Phase 3 is complete. No critical or high finding is open. What is open is listed, with its reason: Windows and physical
+devices are not verified, four medium advisories in build tools wait for upstream, and the owner's decisions of section 4.

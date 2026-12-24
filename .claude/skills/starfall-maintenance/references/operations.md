@@ -16,7 +16,9 @@ Owner approval is needed for push, merge, deploy, tags and any production change
 2. Build, then recreate **only** the API and web containers with `--no-deps`
    (`docker compose up -d --no-deps --force-recreate <api> <web>`): without it Compose follows the dependency chain
    and recreates the database too. Run migrations on their own first when a release has them.
-3. Content code changed: `import <index> --update` for each affected index, then reprocess, only while nobody plays.
+3. Content code changed: `import <index> --update` for each index, homebrew too, then reprocess, only while nobody plays.
+   An install from the kit does it with `./admin.sh update --force`. The Compendium's builder changed (`FORMAT`): build its
+   data again.
 4. Verify: status endpoint shows the new commit, snapshot identical (or only the expected changes), no API errors,
    the public entry point still asks for its password, a read-only browser check.
 

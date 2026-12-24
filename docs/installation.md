@@ -5,13 +5,17 @@ The same `deploy/docker-compose.yml` runs on Linux and on Windows through WSL2. 
 
 **Validation status:** on Ubuntu 24.04 with real Docker (disposable installs): a clean install, a repeated setup,
 recovery with a stopped API, and backup, deep verification, restore, update and rollback with the maintenance tools,
-including a `.env` saved with Windows (CRLF) line endings. On 2026-10-20 also: a fresh `setup.sh` **with** the
-content download (Aurora Legacy and 5etools from GitHub, Compendium built) followed by importing 14 real Aurora
-characters, and an install of v0.10.0 with real content and characters updated with `maintenance/update.sh`, then
-`verify.sh --deep`, `rollback.sh`, `restore.sh` (data identical to before the update) and a second update. Those two
-ran from a clone with one test-only change binding the site to 127.0.0.1. The installer's 39 contract tests pass.
+including a `.env` saved with Windows (CRLF) line endings. For v1.0.0 (2026-12-23 and 24) also:
+
+- a fresh `setup.sh` **with** the content download (Aurora Legacy and 5etools from GitHub, Compendium built), then characters
+  created, raised, equipped, played in a campaign, exported and imported again in the browser;
+- an install of v0.11.1 with content, characters, a campaign and homebrew, updated with `maintenance/update.sh`, then
+  `verify.sh --deep`, `rollback.sh --after-restore`, `restore.sh` (every count as before the update), a second update and an
+  update of the books.
+
+Those two ran from a clone with one test-only change binding the site to 127.0.0.1. The installer's 40 contract tests pass.
 **Not yet tested:** Windows (Docker Desktop, WSL2, the PowerShell launcher) on real Windows hardware. The Windows
-instructions and launcher are implemented but unverified on Windows.
+instructions and launcher are implemented but unverified on Windows; the launcher was only parsed, and run with a stand-in for WSL.
 
 ## Before you start
 
@@ -111,7 +115,7 @@ After cloning inside Ubuntu, you can run setup from PowerShell using the include
 
 Replace `Ubuntu` and `alice` with your distribution name and Linux username. You can also invoke a copy of `setup.ps1`
 from a Windows folder; `-LinuxPath` must still identify the Linux checkout's `deploy` directory. Quote paths containing
-spaces, for example `-LinuxPath '/home/alice/My Games/starlights/deploy'`. The launcher accepts `-Port 8094` for a new
+spaces, for example `-LinuxPath '/home/alice/My Games/starfall/deploy'`. The launcher accepts `-Port 8094` for a new
 installation and `-SkipContent` to defer content. It passes the path as data, not executable shell text.
 
 If PowerShell blocks script execution, use the Ubuntu terminal method above; changing a system-wide execution policy
@@ -133,7 +137,7 @@ do not affect Bash. Git attributes keep the Linux entrypoint LF. The `.env` read
 
 Select your player name, then create a character after content import finishes. Use **Save** to keep character changes.
 For administrator access, open `deploy/.env` privately in an editor and read `STARLIGHTS_MASTER_PASSWORD`. Enter it using
-the **key button** in Starfall' header. This password gives broad access to characters and campaigns; keep it private.
+the **key button** in Starfall's header. This password gives broad access to characters and campaigns; keep it private.
 Setup never prints it. Do not paste `.env`, rendered Compose configuration or container inspection output into support requests.
 
 ## Repeat setup or recover from an interruption
@@ -208,7 +212,8 @@ Windows Docker Desktop installation.
 A real disposable test runner is provided at `deploy/installer-tests/docker_smoke.py`. It copies tracked source into a new
 temporary checkout, uses unique test image/project names and a loopback-only high port, and checks a synthetic SQL row
 survives a repeated setup. It never uses a live data directory. See its `--help` before running it on a Docker-capable host.
-A complete content download and browser character-creation check still need to be performed in that disposable installation.
+It leaves out the content download. That, and creating characters in the browser, is checked by hand before a release: a fresh
+`setup.sh` in a disposable directory, then `tools/frontend/workflows.mjs` and `complete-characters.mjs` against it.
 
 ### After installing: backups, restores and updates
 

@@ -1,5 +1,8 @@
 # v0.10.0 independent release verification — 2026-10-16
 
+> **Historical**: written for v0.10.0 (2026-10-16) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 **Decision: HOLD. No v0.10.0 tag or GitHub release was created. Maintenance mode; no feature work.**
 
 > Codex's report as written. Superseded the same day by the [Claude addendum](#claude-addendum--gates-run-on-the-merged-candidate-2026-10-16)
@@ -11,7 +14,7 @@ Baseline: `ec3b83fe06bb7729d876a0ac4eeadba29bcb8cc5`, local and remote `aurora-s
 through the GitHub connector. During finalization the branch advanced to
 `8237b3788fb483c938500fd17b1a764a7c0661f2` (README screenshots only), confirmed locally and remotely and merged
 into this isolated candidate without conflicts. Both screenshots and Claude's README additions are preserved.
-Worktree: `/home/chassapis/starlights-release-v010`, branch `release/v0.10.0`.
+Worktree: `~/starlights-release-v010`, branch `release/v0.10.0`.
 Compatibility fix: `e718fad9863b560cd25897b932f4de2345a42c1a`. The final preparation commit is obtained with
 `git log -1 --format=%H release/v0.10.0`. No candidate changes have been merged into `aurora-server` or pushed.
 Release URL: **none**. [Release notes](../releases/v0.10.0.md) are a local draft, not a publication.
@@ -76,7 +79,7 @@ packages remain at 0.1.100 versus locked 1.0.11. Missing packages are optional p
 clean lockfile-install certification**. npm 9's aggregate command status was misleading on the initial failure;
 the actual logs were inspected and the final Vitest run invoked its executable directly.
 
-Real-content fixtures: external, read-only `/home/chassapis/5etools/5etools-src`, commit
+Real-content fixtures: external, read-only `~/5etools/5etools-src`, commit
 `90d343cde64cf8dce1083ea0525a6b0b9e545f2e`; no book data was copied into Git. Final commands:
 
 ```bash

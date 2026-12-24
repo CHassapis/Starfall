@@ -1,6 +1,7 @@
 # Project Starfall — permanent development directive
 
-From the project owner, 2026-10-15. Applies to every agent and contributor (Claude, Codex, community).
+From the project owner, 2026-10-15; [maintenance mode](#maintenance-mode) added with v1.0.0 (2026-12), from the owner's briefs.
+Applies to every agent and contributor (Claude, Codex, community).
 
 ## Mission
 
@@ -88,7 +89,7 @@ Use this decision order:
 5. Port a small isolated algorithm when beneficial.
 6. Implement from scratch only when necessary.
 
-Borealis: https://github.com/alon-mini/borealis
+Borealis: https://github.com/TeamBorealis/borealis (until 2026-12 at `alon-mini/borealis`)
 
 Reuse suitable React/TypeScript components, importer utilities, validation, portable data formats, algorithms and tests when this reduces development effort without introducing unnecessary complexity.
 
@@ -194,6 +195,23 @@ Stop after the mission is complete.
 Wait for my approval before merging, pushing or deploying.
 
 A completed feature is not authorization to release it.
+
+## Maintenance mode
+
+With v1.0.0 the planned development is over and Starfall is maintained. What may be done, one mission at a time and by all the
+rules above:
+
+- Bug fixes, corrections to the rules, corrections to data.
+- Security updates and the dependencies that need them.
+- Compatibility with Aurora Legacy and 5etools, and new books within the existing architecture.
+- Better automatic reading of content, where actual content justifies it.
+- Reliability of backups, recovery and deployment.
+- Small improvements to usability that come out of actual play.
+
+Larger functions, a redesign and further development phases need the owner's separate, explicit go-ahead. There is no new roadmap,
+and nothing is built only because another application has it. Starfall does not have to automate every rule of D&D.
+
+How to work in maintenance mode: the skill `.claude/skills/starfall-maintenance`.
 
 ## Governing principle
 

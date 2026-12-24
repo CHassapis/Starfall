@@ -1,5 +1,8 @@
 # Calculation traces: checkpoint
 
+> **Historical**: written for the calculation traces, own resources and favorite rolls of 2026-10 and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 Branch `feature/calculation-traces` from `aurora-server` 6dbade3, worktree `~/starfall-calc-traces`, PR
 https://github.com/CHassapis/Starfall/pull/29 (stage 1). Stages 2–4 go on branches of their own built on it, each
 with its own PR to `aurora-server`. Updated 2026-10-22 (stage 2, with the brief's full list).

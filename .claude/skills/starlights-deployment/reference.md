@@ -37,5 +37,17 @@ docker run --rm -v "$W/src/frontend:/f" -w /f alpine rmdir $A/node_modules $A/.t
 git -C ~/starlights checkout <old>; docker tag starlights-backend:rollback-<old> starlights-backend; docker tag starlights-web:rollback-<old> starlights-web
 docker compose up -d --no-deps --force-recreate starlights-api starlights-web   # database: restore the .bak only if needed
 ```
-Nightly at 03:30 (`starlights-nightly.sh`: pulls and imports content) and off-site backup at 05:15 run from cron;
-don't overlap a `--replace` import with 03:30.
+Nightly at 03:30 (`starlights-nightly.sh`: pulls and imports content) and off-site backup at 05:15 run from cron:
+don't deploy or import across them.
+
+```bash
+# a throwaway copy of live data beside everything else (no test copy, nothing live touched): the newest off-site backup on a
+# SQL Server and API of its own; prints a 127.0.0.1 port, leaves an admin token in its folder (mode 600).
+# API_IMAGE=starlights-backend:<tag> runs another build on that data.
+~/homelab/scripts/starlights-dr-rehearsal.sh --keep
+docker rm -f starfall-dr-api starfall-dr-sql; docker network rm starfall-dr   # afterwards; its folder belongs to the container's user
+
+# the community kit on a disposable install (own project, random 127.0.0.1 port). To try update.sh: clone from GitHub and set
+# another port first, 8093 is live
+python3 deploy/installer-tests/docker_smoke.py --run
+```

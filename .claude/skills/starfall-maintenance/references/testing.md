@@ -5,7 +5,7 @@
 - **Web**: Vitest in the builder app (`npm test -w apps/builder-app -- <file>` from `src/frontend`). Rules tests sit
   next to their files in `src/frontend/apps/builder-app/src/lib/rules/`.
 - **Server**: `dotnet test src/modules/characters/Modules.Characters.Tests` and
-  `dotnet test src/modules/elements/Modules.Elements.Tests` (filter with `-- --filter "FullyQualifiedName~Name"`).
+  `dotnet test src/modules/elements/Modules.Elements.Tests` (one class: `--filter "FullyQualifiedName~Name"`).
 - **Type check**: the web image build (`docker build -f deploy/frontend.Dockerfile .`) is the real one.
 
 ## Wider
@@ -17,6 +17,8 @@
 - **Real content** (inconclusive in CI): `FIVETOOLS_DATA`, `AURORA_ELEMENTS`, `AURORA_PRS` point the content tests
   (5etools translation, `TextMechanicsTests.RealContent_CountsAndConflicts`) at installed content.
 - **Reference characters**: `src/frontend/apps/builder-app/src/lib/reference-characters.test.ts` (hand-worked expected values).
+- **The pages**: `tools/frontend/*.mjs` with Playwright on the built app, no server needed (how: `docs/ai/FRONTEND_GUIDE.md`).
+  Three of them write and need a disposable install: `workflows.mjs`, then `complete-characters.mjs` and `play-checks.mjs`.
 - **Installer**: `deploy/installer-tests/` (`test_installer.py`, `docker_smoke.py`).
 
 ## When targeted is enough
@@ -25,6 +27,9 @@ A change confined to one rules function with its test: targeted tests + type che
 engine, content import, persistence, access or combat sync: the full suites, the integration tests, and a comparison of
 every real character on a disposable copy before and after. Content corrections: an `--update` import on the copy,
 reprocess, compare.
+
+**Does the test notice the mistake?** Put the mistake back and run it: a test that still passes is worth nothing. For a rule
+with several branches, break each one.
 
 ## Rules
 

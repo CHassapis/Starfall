@@ -1,5 +1,8 @@
 # Aurora append verification
 
+> **Historical**: written for the check of append files before v0.11.0 (2026-10) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 Updated 2026-10-19 (first written 2026-10-17). Branch `fix/append-failure-safety` (PR #4), baseline `aurora-server`
 `8adf858` (PR #3, the version live since 2026-10-17).
 

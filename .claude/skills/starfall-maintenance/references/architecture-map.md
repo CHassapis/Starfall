@@ -19,11 +19,13 @@ browser ──/api──▶ nginx (web image: the built app, /api proxy, Compend
   worked out from the registered elements' rules; the web app turns them into figures (`sheetFigures`).
 - **Writes that two people can race** (inventory, combat, trades, gifts) hold the character rows
   (`ICharactersRepository.LockAsync`) and carry a revision; a stale write gets 409 and is replayed on fresh state.
+- **Events**: a saved change writes an event, and a service handles it moments later (the rules run then). That is why the
+  builder waits after a pick. Handled events are deleted after a day.
 - **Access**: no accounts. Players may lock their characters with a password (tokens signed over it); campaigns have a
   DM password; the admin key or master unlock guards `/api/admin` and content writes. Spoilers are filtered on the
   server (`CampaignView`, `FightView`).
 - **Web app**: pages in `src/frontend/apps/builder-app/src/pages`, pure rules in `…/lib/rules` (each with a test),
   sheet assembly in `…/lib/api/sheet.ts`, printed sheet in `…/lib/aurora-sheet.ts`.
 
-Deeper: `docs/ai/ARCHITECTURE.md` (Codex's map of the web app), `.claude/skills/starlights-architecture`,
+Deeper: `docs/ai/ARCHITECTURE.md`, `docs/ai/FRONTEND_GUIDE.md`, `.claude/skills/starlights-architecture`,
 `docs/api/README.md` (the HTTP API).
