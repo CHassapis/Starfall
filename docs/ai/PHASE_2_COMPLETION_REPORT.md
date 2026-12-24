@@ -1,8 +1,9 @@
 # Phase 2: live tabletop improvements and automatic content compatibility
 
-Status (2026-12-22): **Part A (live tabletop) done and live; P2-L/P4-U merged (#90), live with the next deploy; P4-V deferred.** Part B (P2-C1–C3:
-content interpretation, 5etools translation, update validation) moved to the Phase 1 session on 2026-12-22; its sections
-come from that session. Baseline of the analysis: `aurora-server` 582fa39a. Phase 1 finished on 2026-12-17.
+Status (2026-12-23): **complete.** Part A (live tabletop) and Part B (content interpretation, 5etools translation, update
+validation) are merged; grouping duplicate versions in the pickers (P4-V), deferred here at first, came with #110. Sections 1
+to 4 are the analysis as it was written on 2026-12-16 against `aurora-server` 582fa39a; sections 5 to 10 are the results.
+Phase 1 finished on 2026-12-17.
 
 Mission numbers below are this report's; the tracker's ids: 01 = P2-A1, 03 = P2-A2, 04 = P2-A3, 02 = P2-A4, 05 = P2-A5.
 
@@ -20,8 +21,10 @@ Mission numbers below are this report's; the tracker's ids: 01 = P2-A1, 03 = P2-
   variants. Against merged Aurora + its open pull requests, also counting a name inside the other (as
   `FiveEToolsAuroraIndex.Has` does): **~210** missing, ~50 variants. Approximate: the true number lies between and
   is settled in mission 07. Largest sources in the second run: ICC, WoW, TCE, BMT, XDMG, DMG, AI.
-- Not done yet: a look at Borealis for reusable recognisers or reconciliation code (directive §4). It is the first
-  step of mission 06.
+- Not done at that point: a look at Borealis for reusable recognisers or reconciliation code (directive §4). It was the first
+  step of mission 06. Read again on 2026-12-23 (`96d39161`): its 5etools import converts fields and keeps the rest as text,
+  as Starfall's does; it looks for mechanics in text only to check a language model's drafts. Nothing to reuse, except the
+  idea of its converted / partial / skipped report, which `ImportEntryCounts` already follows.
 
 ## 2. Initial gap analysis
 
@@ -132,7 +135,11 @@ after Phase 1.
 | 03 Concentration prompts (P2-A2) | #81, merged 3005dfa5 | every hit on a concentrating character adds a pending save (both rules); the Battle view and play sheet prompt it (roll / kept / lost); incapacitating conditions end concentration (`withCondition` / `WithCondition`, shared cases); concentrating monsters roll on the DM's board | live 2026-12-22 10:32 (local) |
 | 04 Durations (P2-A3) | #83, merged d01d7f73 | `fight.timers`: until the start/end of a creature's turn (×N) or while a creature concentrates; Next turn ends run-out conditions (party members through party effects); concentration-linked ones lapse; player marks from concentration spells carry the link; players see timers on creatures they see | live 2026-12-22 11:02 |
 | 02 History and undo (P2-A4) | #87, merged 308062e4 | `fight.history` (last 30) of the DM's changes; creature undo only while unchanged; party undo through `POST …/party-effect/undo` only at the revision the effect left (409 otherwise) | live 2026-12-22 11:16 |
-| P2-L + P4-U Legality and pickers | #90 | server enforcement on register and multiclass (400 with "needs …"; `allowIneligible` for imports and explicit exceptions), warnings for existing picks; pickers: eligible by default, "Show all options (N)", reasons, explicit "Take it anyway (your DM agreed)" with confirmation, rules/book filters with counts | merged 50c8d635; gate PASS (31 unchanged); live with the next deploy (it carries the Phase 1 session's content work, deployed under its import routine) |
+| P2-L + P4-U Legality and pickers | #90, completed by #113 | server enforcement on register and multiclass (400 with "needs …"; `allowIneligible` for imports and explicit exceptions), warnings for existing picks; pickers: eligible by default, "Show all options (N)", reasons, explicit "Take it anyway (your DM agreed)" with confirmation, rules/book filters with counts. #113: what Starfall cannot check is asked of the DM instead of counting as met, a class's options count that class's level, another class asks for the scores of both, an exception keeps its date (Phase 4 report, section 9) | #90 live 2026-12-22 (gate: 31 unchanged); #113 with v1.0.0 |
+| 06 Interpretation, precedence, recogniser, classification (P2-C1) | #91, extended by #95, #99, #112, #113 | one written precedence; `Services/Mechanics/TextMechanics.cs` turns always-on magic item text into the content's own rules, only where no rule covers that statistic; every item, feat, feature and trait classified as structured / recognised / partial / manual / conflict (Content health) | #91, #95, #99 live 2026-12-22; #112 and #113 with v1.0.0 |
+| 07 5etools translation (P2-C2) | #91, extended by #95, #99, #110, #111, #112, #113 | magic items Aurora lacks, from 5etools' fields; copies reworded by pattern; entries of a private playtest file no longer hide published ones; a source element with a release date for books only 5etools has. #113, after comparing every generated entry with the data: prerequisites with their "and" and "or", every alternative of a choice, spells of all subclasses, figures of eight items, casting conditions, section names in texts, a reason for each entry left out | #91, #95, #99 live 2026-12-22; the rest with v1.0.0 |
+| 08 Validation on update (P2-C3) | #91, #101, #107; the homelab's nightly job | the nightly job tries an update on a copy and holds it when a figure would change; the Content page shows what is held; after an update on a community install the page lists what changed for whom and which characters could not be updated; a rule the content no longer has leaves the character instead of stopping the pass | live 2026-12-22 (#107 in 01b12f59, 2026-12-23) |
+| P4-V Versions of one thing (Phase 4, 4.4) | #110 | one row for a thing several books have, with its versions; which rules a book follows is decided once, on the server | with v1.0.0 |
 
 ## 6. Tests and measured precision/recall
 
@@ -151,13 +158,45 @@ Every deploy: verified backup (`BACKUP … WITH CHECKSUM` + `RESTORE VERIFYONLY`
 --force-recreate starlights-api starlights-web` (the database container untouched since 2026-12-16, see the #61 defect), 31 character
 snapshots identical before/after, status commit, public door 401, 0 API errors, read-only browser check (writes aborted), 0 page errors.
 
-Precision/recall: Part B (Phase 1 session).
+### Part B
+
+| Mission | Added | What it proves |
+|---|---|---|
+| 06 | `TextMechanicsTests` (87 cases): one positive case per wording, near misses, conditions, negations, items that grow, a structured rule that must not be doubled, stacking between items, consumables; plus two tests on the real content where it is installed | the recogniser adds only what is unconditional and not covered |
+| 07 | synthetic 5etools books (items, copies, renamed classes, playtest entries), and a completeness test on the real data | what is translated, what is left out, and that the reason given is the true one |
+| 08 | SQL Server tests of the update report (one broken character is named and left as it was, the others go through, a run that changes nothing reports nothing); `RegistrationProcessorTests` for rules the content no longer has; a sandbox test of the nightly job (19 checks) | an update cannot fail in silence |
+| All | `ReferenceCharacterTests.NewBook.cs`: an invented book imported as an update next to an existing character, on a real SQL Server | see "A book Starfall has never seen" below |
+
+Counts on the final code: Elements 523 with the real content (public CI has none of it: the tests that need it are
+skipped there and say so), Characters 519, web 702. Nothing fails.
+
+**Precision and recall of the recogniser** (2026-12-23, every Aurora and pull-request magic item, compared with the rules
+Aurora's own authors wrote for the same items):
+
+| Measure | Result | Meaning |
+|---|---|---|
+| Precision | 292 of 293 effects (99.7 %) | the one that differs is an item whose own text and rule disagree |
+| Recall | 284 of 702 rules (40.5 %) | the rest is conditional, a choice, grows with the item, or is worded in an unusual way |
+| Added to the real content | 24 entries, each read by a person | no conflicts |
+
+Recall is low on purpose. A missed effect stays visible as text and is reported as manual; a wrong one would change a
+character's figures without anyone asking. When the first version went live it added 9 effects, all correct, and recall
+measured against the 13 text-only bonuses found by hand in Phase 1 was 10 of 13.
+
+**Import results** (test copy, fresh from live): #91 added 220 magic items from 5etools (40 with a choice of base item, 31
+with a +N, 110 that need attunement); the comparison found no difference for any character. #95 explained the four
+conflicts the first live run reported (three rings whose copies 5etools rewords by pattern, one "+1" compared with "1"); there
+have been none since. On the final content: 6,122 elements state no mechanic, 597 structured, 10 recognised, 20 partial, 1,076
+manual, no conflict.
 
 ## 7. Character regression comparison
 
 The private regression gate (`starlights-regression-gate.sh`, fresh copy of live, candidate built, `--update` imports, reprocess,
 every character's figures compared with live) passed for every Part A candidate: 31 characters, 0 changed, 0 failed
 reprocesses. None of the combat missions touch the rules engine; the fight state is a JSON column.
+
+Part B: #91, #95, #101, #102, #103, #107 changed no figure of any character. #99 restored missing rules, #111 added marks the
+Aurora app defines itself: only additions, listed in `V1_0_FINAL_VERIFICATION.md`.
 
 ## 8. Outstanding defects and manual adjudication (Part A)
 
@@ -169,15 +208,89 @@ reprocesses. None of the combat missions touch the rules engine; the fight state
 - Turns are in the history but not undone; a history entry after a party effect is a second save (if it fails, the effect
   stands without an entry).
 - A tab running JavaScript from before #77 shows an error on a conflicting save instead of overwriting; a reload fixes it.
-## 9. Pull requests
 
-- #61 mission 05 (encounter duplication), merged and live.
-- #63 gap analysis, decisions, mission 05 report.
-- #77 01a, #78 01b, #79 01c, #81 03, #83 04, #87 02: merged and live.
-- #90 P2-L + P4-U (legality and pickers), merged.
+## 9. Part B: how content is interpreted
 
-## 10. Recommendation (Part A)
+`docs/content-compatibility.md` is the reference (precedence, every recognised wording, where each other kind of mechanic is
+handled, limits). This section records the decisions.
 
-Part A is complete and live. Watch the first real session's fight for: the DM's party effects and their history, players'
-concentration prompts, and condition timers. P4-V (grouping duplicate versions in pickers) needs a per-character edition
-preference and a grouped-list design for every picker; it should be its own mission after an owner decision, not a filter.
+**One mechanical representation.** 5etools' fields, Aurora's rules, corrections and recognised text all become the same
+Aurora rule elements before anything is calculated. There is no second engine and no rule that exists only in the web app
+for an effect the server knows.
+
+**Recognition patterns.** 16 families of wording for magic items (table in `content-compatibility.md`): enhancement, AC, saves,
+spell attack and DC, checks and skills, initiative, passive Perception, hit points, ability scores set and raised, damage
+resistance, immunity and vulnerability, speeds, senses, languages, proficiencies, in the 2014 and the 2024 books' wording.
+
+**5etools properties translated since the start of the phase.** Magic items: type, category, rarity, attunement and by whom,
+charges, cursed, weight, base items, weapon and armor +N, bonuses to AC, saving throws, spell attacks and spell save DC, ability
+scores set or raised, damage resistance, immunity and vulnerability, speeds. Copies (`_copy`) reworded by pattern. Release dates
+of books. Classes, subclasses, species, feats, backgrounds and spells were translated before.
+
+**No duplicates.**
+
+- By id: homebrew, then the newest pull request, then the merged content.
+- By name: whatever Aurora has is not generated from 5etools; deity names match across accents and apostrophes.
+- By statistic: recognised text is added only where no rule of the element covers the statistic. When the two disagree, nothing
+  is added and the element is listed as a conflict.
+- In the pickers: several books' versions of one thing are one row (#110).
+- Copies generated before Aurora had the entry stay (4 of 521 on a real install); the reasons are in `content-compatibility.md`.
+
+**Validation.** Every import ends in a report with a code per finding (`mechanic-recognised`, `mechanic-conflict`,
+`rule-unsupported`, `grant-unresolved`, `requirement-unsupported`, `copied-entry`, `reskin` and the others). The Content health
+section classifies the installed content. The homelab holds an update that would change a character. A failed import changes
+nothing: it runs in one transaction.
+
+**Known risks of a wrong positive.** A sentence whose condition stands in another paragraph the reader does not connect to it;
+an item homebrewed in the wording of an official one with another meaning (homebrew is therefore never read). The guard is the
+comparison with Aurora's own rules: the test fails at the second disagreement.
+
+**Known false negatives.** Conditional effects, choices, items that grow, bonuses for one class's spells, amounts taken from an
+ability modifier, unusual wording, and every feat, feature and species trait (26 were read one by one: 24 depend on a form,
+stance or companion, the others were corrected by hand).
+
+**A book Starfall has never seen.** Two proofs. The invented book in `reference-characters/new-book` has a weapon, worn items, a
+species, a feat, a class with a growing resource and a subclass with prepared spells; all figures were worked out by hand
+before the test ran. And the newest official book, World of Warcraft (17 November 2026), which Aurora does not have, came in
+from 5etools without a line of code written for it: 6 subclasses with 34 features, 11 class options, 12 feats, 38 magic items
+(and 31 of its companion volume Icecrown Citadel), 11 species with 45 traits, 68 spells. Its classes that are an existing
+class under another name are reported as left out. This shows that familiar mechanics work and that unfamiliar ones are
+named. It does not show that every future book will work.
+
+**What stays by hand.** Conditions on a bonus, choices at the table, charges with an unusual rhythm, optional background
+features that should replace the background's own, and anything the Content page lists as manual or conflict.
+
+## 10. Concurrency results
+
+- Two tabs of one player, both saving from an old state: both hits count (integration test and test copy).
+- Two saves of one fight at once: one wins, the other gets 409 and is remade on the new state.
+- A request sent twice (a phone that lost its connection) heals once.
+- The DM's hit and the player's own change meet: the hit moves the revision on, the player's save is refused and made again on
+  the new state, so both count.
+- In the release's lifecycle test, with a DM's and a player's window open: the hit arrives, the save against DC 12 is asked for,
+  failing it ends the spell, the turn passes.
+
+## 11. Pull requests
+
+- #61 mission 05 (encounter duplication); #63 gap analysis, decisions, mission 05 report.
+- #77 01a, #78 01b, #79 01c, #81 03, #83 04, #87 02.
+- #90 P2-L + P4-U (legality and pickers).
+- #91 06, 07 and 08; #95 the first live conflicts; #99 feature rules and playtest entries; #101 rules the content no longer has;
+  #102 companions from the build; #103 the edition of a subclass caster; #107 the update report of community installs.
+- #110 versions of one thing; #111 what grants and requirements name; #112 more wording, the never-seen book, true reasons;
+  #113 the final audit: the generated entries compared with the data, hit points that grow with the level, magic weapons' own
+  figures, prerequisites Starfall cannot check.
+
+All merged.
+
+## 12. Deployment and rollback
+
+Part A needs no import. Part B needs the content imported again with `--update` and the characters recalculated; the steps are
+in the release notes. One migration, in #113: an empty column for what a DM allowed. Going back: the previous images with the
+backup made before the update (`docs/maintenance.md`): the older version does not know the marks the new import adds, so the
+database goes back too.
+
+## 13. Recommendation
+
+Phase 2 is complete; the criteria of its brief are met, with the limits above. Two things are worth watching in use: the
+first session where a DM changes the players' hit points from the board, and the first held content update.

@@ -14,7 +14,7 @@ nothing here overrides them.
 
 1. **Name the subsystem** from the report (table below). Read only its row in
    [references/mechanical-index.md](references/mechanical-index.md) and the files it names.
-2. **Reproduce** before changing anything: a failing test, or the test copy / a disposable install with real data
+2. **Reproduce** before changing anything: a failing test, or a copy / a disposable install with real data
    ([references/testing.md](references/testing.md)). Never on production.
 3. **Establish the right answer** from the rules or the content, not from the code (`.claude/skills/starlights-dnd-rules`).
    An Aurora content mistake is fixed with a built-in correction, not in the engine
@@ -36,6 +36,8 @@ nothing here overrides them.
 | Battle view, DM encounter, damage, concentration, undo | mechanical-index: *combat* |
 | Campaigns, players, permissions, spoilers | mechanical-index: *campaigns and access* |
 | New content does not import, or works differently | mechanical-index: *content*; troubleshooting: *content* |
+| A Compendium page is wrong, incomplete or shows code | mechanical-index: *content* (Compendium of Lore) |
+| A pick, a page or an import is slow | troubleshooting: *slow* |
 | Builder offers illegal picks, or refuses legal ones | mechanical-index: *legality* |
 | Printed sheet differs from the play sheet | troubleshooting: *sheets* |
 | Install, update, backup, restore, rollback | operations |

@@ -1,5 +1,8 @@
 # Starfall Mk2 — final completion report
 
+> **Historical**: written for v0.11.1 (2026-10-20) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 2026-10-20, Claude (session 0a6fe6db). Mission: the owner's "Starfall Mk2 — Final completion, verification & release
 readiness" brief. Baseline: `aurora-server` **b409275** (v0.11.0 = live **c69600b** + the Mk2 report). Earlier
 evidence: [MK2_VERIFICATION_REPORT.md](MK2_VERIFICATION_REPORT.md). Commands and raw results for everything below:

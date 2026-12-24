@@ -1,5 +1,8 @@
 # Mission 014A — final Codex handoff
 
+> **Historical**: written for the campaign session pages of v0.10.0 (2026-10-16) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 2026-10-16. Development complete; ready for Claude's integration review, with browser
 verification limitations below. No merge, push, deployment or production access occurred.
 Follow `AGENTS.md` and `docs/ai/DEVELOPMENT_DIRECTIVE.md`. This ends Codex's release work.
@@ -7,7 +10,7 @@ Follow `AGENTS.md` and `docs/ai/DEVELOPMENT_DIRECTIVE.md`. This ends Codex's rel
 ## Branch and commits
 
 - Branch: **`feature/campaign-session-navigation`**.
-- Worktree: `/home/chassapis/starlights-campaign-session-navigation`.
+- Worktree: `~/starlights-campaign-session-navigation`.
 - Mission baseline: `1f9f6814348780f8a89f733dc47c054eb06859ef`.
 - Recovered implementation: `cf4f39ff75568ccb76b083bd7f627974473a1555`
   (`feat: add campaign session search and collapsible navigation`). The tree was clean
@@ -58,7 +61,7 @@ shared controls and theme tokens are reused.
 ## Targeted verification
 
 Run on the recovered implementation, unchanged in this finalization, with Node **24.21.0**
-from `/home/chassapis/starlights-frontend/.tooling/bin` prepended to PATH. npm commands
+from `~/starlights-frontend/.tooling/bin` prepended to PATH. npm commands
 below ran from `src/frontend`; ESLint ran from `apps/builder-app`.
 
 | Check | Result |
@@ -67,7 +70,7 @@ below ran from `src/frontend`; ESLint ran from `apps/builder-app`.
 | `npm run build:packages` | PASS. |
 | `npm run build -w apps/builder-app` | PASS: TypeScript and Vite. Existing large-chunk warning; main bundle 2,217.68 kB. |
 | `../../node_modules/.bin/eslint src/pages/campaigns/campaign-page.tsx src/pages/campaigns/session-navigation.ts src/pages/campaigns/session-navigation.test.tsx` | PASS, no findings. |
-| `python3 /home/chassapis/.codex/skills/.system/skill-creator/scripts/quick_validate.py .claude/skills/starlights-campaign-ops` | PASS. API statements also checked against local endpoint implementations. |
+| `python3 ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py .claude/skills/starlights-campaign-ops` | PASS. API statements also checked against local endpoint implementations. |
 | `git diff --check` | PASS. |
 | Browser preview at isolated `127.0.0.1:55062` | BLOCKED: Vite listen returns `EPERM: operation not permitted`. No listener started. |
 | Existing local Playwright/Chromium launch | BLOCKED: `sandbox_host_linux.cc` reports `shutdown: Operation not permitted`; browser exited. No screenshots captured. |

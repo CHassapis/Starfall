@@ -1,5 +1,35 @@
 # Decisions
-- 2026-10-15: Branch `codex/frontend-modernisation`, worktree `/home/chassapis/starlights-frontend`, base `6a6aea2`. Local repository is authoritative; no pull/reset/stash.
+
+What was decided and why, newest first. The rules of working are in [DEVELOPMENT_DIRECTIVE.md](DEVELOPMENT_DIRECTIVE.md).
+
+## v1.0.0 (2026-12)
+
+**Picks and rules**
+- A pick has one of four answers: met, not met, only the DM can tell, allowed by the DM. What Starfall cannot read is never taken as met. "Show all options" shows more and permits nothing; the server judges every pick. An exception keeps its date.
+- A requirement inside a rule that cannot be read counts as not met, but a feature whose grant hangs on one stays: taking it away from an existing character would be the worse mistake.
+- A character keeps what it has. A pick that breaks a rule is marked, never removed.
+- Which rules a book follows is asked in one place (`BookRules.cs`). A caster of a 2024 class follows the 2024 rules, whatever its subclass's book.
+- What several books have is one row with its versions. This changes what is shown, not what a character has.
+
+**Content**
+- Order of authority: homebrew, Starfall's corrections, Aurora Legacy with its open pull requests, 5etools for what those lack, and last what is read from words ([content-compatibility.md](../content-compatibility.md)). A correction lives in `BuiltInContent.cs`, applies only while the source has the mistake, and has a test.
+- Effects are read from the words of magic items only. Of 26 always-on effects that features state without a rule, 24 depended on the situation. A wrong automatic bonus is worse than none.
+- An import never deletes. Rules that a book no longer has are retired when a character is run through the rules again.
+- On the owner's server new content is tried on a copy first and held when a character would change. An install from the kit says afterwards what changed for whom.
+- The Compendium's words are compared with what 5etools' own page makes of the same data, not with its plain-text function: the two differ for ability checks and saves.
+- A magic weapon made from a plain one uses its own weight, damage and range where it states them.
+
+**The table**
+- A character's combat is one state on the server, with a revision and a mark for each request. The DM's changes and the player's go the same way. Undo works while nothing else has changed the same thing.
+- Handled events are deleted after a day: nobody read them again, and looking through them made every pick slow.
+
+**Working**
+- Unlocks stay a statement of trust at the table: no accounts, no separate key for tokens until the admin key is changed (Phase 3 report, section 6).
+- Upstream pictures, portraits and sheet templates stay as they are; what is known about their rights is in the README (owner, 2026-12-17).
+- Documents: one current handover, reports as evidence, older ones marked as history.
+
+## The web app (2026-10)
+- 2026-10-15, the redesign. The next lines belong to it; base `6a6aea2`.
 - Keep server registration/eligibility, edition rules, snapshots, spellcasting and combat functions intact. Presentation consumes them, so multiclass and existing characters keep their semantics.
 - Preserve `/characters/:id/sheet` for Aurora PDF; add a separate interactive route using the same APIs. Existing bookmarks/exports remain valid.
 - Use semantic theme variables with existing localStorage key; no new UI framework or separate theme implementations.
@@ -7,7 +37,7 @@
 - Documentation is a routing map, not a source copy. Skills point to shared docs instead of repeating architecture.
 - Preserve supplied branding through deterministic browser-canvas crops/resizing. Keep navy framing instead of removing the original background or redrawing the emblem. No image-processing dependency added.
 - Keep interactive-sheet expansion state above conditional loading views so preparation-related query refreshes preserve navigation. Use Radix DialogTrigger to restore focus after theme previews.
-- Validate real state in a disposable SQL database with read-only content imports and synthetic characters; never copy production characters to improve test coverage. Distinguish fixture screenshots from real-backend workflows and report missing content explicitly.
+- Validate real state in a disposable SQL database with read-only content imports and synthetic characters. The owner's characters are compared only on the private test copy and never enter the repository. Distinguish fixture screenshots from real-backend workflows and report missing content explicitly.
 - 2026-10-21 (visual fidelity, branch `feature/visual-fidelity`): the owner's three-theme dashboard mockup is the layout target. Slate becomes a dark slate-blue theme like the mockup (the Slate artwork is pale silver made for it); `isDarkTheme` = Midnight or Slate. One frame (`StarfallShell`) around header, page and footer replaces the corners floating in the margins; its corners and edges are placed from the SVGs' own geometry so they sit on the border line. The 512 × 870 portraits are no longer the hero (kept in `public/branding/starfall/`); the hero is the supplied D20 emblem over a live wordmark in the existing font (no new font dependency).
 - 2026-10-21 (polish mission, stage 1 `feature/polish-brand-responsive`): the homepage D20 looked warped because the supplied SVG drew a 98 × 148 hexagon 10 units above the compass centre with non-icosahedron inner lines (CSS was square). `tools/frontend/d20-emblem.mjs` redraws only the die as a true icosahedron seen onto one face (regular hexagon, front face on radius R/φ, 10 visible faces) and keeps each theme's gradients and the compass as supplied. Favicons, the iOS icon and the navigation emblem use the owner's home-screen kit (`public/icons`, copied unchanged; 16/48px and `.ico` are plain resizes of its 1024px source): a painted raster for small sizes and launchers, while the hero keeps the theme-coloured vector emblem. Large monitors get two breakpoints (`3xl` 2000px, `4xl` 2560px), one type step (17px from 2400 × 1250, 20px from 3200 × 1800; ultrawide 1440p stays at 17px), wider frame caps and wider tool-page containers; prose and form widths keep their line lengths. 1920 × 1080 and smaller are unchanged.
 - 2026-10-21 (polish stage 2 `feature/polish-ornament`): richer ornament through shared rules, not page hacks: every page title and Lore/book heading gets the supplied section marker; panel corners only on hero, list-header, session and sheet-header panels (one corner where panels sit in rows); one celestial divider on the home page; the celestial accent on empty states; one botanical sprig on the campaign overview; the book page gets a fine inner rule. `celestial-accent` and `botanical-sprig-optional` from the universal pack are now installed (byte-identical); `shooting-star-optional` is not used. Battle, encounter, tables and dense forms deliberately stay plain.

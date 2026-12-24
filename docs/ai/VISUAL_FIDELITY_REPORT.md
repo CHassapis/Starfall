@@ -1,5 +1,8 @@
 # Starfall visual-fidelity correction (2026-10-21)
 
+> **Historical**: written for the look of the home page and the themes (2026-10-21) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 Owner's pack `Starfall_Claude_Visual_Fidelity_Pack.zip` (Copyparty data folder; `CLAUDE_MISSION.md` authoritative).
 Targets: `references/01_TARGET_dashboard_three_themes.png` (homepage composition), `02_TARGET_astral_design_system.png`
 (style). Branch `feature/visual-fidelity` from `aurora-server` `79610c3`. Frontend only: no backend, database, API,

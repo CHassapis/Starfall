@@ -1,3 +1,6 @@
+> **Historical**: written for the web app's redesign (2026-10-15) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 > Latest follow-up (2026-10-16): [append-only homebrew uploads](HOMEBREW_APPEND_HANDOFF.md), on `fix/homebrew-append-upload`. Backend verification and delivery remain subject to the documented environment blockers.
 
 > Current work (2026-10-16): [Starfall rebrand and Custom Attacks](STARFALL_HANDOFF.md). Implementation is committed separately; backend/browser verification and GitHub operations remain blocked. The historical frontend QA handoff below is retained.
@@ -26,7 +29,7 @@ Updated 2026-10-15. Integrate **`codex/frontend-qa`**, not just `codex/frontend-
 
 ## Final validation
 
-Local evidence is ignored and retained at **`/home/chassapis/starlights-frontend/.artifacts/`**. Commands run from `src/frontend` with `PATH=/home/chassapis/starlights-frontend/.tooling/bin:$PATH` (Node **24.21.0**; system Node 18 is insufficient).
+Local evidence is ignored and retained at **`~/starlights-frontend/.artifacts/`**. Commands run from `src/frontend` with `PATH=~/starlights-frontend/.tooling/bin:$PATH` (Node **24.21.0**; system Node 18 is insufficient).
 
 | Check | Final result | Evidence relative to `.artifacts/` |
 | --- | --- | --- |

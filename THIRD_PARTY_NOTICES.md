@@ -26,27 +26,42 @@ Both forks are forks of this repository, so their code is under the same MIT lic
 Some of these commits carry the contributors' own co-author trailers (for example a coding assistant they used);
 they are kept as written.
 
+## Rules written after another project's code
+
+- **[5etools](https://github.com/5etools-mirror-3/5etools-src)**, MIT licence, © 2017 TheGiddyLimit and contributors
+  (reviewed at v2.42.0). Its data is content and credited in the README; this is about its program. How 5etools' data is
+  meant to be read is only written down in its code, so Starfall's Compendium and import were written after it: what each
+  reference (`{@spell …}`) shows, how an entry that copies another is edited (`lore-ingest/copy.ts`), which plain items a
+  magic variant applies to and what it changes (`lore-ingest/items.ts`), and how properties, prices, attunement and
+  prerequisites are worded. The code is Starfall's own, in its own structure. 5etools' code also served as the judge:
+  the text of every entry was compared with what 5etools makes of the same data.
+
 ## Technical references
 
-Projects consulted while building Starfall, with **no code copied**. They are acknowledged here; inspecting a project
-does not make it a contributor.
+Projects read or tried while building Starfall, with **no code copied**. They are acknowledged here; inspecting a project
+does not make it a contributor. What each review found is in `docs/ai/PHASE_4_COMPLETION_REPORT.md`.
 
-- [Borealis](https://github.com/alon-mini/borealis) (the repository the development directive names): the idea of classifying an import's elements by how much of
-  their mechanics came through (Starfall's `ImportEntryCounts`).
-- [Incudo](https://github.com/WCH-Softworks/Incudo) (MIT, reviewed at `802904a8`): its verification suite suggested
-  edge cases Starfall's tests did not pin down (two items setting the same score, heavy armour with a negative
-  Dexterity, armour carried but not worn). Starfall's tests for them were written independently, with expected values
-  from the rules. Its ADR 0042 (an oracle against the answers Aurora wrote into character files, where what fails is
-  a difference between two engine versions on the same content, not an old difference with Aurora) is the method of
-  Starfall's private regression gate.
-- [Aurora Borealis](https://github.com/alon-mini/borealis) (Apache-2.0, tests reviewed at `a1291e08`): its seeded
-  property tests (random valid characters; level up then down, save then load, give the same character) are the model
-  for the round trips in Starfall's generated-character checks.
-- [Soul Forge](https://github.com/hrozno2/SoulForge) (MIT, `3ccf8b7`), [DaybreakBuilder](https://github.com/SpikeTheDragon40k/DaybreakBuilder)
-  (MIT, `10a29c48`), [Aurora Lights](https://github.com/Idle-Handz/Aurora-Lights) (MIT, `3e4f4bb`; a behavioural
-  reference only, because its source is reconstructed from Aurora's assemblies) and
-  [Heroquill](https://github.com/Mystikal91/heroquill) (MIT, `12ae435`): their tests, checklists and formats were
-  compared with Starfall's; the findings are in `docs/ai/PHASE_4_COMPLETION_REPORT.md`.
+- [Aurora Builder](https://www.aurorabuilder.com) (Windows program): the model for the builder's tabs, choices and sheet, and
+  its character files (`.dnd5e`), whose stored figures are the answers Starfall's private regression gate compares with.
+- [Borealis](https://github.com/TeamBorealis/borealis) (MIT or Apache-2.0, © 2026 The Borealis authors; it was at
+  `alon-mini/borealis`; tests read at `a1291e08`, the rest at `96d39161`). From it come the ideas of sorting an import's
+  elements by how much of their mechanics came through (`ImportEntryCounts`), of property tests with random valid
+  characters (level up then down, save then load, give the same character) in the generated-character checks, and of one
+  row for the versions of a thing from several books.
+- [Incudo](https://github.com/WCH-Softworks/Incudo) (MIT, `802904a8`): its verification suite suggested edge cases Starfall's
+  tests did not pin down (two items setting the same score, heavy armour with a negative Dexterity, armour carried but not
+  worn). Starfall's tests for them were written independently, with expected values from the rules. Its ADR 0042 (an oracle
+  against the answers Aurora wrote into character files, where what fails is a difference between two engine versions on the
+  same content, not an old difference with Aurora) is the method of the regression gate.
+- [Heroquill](https://github.com/Mystikal91/heroquill) (MIT, `12ae435`), [DaybreakBuilder](https://github.com/SpikeTheDragon40k/DaybreakBuilder)
+  (MIT, `10a29c48`) and [Soul Forge](https://github.com/hrozno2/SoulForge) (MIT, `3ccf8b7`): their tests, checklists and
+  formats were compared with Starfall's.
+- [Aurora Lights](https://github.com/Idle-Handz/Aurora-Lights) (MIT, `3e4f4bb`): a behavioural reference only, because its
+  source is reconstructed from Aurora's assemblies.
+- [Aurora XML Helper](https://github.com/Xellarant/AuroraXMLHelper) (MIT, `831e643b`),
+  [Aurora Borealis](https://github.com/LukasSchwei/aurora-borealis) (no licence stated, `1f79eeb6`) and
+  [Tome & Table](https://github.com/devdolmen/dnd-companion1) (no licence stated, `9dda168d`): read for gaps; nothing was
+  taken from them. Without a licence their code could not have been.
 
 ## Third-party packages
 

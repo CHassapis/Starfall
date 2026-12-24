@@ -1,7 +1,10 @@
 # Append-only homebrew upload fix
 
+> **Historical**: written for the upload of append files (2026-10-16) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
 2026-10-16. Owner requested this fix after testers received HTTP 400 for valid append-only Aurora files.
-Branch: `fix/homebrew-append-upload`; isolated worktree `/home/chassapis/starfall-append-fix`.
+Branch: `fix/homebrew-append-upload`; isolated worktree `~/starfall-append-fix`.
 Base: `29bec01` (includes the locally committed Starfall/custom-attacks work). No other worktrees were edited.
 This explicitly requested homebrew fix is separate from the earlier homebrew workshop work owned by Claude.
 

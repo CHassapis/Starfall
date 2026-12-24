@@ -61,7 +61,7 @@ what the backup says it holds. Do this now and then, and always for a backup you
 If you want one, add a nightly backup yourself (`crontab -e`):
 
 ```
-15 4 * * * cd /path/to/starlights/deploy && maintenance/backup.sh --label nightly >> data/backups/backup.log 2>&1
+15 4 * * * cd /path/to/starfall/deploy && maintenance/backup.sh --label nightly >> data/backups/backup.log 2>&1
 ```
 
 Backups are never deleted automatically: remove old folders from `data/backups` yourself when the disk fills.

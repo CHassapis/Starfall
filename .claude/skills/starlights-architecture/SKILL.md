@@ -5,8 +5,8 @@ description: Load when you need to find where something lives in Starfall (serve
 
 # Where things are
 
-Overview: `docs/ai/ARCHITECTURE.md` and `FRONTEND_GUIDE.md` (Codex's; on its branch until merged:
-`git show codex/frontend-modernisation:docs/ai/ARCHITECTURE.md`). This adds the server-side map.
+Overview: `docs/ai/ARCHITECTURE.md` and `FRONTEND_GUIDE.md`. This adds the server-side map. For a bug, start with the
+`starfall-maintenance` skill instead: it goes from the symptom to the file and its test.
 
 - API host `src/apps/Starlights.Application/Program.cs` (admin-key middleware for `/api/elements` writes and
   `/api/admin`; locked-character middleware `LockedCharacterId`), `Content/ContentSync.cs` (kit content job).
@@ -19,7 +19,7 @@ Overview: `docs/ai/ARCHITECTURE.md` and `FRONTEND_GUIDE.md` (Codex's; on its bra
   `Modules.Characters.Endpoints/{Characters,Campaigns,Generation}/*`. Character files (export/import between servers):
   `Services/Portability/CharacterExportFile.cs` (format, id remapping) + `Endpoints/Characters/Portability/*`
   (reuses the builder snapshot capture/restore; docs/character-portability.md).
-- Campaign sessions page: `pages/campaigns/campaign-page.tsx` + `session-navigation.ts` (Codex 014A). Final overview:
+- Campaign sessions page: `pages/campaigns/campaign-page.tsx` + `session-navigation.ts` . Overview and production:
   `docs/ai/FINAL_HANDOFF.md`.
 - Web app `src/frontend/apps/builder-app/src`: `pages/*` (builder, battle, campaigns incl. `encounter-page.tsx`,
   homebrew, lore, landing), `lib/api/*` hooks, `lib/rules/*` pure tested rules, `components/search-select.tsx`.

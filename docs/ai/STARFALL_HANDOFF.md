@@ -1,6 +1,9 @@
 # Starfall rebrand and Custom Attacks handoff
 
-2026-10-16. Branch `feature/starfall-custom-attacks`, isolated worktree `/home/chassapis/starfall-work`, based on local `aurora-server` at `b4d3e6b`. The owner authorized implementation, commit, push and repository rename after verification; production deployment is prohibited.
+> **Historical**: written for the new name and the custom attacks (2026-10-16) and kept as it was. Branches, folders and "current" states in it are gone.
+> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+
+2026-10-16. Branch `feature/starfall-custom-attacks`, isolated worktree `~/starfall-work`, based on local `aurora-server` at `b4d3e6b`. The owner authorized implementation, commit, push and repository rename after verification; production deployment is prohibited.
 
 ## Implemented
 
@@ -16,12 +19,12 @@
 - Installer: **39 passed** (`python3 -m unittest discover -s deploy/installer-tests -p 'test_*.py'`). Deployment scripts were not run.
 - ESLint passes for new editor/helpers/tests and updated battle regression test. Full repository lint was not rerun; known baseline lint debt is outside this change.
 - `git diff --check`, browser harness syntax check, protected-asset/config/migration diff checks passed.
-- Logs: `/tmp/starfall-{packages,build,build-final,typecheck,typecheck-all,vite,tests,installer,lint}.log`. Node 24.21.0 from `/home/chassapis/starlights-frontend/.tooling/bin`. Dependency directory reused temporarily from the original checkout; do not commit node_modules.
+- Logs: `/tmp/starfall-{packages,build,build-final,typecheck,typecheck-all,vite,tests,installer,lint}.log`. Node 24.21.0 from `~/starlights-frontend/.tooling/bin`. Dependency directory reused temporarily from the original checkout; do not commit node_modules.
 
 ## Blockers and required next session
 
 1. **Backend checks blocked:** no host `dotnet`; read-only `docker version` fails with permission denied on `/var/run/docker.sock`. Run .NET 10 build and tests in a development environment with SDK or isolated Docker access. Run the character suite, portability tests, inventory endpoint tests, builder Save/Discard and OpenAPI contract check. Never use production SQL or containers.
-2. **Browser checks blocked:** Vite listen on `127.0.0.1:55162` fails `EPERM`; Chromium exits at `sandbox_host_linux.cc:41` with `shutdown: Operation not permitted`. `tools/frontend/custom-attacks.mjs` is prepared and syntax checked, but **not executed**. In a browser-capable environment start isolated Vite on 55162; run it with `PLAYWRIGHT_MODULE=/home/chassapis/.cache/starlights-test/pw/node_modules/playwright/index.mjs`. It intercepts synthetic APIs and covers 320/390/1440px edits, failure/retry, keyboard ordering and delete/reload. Also verify real disposable API Save/Discard, Aurora reimport, interactive sheet and PDF download. No visual or end-to-end pass is claimed.
+2. **Browser checks blocked:** Vite listen on `127.0.0.1:55162` fails `EPERM`; Chromium exits at `sandbox_host_linux.cc:41` with `shutdown: Operation not permitted`. `tools/frontend/custom-attacks.mjs` is prepared and syntax checked, but **not executed**. In a browser-capable environment start isolated Vite on 55162; run it with `PLAYWRIGHT_MODULE=~/.cache/starlights-test/pw/node_modules/playwright/index.mjs`. It intercepts synthetic APIs and covers 320/390/1440px edits, failure/retry, keyboard ordering and delete/reload. Also verify real disposable API Save/Discard, Aurora reimport, interactive sheet and PDF download. No visual or end-to-end pass is claimed.
 3. **GitHub blocked:** Git cannot resolve `github.com`; `gh auth status` reports invalid credentials for CHassapis. Restore network/DNS and authenticate an account with repository administration permission. No callable connected GitHub repository-rename action is available here.
 
 ## Local delivery
