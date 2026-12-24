@@ -69,7 +69,7 @@ export interface CreatureChange {
   target: string;
   before: Partial<Pick<Combatant, "hp" | "conditions">>;
   after: Partial<Pick<Combatant, "hp" | "conditions">>;
-  /** how long the conditions the change took off had left, put back with them on an undo */
+  /** how long the conditions the change took off have left (it runs on while turns pass), put back with them on an undo */
   timers?: FightTimer[];
 }
 
@@ -78,7 +78,7 @@ export interface PartyChange {
   characterId: string;
   revision: number;
   before: unknown;
-  /** how long the conditions the effect took off had left, put back with them on an undo */
+  /** how long the conditions the effect took off have left (it runs on while turns pass), put back with them on an undo */
   timers?: FightTimer[];
 }
 
@@ -113,6 +113,12 @@ export function withHistory(fight: Fight, entry: FightHistoryEntry): Fight {
   return { ...fight, history: [...(fight.history ?? []), entry].slice(-HISTORY_KEPT) };
 }
 
+/** The history with each timer it keeps for an undo changed. */
+function withKeptTimers(history: FightHistoryEntry[] | undefined, change: (t: FightTimer) => FightTimer): FightHistoryEntry[] | undefined {
+  const each = <T extends { timers?: FightTimer[] }>(list: T[]) => list.map((x) => (x.timers ? { ...x, timers: x.timers.map(change) } : x));
+  return history?.map((e) => ({ ...e, ...(e.creatures ? { creatures: each(e.creatures) } : {}), ...(e.party ? { party: each(e.party) } : {}) }));
+}
+
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** A party member's conditions kept in the fight itself: what their own sheet adds is shown with them, never changed here. */
@@ -136,7 +142,7 @@ function allUndone(e: FightHistoryEntry): boolean {
 
 /**
  * The fight with the entry's creature changes taken back (check changedSince first): conditions it took off come back
- * with the time they had left, and the entry is marked undone once its party members are put back too.
+ * with the time they have left by now, and the entry is marked undone once its party members are put back too.
  */
 export function undoCreatures(fight: Fight, entryId: string): Fight {
   const entry = (fight.history ?? []).find((e) => e.id === entryId);
@@ -212,10 +218,12 @@ export function withoutCombatant(fight: Fight, id: string, random: () => number 
   if (at < 0) return fight;
   const passed = fight.turn === id ? (order.length > 1 ? nextTurn(fight, random) : { ...fight, turn: null }) : fight;
   const after = order.length > 1 ? order[(at + 1) % order.length].id : undefined;
+  const handOn = (t: FightTimer): FightTimer => (t.of === id && after ? { ...t, of: after, at: "start" } : t);
   return {
     ...passed,
     combatants: passed.combatants.filter((c) => c.id !== id),
-    timers: (passed.timers ?? []).filter((t) => t.target !== id).map((t) => (t.of === id && after ? { ...t, of: after, at: "start" as const } : t)),
+    timers: (passed.timers ?? []).filter((t) => t.target !== id).map(handOn),
+    history: withKeptTimers(passed.history, handOn),
   };
 }
 
@@ -472,8 +480,11 @@ export function nextTurn(fight: Fight, random: () => number = Math.random): Figh
   const id = order[next].id;
   // conditions whose time ran out (a party member's go through their own state: see expiredOnNextTurn)
   // the timers that counted down keep their new count (a 10-round condition is 9 rounds from ending, and so on)
-  const { left, expired } = countDown(fight.timers ?? [], at >= 0 ? fight.turn : null, id);
-  fight = withoutTimers({ ...fight, timers: [...left, ...expired] }, expired);
+  const ended = at >= 0 ? fight.turn : null;
+  const { left, expired } = countDown(fight.timers ?? [], ended, id);
+  // a condition an undo may still bring back runs on as well; one that would be over then ends at its next moment
+  const history = withKeptTimers(fight.history, (t) => countDown([t], ended, id).left[0] ?? { ...t, turns: 1 });
+  fight = withoutTimers({ ...fight, timers: [...left, ...expired], history }, expired);
   // what lasts until the start of a creature's next turn ends now: its Dodge, its Reckless Attack
   const combatants = fight.combatants.map((c) => {
     if (c.id !== id) return c;
