@@ -24,7 +24,7 @@ v1.0.0 is out, and Starfall is in **maintenance mode**.
 4. One subject: its skill (`.claude/skills/starlights-*`: homebrew, encounters, dnd-rules, database, deployment,
    architecture, campaign-ops, session-handoff) or map (`docs/ai/ARCHITECTURE.md`, `FRONTEND_GUIDE.md`, `DECISIONS.md`).
 5. Search for the symbol you need (`grep -rn`), read that range. Don't reread whole directories or large files.
-   Documents marked "Historical" answer only why something is as it is.
+   Documents in `docs/ai/history/` answer only why something is as it is.
 
 ## Working next to others
 - Work in a worktree on its own branch. Never reset, stash or overwrite another agent's changes.

@@ -1,7 +1,7 @@
 # v0.10.0 independent release verification — 2026-10-16
 
 > **Historical**: written for v0.10.0 (2026-10-16) and kept as it was. Branches, folders and "current" states in it are gone.
-> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+> The current handover is [FINAL_HANDOFF.md](../FINAL_HANDOFF.md).
 
 **Decision: HOLD. No v0.10.0 tag or GitHub release was created. Maintenance mode; no feature work.**
 
@@ -17,7 +17,7 @@ into this isolated candidate without conflicts. Both screenshots and Claude's RE
 Worktree: `~/starlights-release-v010`, branch `release/v0.10.0`.
 Compatibility fix: `e718fad9863b560cd25897b932f4de2345a42c1a`. The final preparation commit is obtained with
 `git log -1 --format=%H release/v0.10.0`. No candidate changes have been merged into `aurora-server` or pushed.
-Release URL: **none**. [Release notes](../releases/v0.10.0.md) are a local draft, not a publication.
+Release URL: **none**. [Release notes](../../releases/v0.10.0.md) are a local draft, not a publication.
 
 No production data, homelab configuration, live services or deployment scripts were used. Existing worktrees and
 their changes were preserved. No dependency upgrade, feature, redesign, schema change or migration was added.

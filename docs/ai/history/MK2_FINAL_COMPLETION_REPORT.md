@@ -1,7 +1,7 @@
 # Starfall Mk2 — final completion report
 
 > **Historical**: written for v0.11.1 (2026-10-20) and kept as it was. Branches, folders and "current" states in it are gone.
-> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+> The current handover is [FINAL_HANDOFF.md](../FINAL_HANDOFF.md).
 
 2026-10-20, Claude (session 0a6fe6db). Mission: the owner's "Starfall Mk2 — Final completion, verification & release
 readiness" brief. Baseline: `aurora-server` **b409275** (v0.11.0 = live **c69600b** + the Mk2 report). Earlier
@@ -112,7 +112,7 @@ Finished in this mission (base `b409275`; each merges cleanly alone and all toge
 
 Starfall Mk2 is done for Linux: #13–#18 and this report are merged and live (`24fd60b`). Windows stays "untested"
 until someone runs `setup.ps1` on a real Windows machine. The five fixes are released as **v0.11.1** (2026-10-20,
-[notes](../releases/v0.11.1.md); the tag is on the merge of the PR that added §8, whose code is identical to live
+[notes](../../releases/v0.11.1.md); the tag is on the merge of the PR that added §8, whose code is identical to live
 `24fd60b`).
 
 ## 8. Live results (2026-10-20, after the merge)
