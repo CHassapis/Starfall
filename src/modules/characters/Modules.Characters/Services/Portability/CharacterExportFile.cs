@@ -234,7 +234,8 @@ public static partial class CharacterPortableData
             Level = Rows(data, "component_progression").Select(r => Int(r, "character_level")).DefaultIfEmpty(0).Max(),
             Classes = classes.ConvertAll(c => new CharacterExportClass(c.Name, c.Level)),
             Edition = editions.Count switch { 0 => "unknown", 1 => editions.Single(), _ => "mixed" },
-            Species = Registered("Race"),
+            // the importer registers Aurora's "Race" elements as "Species" (AuroraImporter's type map)
+            Species = Registered("Species") ?? Registered("Race"),
             Background = Registered("Background"),
             Sources = dependencies.Values.Select(d => d.Source).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase).ToList(),
