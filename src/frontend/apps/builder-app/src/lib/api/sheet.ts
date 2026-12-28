@@ -14,7 +14,7 @@ import { EMPTY_MAGIC, type KnownSpell, type MagicState, type Spellcasting } from
 import { proficiencyLevel, summarizeProficiencies, type Proficiencies, type ProficiencyRegistration } from "@/lib/rules/proficiencies";
 import type { CalculationTrace } from "@/lib/contracts/calculation-trace";
 import { ARCANUM, freeCastFrom, freeCastUsage, poolCastFrom, type FreeCast, type PoolCast } from "@/lib/rules/free-casts";
-import { sheetFigures, spellcastingFigures, traceSheetFigure, type SheetFigureInput } from "@/lib/sheet-figures";
+import { describedAt, featureLevel, sheetFigures, spellcastingFigures, traceSheetFigure, type SheetFigureInput } from "@/lib/sheet-figures";
 import {
   sheetEquipment,
   sheetItemCards,
@@ -412,6 +412,12 @@ export function useSheetData(characterId: string): {
   const top = (section: string) => choices.data?.choices.find((c) => c.section === section && c.depth === 0)?.selected?.name ?? "";
   const level = details.data.character.level || 1;
   const byRegistration = new Map(all.map((r) => [r.registrationId, r]));
+  const ancestors = (r: Registration) => {
+    const list: Registration[] = [];
+    for (let a = r.parentRegistrationId ? byRegistration.get(r.parentRegistrationId) : undefined; a; a = a.parentRegistrationId ? byRegistration.get(a.parentRegistrationId) : undefined) list.push(a);
+    return list;
+  };
+  const classLevels = new Map((classes.data?.classes ?? []).map((c) => [c.registrationId, c.level]));
 
   // what every caster's spells get from items (Wand of the War Mage, Robe of the Archmagi): Aurora's generic statistics
   const spellBonus = { attack: stat("spellcasting:attack") ?? 0, dc: stat("spellcasting:dc") ?? 0 };
@@ -461,7 +467,7 @@ export function useSheetData(characterId: string): {
   function feature(r: Registration): SheetFeature | null {
     const entry = entries.get(r.associatedElementId);
     if (entry?.sheet && !entry.sheet.display) return null;
-    const described = entry?.sheet?.descriptions.filter((d) => d.level <= level).sort((a, b) => b.level - a.level)[0];
+    const described = describedAt(entry?.sheet?.descriptions, featureLevel([r, ...ancestors(r)], classLevels, level));
     const text = described?.text ?? plainText(entry?.description ?? "").slice(0, 600);
     return {
       title: entry?.sheet?.alt ?? r.name.replace(/^Level \d+: /, ""),
@@ -580,11 +586,6 @@ export function useSheetData(characterId: string): {
 
   const levelless = (name: string) => name.replace(/^Level \d+:\s*/, "");
   const slug = (name: string) => levelless(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const ancestors = (r: Registration) => {
-    const list: Registration[] = [];
-    for (let a = r.parentRegistrationId ? byRegistration.get(r.parentRegistrationId) : undefined; a; a = a.parentRegistrationId ? byRegistration.get(a.parentRegistrationId) : undefined) list.push(a);
-    return list;
-  };
   // "ac:draconic-resilience" -> "Draconic Resilience (Sorcerer)": the feature and its class, as Aurora names it
   const featureOf = (statistic: string) => {
     const feature = all.find((r) => slug(r.name) === statistic.replace(/^ac:/, ""));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TraceRecorder } from "@/lib/rules/trace";
-import { passivePerceptionOf, spellcastingFigures } from "./sheet-figures";
+import { attacksPerAction, describedAt, featureLevel, passivePerceptionOf, spellcastingFigures } from "./sheet-figures";
 
 describe("a spellcasting's attack bonus and save DC on the sheet", () => {
   it("are the server's, item bonuses included", () => {
@@ -30,5 +30,52 @@ describe("passive Perception", () => {
     const t = trace.get("passive-perception");
     expect(t?.final).toBe(19);
     expect(JSON.stringify(t?.steps)).toContain("Sentinel Shield");
+  });
+});
+
+describe("a feature's sheet text by level", () => {
+  // a text with a second tier, like the 2024 Rogue's Cunning Strike: one effect, two from Rogue 11
+  const tiers = [
+    { level: 1, text: "one effect" },
+    { level: 11, text: "two effects" },
+  ];
+  const reg = (registrationId: string, type: string) => ({ registrationId, type });
+  const rogue = reg("rogue", "Class");
+  const warlock = reg("warlock", "Class");
+  const classLevels = new Map([["rogue", 8], ["warlock", 5]]);
+  const cunningStrike = [reg("cunning-strike", "Class Feature"), rogue];
+
+  it("follows the level in the class that gives the feature, not the character level", () => {
+    // Rogue 8 / Warlock 5: character level 13 showed the Rogue 11 text
+    expect(featureLevel(cunningStrike, classLevels, 13)).toBe(8);
+    expect(describedAt(tiers, featureLevel(cunningStrike, classLevels, 13))?.text).toBe("one effect");
+    expect(featureLevel([reg("invocation", "Class Feature"), reg("invocations", "Class Feature"), warlock], classLevels, 13)).toBe(5);
+    expect(featureLevel([reg("assassinate", "Archetype Feature"), reg("assassin", "SubClass"), rogue], classLevels, 13)).toBe(8);
+  });
+
+  it("is the character level for a feat, also one taken at a class's Ability Score Improvement", () => {
+    const feat = [reg("feat", "Feat"), reg("asi", "Class Feature"), rogue];
+    expect(featureLevel(feat, classLevels, 13)).toBe(13);
+    expect(featureLevel([reg("genie-magic", "Feat Feature"), reg("asi", "Class Feature"), rogue], classLevels, 13)).toBe(13);
+    expect(featureLevel([reg("part-of-the-feat", "Class Feature"), ...feat], classLevels, 13)).toBe(13);
+  });
+
+  it("is the character level outside a class, and the same as before for a single class", () => {
+    expect(featureLevel([reg("legacy", "Species Feature"), reg("tiefling", "Species")], classLevels, 13)).toBe(13);
+    expect(describedAt(tiers, featureLevel(cunningStrike, new Map([["rogue", 11]]), 11))?.text).toBe("two effects");
+  });
+
+  it("is no text when there is none, or none yet", () => {
+    expect(describedAt(undefined, 5)).toBeUndefined();
+    expect(describedAt([{ level: 3 }], 2)).toBeUndefined();
+  });
+});
+
+describe("attacks per Attack action", () => {
+  it("counts Extra Attack, and not what only the pact weapon gets", () => {
+    expect(attacksPerAction(["Rogue", "Level 5: Extra Attack"])).toBe(2);
+    expect(attacksPerAction(["Two Extra Attacks"])).toBe(3);
+    // the figure stands beside every weapon, a crossbow's too, and no inventory entry says which is the pact weapon
+    expect(attacksPerAction(["Warlock", "Thirsting Blade", "Devouring Blade"])).toBe(1);
   });
 });
