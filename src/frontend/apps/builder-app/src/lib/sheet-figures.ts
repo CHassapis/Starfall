@@ -131,7 +131,10 @@ export function passivePerceptionOf(
   return value;
 }
 
-/** Attacks in one Attack action: 2 with Extra Attack, more for a high-level fighter. */
+/**
+ * Attacks in one Attack action: 2 with Extra Attack, more for a high-level fighter. The figure is shown for every
+ * weapon, so a warlock's Thirsting Blade and Devouring Blade (the pact weapon only) are left to their own sheet text.
+ */
 export function attacksPerAction(registrationNames: string[]): number {
   return Math.max(
     1,
@@ -142,6 +145,26 @@ export function attacksPerAction(registrationNames: string[]): number {
       return n ? 1 + Number(n) : 1;
     }),
   );
+}
+
+/**
+ * The level a feature's sheet text follows: the level in the class that gives it (a Rogue 8 / Warlock 5 reads Cunning
+ * Strike at Rogue 8), or the character level for a feat, also one taken in a class's place, and for anything outside a
+ * class (species, background). The server counts an option's level the same way (CharacterRequirementValues.LevelFor).
+ * @param chain the feature's registration, then its parents, nearest first
+ */
+export function featureLevel(chain: readonly { registrationId: string; type: string }[], classLevels: ReadonlyMap<string, number>, characterLevel: number): number {
+  for (const r of chain) {
+    if (r.type === "Feat" || r.type === "Feat Feature") return characterLevel;
+    const level = classLevels.get(r.registrationId);
+    if (level !== undefined) return level;
+  }
+  return characterLevel;
+}
+
+/** A feature's sheet text at a level: the description with the highest level at or below it. */
+export function describedAt<T extends { level: number }>(descriptions: readonly T[] | undefined, level: number): T | undefined {
+  return descriptions?.filter((d) => d.level <= level).sort((a, b) => b.level - a.level)[0];
 }
 
 const SPEED_BONUSES: Record<string, string> = { "innate-speed": "Speed bonuses that depend on what is worn", speed: "Other speed bonuses" };
