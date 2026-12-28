@@ -1,7 +1,7 @@
 # Starfall: handover
 
 **v1.0.0 is released and live** (2026-12; [release notes](../releases/v1.0.0.md), [what was checked](V1_0_FINAL_VERIFICATION.md)).
-Starfall is in **maintenance mode**. This is the one current handover; documents marked "Historical" only say how it came about.
+Starfall is in **maintenance mode**. This is the one current handover; [history/](history/) only says how it came about.
 
 ## What to read for what
 

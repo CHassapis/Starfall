@@ -1,5 +1,5 @@
 > **Historical**: written for the web app's redesign (2026-10-15) and kept as it was. Branches, folders and "current" states in it are gone.
-> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+> The current handover is [FINAL_HANDOFF.md](../FINAL_HANDOFF.md).
 
 > Latest follow-up (2026-10-16): [append-only homebrew uploads](HOMEBREW_APPEND_HANDOFF.md), on `fix/homebrew-append-upload`. Backend verification and delivery remain subject to the documented environment blockers.
 

@@ -10,7 +10,7 @@ Aurora-compatible character builder and tabletop companion for D&D 5e. v1.0.0 is
 - A bug, a wrong figure, content, an update, a deployment: [the maintenance skill](.claude/skills/starfall-maintenance/SKILL.md) leads to the few files and tests that own it. It is plain Markdown and works for any agent.
 - Where things are, how production runs, known limits: [handover](docs/ai/FINAL_HANDOFF.md).
 - Maps: [architecture](docs/ai/ARCHITECTURE.md), [frontend](docs/ai/FRONTEND_GUIDE.md), [decisions](docs/ai/DECISIONS.md).
-- Focused skills: `.claude/skills/starlights-*` (server, content, deployment) and `.agents/skills/` (web app). Load only the relevant subject. Documents marked "Historical" answer only why something is as it is.
+- Focused skills: `.claude/skills/starlights-*` (server, content, deployment) and `.agents/skills/` (web app). Load only the relevant subject. Documents in `docs/ai/history/` answer only why something is as it is.
 
 ## Stack and locations
 - React 19, TypeScript, Vite, Tailwind 4, Radix, TanStack Query: `src/frontend/apps/builder-app/src`.

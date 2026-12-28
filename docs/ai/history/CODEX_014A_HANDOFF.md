@@ -1,7 +1,7 @@
 # Mission 014A — final Codex handoff
 
 > **Historical**: written for the campaign session pages of v0.10.0 (2026-10-16) and kept as it was. Branches, folders and "current" states in it are gone.
-> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+> The current handover is [FINAL_HANDOFF.md](../FINAL_HANDOFF.md).
 
 2026-10-16. Development complete; ready for Claude's integration review, with browser
 verification limitations below. No merge, push, deployment or production access occurred.

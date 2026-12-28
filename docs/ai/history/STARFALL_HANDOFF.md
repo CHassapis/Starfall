@@ -1,7 +1,7 @@
 # Starfall rebrand and Custom Attacks handoff
 
 > **Historical**: written for the new name and the custom attacks (2026-10-16) and kept as it was. Branches, folders and "current" states in it are gone.
-> The current handover is [FINAL_HANDOFF.md](FINAL_HANDOFF.md).
+> The current handover is [FINAL_HANDOFF.md](../FINAL_HANDOFF.md).
 
 2026-10-16. Branch `feature/starfall-custom-attacks`, isolated worktree `~/starfall-work`, based on local `aurora-server` at `b4d3e6b`. The owner authorized implementation, commit, push and repository rename after verification; production deployment is prohibited.
 
